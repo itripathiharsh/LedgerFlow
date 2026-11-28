@@ -1,5 +1,11 @@
 package com.ledgerflow.app
 
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ledgerflow.app.ui.components.AppLockScreen
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -10,9 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,13 +43,13 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Contactless
-import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,7 +62,6 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -84,12 +86,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -99,9 +99,7 @@ import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.AppUpdateDialog
 import com.ledgerflow.app.ui.components.CleanCard
-import com.ledgerflow.app.ui.components.StatusPill
 import com.ledgerflow.app.ui.components.SyncBadge
-import com.ledgerflow.app.ui.components.rememberDataImportPicker
 import com.ledgerflow.app.ui.screens.AccountsScreen
 import com.ledgerflow.app.ui.screens.AddTransactionScreen
 import com.ledgerflow.app.ui.screens.AnalyticsScreen
@@ -114,6 +112,8 @@ import com.ledgerflow.app.ui.screens.OnboardingScreen
 import com.ledgerflow.app.ui.screens.RecordsScreen
 import com.ledgerflow.app.ui.screens.SettingsScreen
 import com.ledgerflow.app.ui.screens.ShoppingListsScreen
+import com.ledgerflow.app.ui.theme.OnRose
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
@@ -133,6 +133,10 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
+    // The update goes ahead whatever the answer is.
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.startUpdateNow() }
+
     private var pendingWidgetRoute by mutableStateOf<String?>(null)
     private var pendingOpenCreateShoppingList by mutableStateOf(false)
     private var pendingShoppingListId by mutableStateOf<String?>(null)
@@ -238,7 +242,11 @@ class MainActivity : FragmentActivity() {
                 }
 
                 LaunchedEffect(vault.appLockEnabled, vault.blurInSwitcher) {
-                    if (vault.appLockEnabled && vault.blurInSwitcher) {
+                    val hide = vault.appLockEnabled && vault.blurInSwitcher
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        // Hides the recent-apps preview and leaves the user's own screenshots alone.
+                        setRecentsScreenshotEnabled(!hide)
+                    } else if (hide) {
                         window.setFlags(
                             WindowManager.LayoutParams.FLAG_SECURE,
                             WindowManager.LayoutParams.FLAG_SECURE,
@@ -249,12 +257,14 @@ class MainActivity : FragmentActivity() {
                 }
 
                 if (isLocked && vault.appLockEnabled) {
-                    VaultLockOverlay(
-                        onTryPin = { vm.unlockWithPin(it) },
-                        onRequestBiometric = { promptBiometric() },
+                    AppLockScreen(
+                        activity = this@MainActivity,
+                        vault = vm.vault,
+                        onUnlocked = { vm.unlockViaBiometric() },
                     )
                 } else if (!vault.onboardingCompleted) {
                     OnboardingScreen(
+                        isOnline = isOnline,
                         onComplete = { name, email, password, currency ->
                             vm.completeOnboarding(name, email, password, currency)
                         },
@@ -272,6 +282,56 @@ class MainActivity : FragmentActivity() {
                         },
                     )
 
+                    val sharedPayment by vm.sharedPayment.collectAsState()
+                    sharedPayment?.let { preview ->
+                        AlertDialog(
+                            onDismissRequest = { vm.dismissSharedPayment() },
+                            containerColor = SurfaceCard,
+                            title = { Text("Record this payment?", color = SlateInk) },
+                            text = { Text(preview.summary, color = MutedSlate, fontSize = 13.sp) },
+                            confirmButton = {
+                                Button(
+                                    onClick = { vm.confirmSharedPayment() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                ) { Text("Add to review") }
+                            },
+                            dismissButton = { TextButton(onClick = { vm.dismissSharedPayment() }) { Text("Discard") } },
+                        )
+                    }
+
+                    val restorePrompt by vm.restorePrompt.collectAsState()
+                    restorePrompt?.let { summary ->
+                        AlertDialog(
+                            onDismissRequest = { vm.cancelRestore() },
+                            containerColor = SurfaceCard,
+                            title = { Text("Replace your data with this backup?", color = SlateInk) },
+                            text = {
+                                Text(
+                                    "$summary\n\nEverything on this device is replaced by the backup, and synced " +
+                                        "data follows. A copy of what you have now is saved first; you can share " +
+                                        "it from Settings.",
+                                    color = MutedSlate,
+                                    fontSize = 13.sp,
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = { vm.confirmRestore() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow, contentColor = OnRose),
+                                ) { Text("Back up and restore") }
+                            },
+                            dismissButton = { TextButton(onClick = { vm.cancelRestore() }) { Text("Cancel") } },
+                        )
+                    }
+
+                    val accountSwitch by vm.accountSwitchPrompt.collectAsState()
+                    if (accountSwitch) {
+                        AccountSwitchDialog(
+                            onConfirm = { vm.confirmAccountSwitch() },
+                            onCancel = { vm.cancelAccountSwitch() },
+                        )
+                    }
+
                     val updateManifest = availableUpdate
                     if (updateManifest != null && (isOnline || updateInstallState != null)) {
                         AppUpdateDialog(
@@ -279,7 +339,17 @@ class MainActivity : FragmentActivity() {
                             currentVersionName = vm.installedVersionName(),
                             currentVersionCode = vm.installedVersionCode(),
                             installState = updateInstallState,
-                            onUpdateNow = { vm.startUpdateNow() },
+                            onUpdateNow = {
+                                // Asked here so the "updated" notification can be shown afterwards.
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.startUpdateNow()
+                                }
+                            },
                             onOpenSystemInstaller = {
                                 val fallback = vm.fallbackSystemInstallerIntent()
                                 if (fallback != null) {
@@ -330,8 +400,9 @@ class MainActivity : FragmentActivity() {
         }
         if (intent.action != Intent.ACTION_SEND) return
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
-        if (shared.isNotBlank() && !vm.isLocked.value) {
-            vm.capturePaymentAlertText(shared, originNote = "")
+        if (shared.isNotBlank()) {
+            // Any app can send this, so nothing is recorded until the user confirms it, after unlocking.
+            vm.offerSharedPayment(shared)
             intent.removeExtra(Intent.EXTRA_TEXT)
         }
     }
@@ -342,6 +413,14 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_WIDGET_ROUTE = "extra_widget_route"
         const val EXTRA_OPEN_CREATE_SHOPPING_LIST = "extra_open_create_shopping_list"
         const val EXTRA_SHOPPING_LIST_ID = "extra_shopping_list_id"
+
+        fun sharedTextIntent(context: android.content.Context, text: String): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_SEND
+                type = "text/plain"
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
 
         fun widgetLaunchIntent(
             context: android.content.Context,
@@ -401,28 +480,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun promptBiometric() {
-        val bm = BiometricManager.from(this)
-        val canAuth = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) return
-
-        val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
-            this,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    vm.unlockViaBiometric()
-                }
-            },
-        )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock LedgerFlow Vault")
-            .setSubtitle("Confirm identity to view your financial ledger")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-            .build()
-        prompt.authenticate(info)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -442,21 +499,19 @@ private fun LedgerFlowMainShell(
     val vault by vm.vaultState.collectAsState()
     val isOnline by vm.isOnline.collectAsState()
     val pendingSync by vm.pendingSyncCount.collectAsState()
-    val importBusy by vm.importInProgress.collectAsState()
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    var showAddModal by remember { mutableStateOf(false) }
-    var addInitialType by remember { mutableStateOf("EXPENSE") }
-    var budgetsInitialTab by remember { mutableIntStateOf(0) }
+    var showAddModal by rememberSaveable { mutableStateOf(false) }
+    var addInitialType by rememberSaveable { mutableStateOf("EXPENSE") }
+    var budgetsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var debtsAddTrigger by remember { mutableIntStateOf(0) }
     var shoppingAddTrigger by remember { mutableIntStateOf(0) }
-    var targetShoppingListId by remember { mutableStateOf<String?>(null) }
+    var targetShoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     var budgetsAddTrigger by remember { mutableIntStateOf(0) }
     var openAddAccountOnStart by remember { mutableStateOf(false) }
-    var showSmartPasteImport by remember { mutableStateOf(false) }
-    var categoriesOpenedFromSettings by remember { mutableStateOf(false) }
+    var showSmartPasteImport by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(statusMsg) {
         statusMsg?.let { msg ->
@@ -492,7 +547,8 @@ private fun LedgerFlowMainShell(
                 .fillMaxSize()
                 .background(AlabasterBg)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             AddTransactionScreen(
                 vm = vm,
@@ -518,11 +574,14 @@ private fun LedgerFlowMainShell(
         "invest",
         "analytics",
     )
-    val showFab = currentRoute in mainRoutes
+    var shoppingDetailOpen by remember { mutableStateOf(false) }
+    // Screens with their own add buttons do not get a second, different one on top.
+    val showFab = currentRoute in mainRoutes &&
+        currentRoute !in setOf("categories", "invest", "analytics") &&
+        !(currentRoute == "shopping_lists" && shoppingDetailOpen)
 
     val navigateDrawerRoute: (String) -> Unit = { route ->
         scope.launch { drawerState.close() }
-        if (route == "categories") categoriesOpenedFromSettings = false
         if (route == "settings") {
             navController.navigate("settings") { launchSingleTop = true }
         } else {
@@ -533,14 +592,6 @@ private fun LedgerFlowMainShell(
             }
         }
     }
-
-    val launchImportPicker = rememberDataImportPicker(
-        onUriSelected = {
-            showSmartPasteImport = false
-            vm.importCsvUri(it)
-        },
-        onLaunchFailed = { vm.showMessage(it) },
-    )
 
     val displayName = remember(vault.userName) {
         MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { "Personal Profile" }
@@ -661,7 +712,7 @@ private fun LedgerFlowMainShell(
 
                     HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
 
-                    DrawerNavEntry("Smart Paste & Import", Icons.Outlined.Contactless, false, itemColors) {
+                    DrawerNavEntry("Smart paste", Icons.Outlined.Contactless, false, itemColors) {
                         scope.launch { drawerState.close() }
                         showSmartPasteImport = true
                     }
@@ -701,7 +752,7 @@ private fun LedgerFlowMainShell(
                         },
                         shape = RoundedCornerShape(16.dp),
                         containerColor = EmeraldPrimary,
-                        contentColor = Color.White,
+                        contentColor = OnEmerald,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
@@ -762,6 +813,7 @@ private fun LedgerFlowMainShell(
                     DebtsScreen(
                         vm = vm,
                         addTrigger = debtsAddTrigger,
+                        onAddHandled = { debtsAddTrigger = 0 },
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onOpenSettings = { navigateDrawerRoute("settings") },
                     )
@@ -771,6 +823,7 @@ private fun LedgerFlowMainShell(
                         vm = vm,
                         initialTab = budgetsInitialTab,
                         addTrigger = budgetsAddTrigger,
+                        onAddHandled = { budgetsAddTrigger = 0 },
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onOpenSettings = { navigateDrawerRoute("settings") },
                     )
@@ -779,6 +832,8 @@ private fun LedgerFlowMainShell(
                     ShoppingListsScreen(
                         vm = vm,
                         addTrigger = shoppingAddTrigger,
+                        onAddHandled = { shoppingAddTrigger = 0 },
+                        onDetailOpenChange = { shoppingDetailOpen = it },
                         initialListId = targetShoppingListId,
                         onConsumeInitialList = { targetShoppingListId = null },
                         onOpenDrawer = { scope.launch { drawerState.open() } },
@@ -788,15 +843,7 @@ private fun LedgerFlowMainShell(
                 composable("categories") {
                     CategoriesScreen(
                         vm = vm,
-                        openedFromSettings = categoriesOpenedFromSettings,
-                        onNavigateBackOrDrawer = {
-                            if (categoriesOpenedFromSettings) {
-                                categoriesOpenedFromSettings = false
-                                navController.popBackStack()
-                            } else {
-                                scope.launch { drawerState.open() }
-                            }
-                        },
+                        onNavigateBackOrDrawer = { scope.launch { drawerState.open() } },
                     )
                 }
                 composable("analytics") {
@@ -825,10 +872,6 @@ private fun LedgerFlowMainShell(
                 composable("settings") {
                     SettingsScreen(
                         vm = vm,
-                        onOpenCategories = {
-                            categoriesOpenedFromSettings = true
-                            navController.navigate("categories") { launchSingleTop = true }
-                        },
                         onBack = { navController.popBackStack() },
                     )
                 }
@@ -837,7 +880,7 @@ private fun LedgerFlowMainShell(
     }
 
     if (showSmartPasteImport) {
-        var pasteText by remember { mutableStateOf("") }
+        var pasteText by rememberSaveable { mutableStateOf("") }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showSmartPasteImport = false },
@@ -852,7 +895,7 @@ private fun LedgerFlowMainShell(
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Smart Paste & Import", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text("Smart paste", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = SlateInk)
 
                 CleanCard(containerColor = SlateTint, padding = 14.dp) {
                     Text("Smart Paste Payment Alert", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
@@ -883,28 +926,9 @@ private fun LedgerFlowMainShell(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     ) {
-                        Icon(Icons.Outlined.Contactless, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Contactless, contentDescription = null, tint = OnEmerald, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Extract & Save", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                CleanCard(
-                    containerColor = EmeraldSoft,
-                    borderColor = BorderSubtle,
-                    padding = 14.dp,
-                    onClick = { if (!importBusy) launchImportPicker() },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = EmeraldPrimary)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Import Data (CSV / JSON)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
-                            Text("Import transactions or restore a LedgerVault backup", fontSize = 12.sp, color = MutedSlate)
-                        }
-                        StatusPill(if (importBusy) "Importing..." else "Browse", SurfaceCard, EmeraldDark)
                     }
                 }
             }
@@ -939,59 +963,25 @@ private fun DrawerNavEntry(
 }
 
 @Composable
-private fun VaultLockOverlay(
-    onTryPin: (String) -> Boolean,
-    onRequestBiometric: () -> Unit,
-) {
-    var pin by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        onRequestBiometric()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AlabasterBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(44.dp))
-            Text("LedgerFlow Vault Locked", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-            Text("Enter your vault PIN or use biometrics to unlock", fontSize = 13.sp, color = MutedSlate)
-            OutlinedTextField(
-                value = pin,
-                onValueChange = {
-                    if (it.length <= 6 && it.all(Char::isDigit)) {
-                        pin = it
-                        wrong = false
-                    }
-                },
-                label = { Text("Vault PIN") },
-                visualTransformation = PasswordVisualTransformation(),
-                isError = wrong,
-                singleLine = true,
+private fun AccountSwitchDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = SurfaceCard,
+        title = { Text("Replace this device's data?", color = SlateInk) },
+        text = {
+            Text(
+                "This device holds data from another account. Switching replaces it, including debts, goals, " +
+                    "shopping lists and unreviewed payments, which are not stored in the cloud.\n\n" +
+                    "A backup is saved on this device first. You can share it from Settings.",
+                color = MutedSlate,
+                fontSize = 13.sp,
             )
-            if (wrong) {
-                Text("Incorrect PIN", fontSize = 12.sp, color = RoseOutflow)
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow)) {
+                Text("Back up and replace", color = OnRose)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onRequestBiometric) {
-                    Text("Use Biometrics", color = SlateInk)
-                }
-                Button(
-                    onClick = {
-                        if (!onTryPin(pin)) wrong = true
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) {
-                    Text("Unlock")
-                }
-            }
-        }
-    }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Sign out instead") } },
+    )
 }

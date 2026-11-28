@@ -139,6 +139,29 @@ object VoiceShoppingParser {
         """(?i)^(.+?)\s+(\d+(?:\.\d+)?)\s*($unitAlternation)?$"""
     )
 
+    private val spokenNumbers = wordNumbers.keys.filter { it != "half" && it != "quarter" }.joinToString("|")
+
+    // "one and a half kilo" and "a kilo and a half" are single quantities, not two items.
+    private val andFractionRegex = Regex(
+        """(?i)\b(\d+|$spokenNumbers)\s+and\s+(?:a\s+)?(half|quarter)\b"""
+    )
+    private val unitAndFractionRegex = Regex(
+        """(?i)\b(\d+|$spokenNumbers)\s+($unitAlternation)\s+and\s+a\s+(half|quarter)\b"""
+    )
+
+    private fun withFraction(number: String, fraction: String): String {
+        val whole = (wordNumbers[number.lowercase(Locale.US)] ?: number).toBigDecimal()
+        val part = wordNumbers.getValue(fraction.lowercase(Locale.US)).toBigDecimal()
+        return (whole + part).toPlainString()
+    }
+
+    private fun joinSpokenFractions(text: String): String {
+        val unitFirst = unitAndFractionRegex.replace(text) {
+            "${withFraction(it.groupValues[1], it.groupValues[3])} ${it.groupValues[2]}"
+        }
+        return andFractionRegex.replace(unitFirst) { withFraction(it.groupValues[1], it.groupValues[2]) }
+    }
+
     fun parse(rawTranscript: String): List<ParsedShoppingItem> {
         var cleaned = rawTranscript.trim()
         if (cleaned.isBlank()) return emptyList()
@@ -148,7 +171,7 @@ object VoiceShoppingParser {
         cleaned = leadingFillerRegex.replace(cleaned, "").trim()
         if (cleaned.isBlank()) return emptyList()
 
-        val rawChunks = cleaned.split(delimiterRegex)
+        val rawChunks = joinSpokenFractions(cleaned).split(delimiterRegex)
         val result = mutableListOf<ParsedShoppingItem>()
         val seenKeys = HashSet<String>()
 

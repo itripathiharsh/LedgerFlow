@@ -1,0 +1,7 @@
+A cleaner design: a new Home screen, a clearer Analytics page and a tidied Settings page.
+New account types: Overdraft, Investment and Insurance. Any account can use its own currency, and you can leave it out of statistics with one tick.
+Mark expense categories as Must, Need or Want and see the mix in Analytics.
+You can now set the date and time of an entry. Removing an account asks whether to move its records or keep them as history.
+Sync fixes: entries made offline now reach your other devices, older edits no longer overwrite newer ones, and switching cloud accounts asks first and saves a backup.
+Money fixes: bank alerts are read more accurately, monthly bills keep their due day, auto-pay never switches to another account, and importing or restoring files no longer duplicates or distorts records.
+Security: the app lock now covers home screen widgets, repeated wrong PINs are delayed, and payments shared from other apps ask for confirmation.

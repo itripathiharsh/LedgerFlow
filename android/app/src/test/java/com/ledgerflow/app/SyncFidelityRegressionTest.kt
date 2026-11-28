@@ -49,12 +49,15 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * An in-memory stand-in for the Supabase REST API that keeps the rules the sync bugs depended on:
  * `id` is unique across all users, a user cannot upsert over another user's row, updates get a
- * server timestamp, and a schema without the detail columns rejects payloads that name them.
+ * server `updated_at`, a schema without newer columns rejects payloads that name them, and with
+ * migration 0011 every write gets a server change stamp while stale edits are ignored.
  */
-private class FakeCloud {
+internal class FakeCloud {
     @Volatile var activeUser = "user-a"
     @Volatile var hasDetailColumns = true
+    @Volatile var hasVersionColumns = true
     val tables = ConcurrentHashMap<String, LinkedHashMap<String, JsonObject>>()
+    private var serverClock = 0L
 
     private val detailColumns = mapOf(
         "accounts" to mapOf<String, JsonElement>(
@@ -67,6 +70,17 @@ private class FakeCloud {
             "category_ids_csv" to JsonPrimitive(""), "spending_purpose" to JsonPrimitive(""), "detail_version" to JsonPrimitive(0),
         ),
     )
+    private val versionColumns = mapOf(
+        "accounts" to mapOf<String, JsonElement>(
+            "opening_balance_minor" to JsonNull, "exclude_from_stats" to JsonPrimitive(false),
+        ),
+        "categories" to mapOf<String, JsonElement>("spending_priority" to JsonPrimitive("")),
+        "transactions" to mapOf<String, JsonElement>(
+            "applied_minor" to JsonNull, "applied_transfer_minor" to JsonNull,
+            "link_type" to JsonPrimitive(""), "link_id" to JsonPrimitive(""),
+        ),
+        "planned_payments" to mapOf<String, JsonElement>("anchor_day" to JsonPrimitive(0)),
+    )
     private val coreAccountTypes = setOf("CHECKING", "CARD", "CASH", "SAVINGS", "INVESTMENT", "SHARED")
 
     val server = LocalLoopbackHttpServer(handlerWithBody = { method, path, body -> handle(method, path, body) })
@@ -75,22 +89,40 @@ private class FakeCloud {
         tables[table].orEmpty().values.filter { it.text("user_id") == user }
     }
 
+    private fun versionKeys(table: String) = versionColumns[table].orEmpty().keys + "client_updated_at"
+
+    private fun stamp(): JsonPrimitive {
+        serverClock = maxOf(serverClock + 1, System.currentTimeMillis())
+        return JsonPrimitive(IsoTime.format(serverClock))
+    }
+
     private fun handle(method: String, path: String, body: String): Pair<Int, String> = synchronized(this) {
         if (!path.startsWith("/rest/v1/")) return@synchronized 404 to "{}"
         val table = path.removePrefix("/rest/v1/").substringBefore('?')
         val store = tables.getOrPut(table) { LinkedHashMap() }
         if (method != "POST") {
-            val since = Regex("updated_at=gt\\.([^&]+)").find(path)?.groupValues?.get(1)
+            val byServerStamp = "server_updated_at" in path
+            if (byServerStamp && !hasVersionColumns) return@synchronized 400 to """{"code":"42703"}"""
+            val column = if (byServerStamp) "server_updated_at" else "updated_at"
+            val since = Regex("[&?]$column=gt\\.([^&]+)").find(path)?.groupValues?.get(1)
                 ?.let { IsoTime.parseOr(URLDecoder.decode(it, "UTF-8"), 0L) }
+            val offset = Regex("offset=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 0
             val visible = store.values
                 .filter { it.text("user_id") == activeUser }
-                .filter { since == null || it.updatedAt() > since }
-                .sortedBy { it.updatedAt() }
+                .filter { since == null || IsoTime.parseOr(it.text(column), 0L) > since }
+                .sortedBy { IsoTime.parseOr(it.text(column), 0L) }
+                .drop(offset)
+                .take(500)
             return@synchronized 200 to JsonArray(visible).toString()
         }
         val incoming = Json.parseToJsonElement(body).jsonArray.map { it.jsonObject }
         val detail = detailColumns[table].orEmpty()
-        if (!hasDetailColumns && incoming.any { row -> row.keys.any { it in detail } }) {
+        val unknown = buildSet {
+            if (!hasDetailColumns) addAll(detail.keys)
+            if (!hasVersionColumns) addAll(versionKeys(table))
+            add("server_updated_at")
+        }
+        if (incoming.any { row -> row.keys.any { it in unknown } }) {
             return@synchronized 400 to """{"code":"PGRST204","message":"Could not find the column"}"""
         }
         if (table == "accounts" && incoming.any { it.text("account_type") !in coreAccountTypes }) {
@@ -102,27 +134,41 @@ private class FakeCloud {
         for (row in incoming) {
             val id = row.text("id")!!
             val existing = store[id]
-            store[id] = if (existing == null) {
-                JsonObject((if (hasDetailColumns) detail else emptyMap()) + row)
+            val stamped = if (hasVersionColumns) mapOf("server_updated_at" to stamp()) else emptyMap()
+            if (existing == null) {
+                val defaults = (if (hasDetailColumns) detail else emptyMap()) +
+                    (if (hasVersionColumns) versionColumns[table].orEmpty() else emptyMap())
+                store[id] = JsonObject(defaults + row + stamped)
             } else {
-                val stamped = maxOf(row.updatedAt(), System.currentTimeMillis())
-                JsonObject(existing + row + ("updated_at" to JsonPrimitive(IsoTime.format(stamped))))
+                val newEdit = row.text("client_updated_at")?.let { IsoTime.parseOr(it, 0L) }
+                val oldEdit = existing.text("client_updated_at")?.let { IsoTime.parseOr(it, 0L) }
+                if (hasVersionColumns && newEdit != null && oldEdit != null && newEdit < oldEdit) continue
+                val updatedAt = maxOf(IsoTime.parseOr(row.text("updated_at"), 0L), System.currentTimeMillis())
+                store[id] = JsonObject(existing + row + ("updated_at" to JsonPrimitive(IsoTime.format(updatedAt))) + stamped)
             }
         }
         201 to ""
     }
 
-    /** What migration 0010 does to rows that already exist. */
-    fun addDetailColumns() = synchronized(this) {
+    /** What migrations 0010 and 0011 do to rows that already exist. */
+    fun addNewColumns() = synchronized(this) {
         hasDetailColumns = true
-        detailColumns.forEach { (table, defaults) ->
+        hasVersionColumns = true
+        (detailColumns.keys + tables.keys).distinct().forEach { table ->
             val store = tables[table] ?: return@forEach
-            store.keys.toList().forEach { store[it] = JsonObject(defaults + store.getValue(it)) }
+            val defaults = detailColumns[table].orEmpty() + versionColumns[table].orEmpty()
+            store.keys.toList().forEach {
+                store[it] = JsonObject(defaults + store.getValue(it) + ("server_updated_at" to stamp()))
+            }
         }
     }
 
+    fun useOriginalSchema() {
+        hasDetailColumns = false
+        hasVersionColumns = false
+    }
+
     private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
-    private fun JsonObject.updatedAt(): Long = IsoTime.parseOr(text("updated_at"), 0L)
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -199,7 +245,7 @@ class SyncFidelityRegressionTest {
 
     /** Signing in on a new device starts with no sync history. */
     private fun newDevice(user: String) {
-        vault.update { it.copy(lastCloudUserId = null, lastSyncWatermarkIso = null) }
+        vault.update { it.copy(lastCloudUserId = null, lastSyncWatermarkIso = null, lastServerCursorIso = null) }
         signIn(user)
     }
 
@@ -292,7 +338,7 @@ class SyncFidelityRegressionTest {
 
     @Test
     fun syncKeepsLocalDetailOnTheCurrentCloudSchema() = runTest {
-        cloud.hasDetailColumns = false
+        cloud.useOriginalSchema()
         val db = install(INSTALL_A)
         addRichData(db)
         signIn("user-a")
@@ -336,7 +382,7 @@ class SyncFidelityRegressionTest {
 
     @Test
     fun newDeviceKeepsStarterTreeAndCloudBalanceOnTheCurrentCloudSchema() = runTest {
-        cloud.hasDetailColumns = false
+        cloud.useOriginalSchema()
         val first = install(INSTALL_A)
         addRichData(first)
         signIn("user-a")
@@ -352,13 +398,13 @@ class SyncFidelityRegressionTest {
 
     @Test
     fun detailIsUploadedOnceTheCloudSchemaGainsTheColumns() = runTest {
-        cloud.hasDetailColumns = false
+        cloud.useOriginalSchema()
         val db = install(INSTALL_A)
         addRichData(db)
         signIn("user-a")
         sync(db)
 
-        cloud.addDetailColumns()
+        cloud.addNewColumns()
         // Any later edit reveals that the columns now exist.
         val loan = db.accountDao().getById(LOAN_ID)!!
         db.accountDao().upsert(loan.copy(name = "Car Loan 2", updatedAtEpochMs = System.currentTimeMillis(), pendingSync = true))
@@ -380,8 +426,14 @@ class SyncFidelityRegressionTest {
         sync(db)
 
         signIn("user-b")
-        sync(db)
+        val repo = LedgerSyncRepository(context, db, vault, SupabaseSyncClient("http://127.0.0.1:${cloud.server.port}", "test-key", ""))
+        // Nothing is replaced until the user agrees.
+        assertEquals(SyncOutcome.AccountSwitchRequired, repo.syncNow())
+        assertTrue(db.transactionDao().getById(TX_ID) != null)
+        assertEquals(null, repo.latestDeviceBackup())
+        assertTrue(repo.syncNow(confirmAccountSwitch = true) is SyncOutcome.Success)
 
+        assertTrue(repo.latestDeviceBackup()!!.readText().contains(TX_ID))
         assertEquals(null, db.transactionDao().getById(TX_ID))
         assertEquals(0L, db.accountDao().getAllActive().single().balanceMinor)
         assertEquals(SeedData.starterCategories(0L).size, cloud.rows("categories", "user-b").size)
@@ -491,6 +543,8 @@ class SyncFidelityRegressionTest {
 
     @Test
     fun yenConvertsImportsAndExportsWithoutAHundredfoldError() = runTest {
+        // Rates are process-wide, and a sync in another test may have fetched live ones.
+        FxConverter.resetToBaselineForTests()
         // Baseline: 154.2 yen to the dollar. Yen are whole units; dollars are stored in cents.
         assertEquals(1_000L, FxConverter.convertMinor(1_542L, "JPY", "USD"))
         assertEquals(1_542L, FxConverter.convertMinor(1_000L, "USD", "JPY"))

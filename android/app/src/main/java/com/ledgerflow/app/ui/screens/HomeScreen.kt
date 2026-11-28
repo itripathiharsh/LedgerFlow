@@ -1,12 +1,8 @@
 package com.ledgerflow.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,91 +10,84 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ledgerflow.app.data.local.AccountEntity
+import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.StatsScope
+import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.ads.OnlineOnlyAdBanner
+import com.ledgerflow.app.ui.components.BarGroup
 import com.ledgerflow.app.ui.components.CategoryIconBadge
 import com.ledgerflow.app.ui.components.CleanCard
+import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
+import com.ledgerflow.app.ui.components.FitText
+import com.ledgerflow.app.ui.components.GroupedBarChart
+import com.ledgerflow.app.ui.components.PendingDelete
 import com.ledgerflow.app.ui.components.ReviewTransactionBottomSheet
-import com.ledgerflow.app.ui.components.SectionHeader
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.SectionCard
 import com.ledgerflow.app.ui.components.SourceTagBadge
+import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.ui.components.StatusPill
+import com.ledgerflow.app.ui.components.accountLabel
 import com.ledgerflow.app.ui.components.parseSliceColor
+import com.ledgerflow.app.ui.components.removedAccountsOf
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
-import com.ledgerflow.app.ui.theme.EmeraldSoft
 import com.ledgerflow.app.ui.theme.LedgerThemeColors
 import com.ledgerflow.app.ui.theme.MutedSlate
 import com.ledgerflow.app.ui.theme.RoseOutflow
-import com.ledgerflow.app.ui.theme.RoseSoft
-import com.ledgerflow.app.ui.theme.SkySoft
-import com.ledgerflow.app.ui.theme.SkySync
 import com.ledgerflow.app.ui.theme.SlateInk
 import com.ledgerflow.app.ui.theme.SlateTint
-import com.ledgerflow.app.ui.theme.SurfaceCard
 import com.ledgerflow.app.ui.theme.TabularStyle
-import com.ledgerflow.app.ui.theme.resolveIsDarkTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.max
+
+private const val ACCOUNTS_SHOWN = 4
+private const val RECORDS_SHOWN = 5
 
 @Composable
 fun HomeScreen(
@@ -112,8 +101,10 @@ fun HomeScreen(
     onOpenAddAccount: () -> Unit = onOpenAccounts,
     onOpenSettings: () -> Unit,
 ) {
+    var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val vault by vm.vaultState.collectAsState()
     val accounts by vm.accounts.collectAsState()
+    val allAccounts by vm.accountsIncludingDeleted.collectAsState()
     val categories by vm.categories.collectAsState()
     val allCategoriesLookup by vm.categoriesIncludingDeleted.collectAsState()
     val transactions by vm.allTransactions.collectAsState()
@@ -121,629 +112,235 @@ fun HomeScreen(
     val budgets by vm.budgets.collectAsState()
     val savingsGoals by vm.savingsGoals.collectAsState()
 
-    val baseCurrency = vault.baseCurrency
+    val currency = vault.baseCurrency
     val masked = vault.hideBalances
+    fun money(minor: Long, code: String = currency) = MoneyFormatter.formatMinor(minor, code, masked = masked)
+
     val firstName = remember(vault.userName) {
-        val rawFirst = vault.userName.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-        MoneyFormatter.toTitleCaseName(rawFirst).takeIf { it.isNotBlank() }
+        val raw = vault.userName.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+        MoneyFormatter.toTitleCaseName(raw).takeIf { it.isNotBlank() }
     }
     val dayKey = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
     val monthStart = remember(dayKey) { vm.currentMonthStartEpochMs() }
     val monthFraction = remember(dayKey) { vm.currentMonthFraction() }
+    val today = remember(dayKey) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()) }
 
-    val dashboard = remember(accounts, transactions, baseCurrency, monthStart) {
-        AnalyticsCalculator.computeDashboard(accounts, transactions, baseCurrency, monthStart)
+    // Net worth counts every account; income and spending skip those excluded from statistics.
+    val dashboard = remember(accounts, allAccounts, transactions, currency, monthStart) {
+        AnalyticsCalculator.computeDashboard(
+            accounts, StatsScope.transactions(transactions, allAccounts), currency, monthStart,
+        )
     }
-    val pendingSummary = remember(pendingReview, baseCurrency) {
-        AnalyticsCalculator.computePendingReviewSummary(pendingReview, baseCurrency)
+    val accountSummary = remember(accounts, currency) { AnalyticsCalculator.computeAccountSummary(accounts, currency) }
+    val budgetProgress = remember(budgets, transactions, allCategoriesLookup, currency, monthStart, monthFraction) {
+        AnalyticsCalculator.computeBudgets(budgets, transactions, currency, monthStart, monthFraction, allCategoriesLookup)
     }
-    val accountSummary = remember(accounts, baseCurrency) {
-        AnalyticsCalculator.computeAccountSummary(accounts, baseCurrency)
-    }
-    val budgetProgress = remember(budgets, transactions, allCategoriesLookup, baseCurrency, monthStart, monthFraction) {
-        AnalyticsCalculator.computeBudgets(budgets, transactions, baseCurrency, monthStart, monthFraction, allCategoriesLookup)
-    }
-    val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val categoryMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
-    val pendingDateFmt = remember { SimpleDateFormat("MMM d • h:mm a", Locale.US) }
-
-    var homeTab by remember { mutableIntStateOf(0) } // 0 = Overview, 1 = Budgets & Goals
     var reviewingTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
-        // Top Header: Menu + Home (with Title Case greeting) on left; Theme, Mask, Settings on right
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        item(key = "header") {
+            ScreenHeader(
+                title = firstName?.let { "Hi, $it" } ?: "Home",
+                subtitle = today,
+                onNavigate = onOpenDrawer,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                    }
-                    Column {
-                        Text("Home", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                        if (firstName != null) {
-                            Text("Hi, $firstName", fontSize = 12.sp, color = MutedSlate)
-                        }
-                    }
+                IconButton(onClick = { vm.toggleHideBalances() }) {
+                    Icon(
+                        imageVector = if (masked) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (masked) "Show amounts" else "Hide amounts",
+                        tint = SlateInk,
+                    )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
+                }
+            }
+        }
+
+        item(key = "net_worth") {
+            NetWorthCard(
+                netWorth = money(dashboard.netWorthMinor),
+                assets = money(accountSummary.assetsMinor),
+                debt = money(accountSummary.liabilitiesMinor),
+                onClick = onOpenAccounts,
+            )
+        }
+
+        if (pendingReview.isNotEmpty()) {
+            item(key = "pending") {
+                SectionCard(
+                    title = "${countOf(pendingReview.size, "payment")} to review",
+                    actionText = "Review all",
+                    onAction = onOpenPendingRecords,
+                    borderColor = AmberWarn.copy(alpha = 0.55f),
                 ) {
-                    val isDark = resolveIsDarkTheme(vault.themeMode)
-                    IconButton(onClick = { vm.toggleDarkLightMode(isDark) }) {
-                        Icon(
-                            imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                            contentDescription = if (isDark) "Switch to Light mode" else "Switch to Dark mode",
-                            tint = SlateInk,
-                        )
-                    }
-                    IconButton(onClick = { vm.toggleHideBalances() }) {
-                        Icon(
-                            imageVector = if (masked) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "Mask balances",
-                            tint = SlateInk,
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
-                            tint = SlateInk,
+                    pendingReview.take(3).forEachIndexed { index, tx ->
+                        if (index > 0) HorizontalDivider(color = BorderSubtle)
+                        RecordRow(
+                            tx = tx,
+                            category = null,
+                            detail = listOfNotNull(
+                                tx.paymentAppName.ifBlank { null },
+                                allAccounts.accountLabel(tx.accountId),
+                                "refund".takeIf { tx.isRefundOrReversal },
+                            ).joinToString(" • "),
+                            masked = masked,
+                            onClick = { reviewingTx = tx },
                         )
                     }
                 }
             }
         }
 
-        // Top Sub-Tabs: Overview | Budgets & Goals
-        item {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = SlateTint,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(modifier = Modifier.padding(4.dp)) {
-                    listOf("Overview", "Budgets & Goals").forEachIndexed { idx, label ->
-                        val active = homeTab == idx
-                        Surface(
-                            onClick = { homeTab = idx },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) SurfaceCard else Color.Transparent,
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) SlateInk else MutedSlate,
-                                )
-                            }
-                        }
-                    }
+        item(key = "month") {
+            SectionCard(title = "This month") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Amount("Spent", money(dashboard.outflowMinor), SlateInk, Modifier.weight(1f))
+                    Amount("Income", money(dashboard.inflowMinor), SlateInk, Modifier.weight(1f))
+                    Amount(
+                        if (dashboard.inflowMinor > 0L) "Saved ${dashboard.savingsRatePercent}%" else "Saved",
+                        if (dashboard.inflowMinor > 0L) money(dashboard.netSavingsMinor) else "—",
+                        if (dashboard.netSavingsMinor < 0L) RoseOutflow else EmeraldDark,
+                        Modifier.weight(1f),
+                    )
+                }
+                if (dashboard.inflowMinor > 0L || dashboard.outflowMinor > 0L) {
+                    Spacer(Modifier.height(16.dp))
+                    GroupedBarChart(
+                        groups = listOf(
+                            "1–7", "8–14", "15–21",
+                            "22–${Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)}",
+                        ).mapIndexed { week, label ->
+                            BarGroup(
+                                label,
+                                dashboard.weeklyInflow.getOrElse(week) { 0L },
+                                dashboard.weeklyOutflow.getOrElse(week) { 0L },
+                            )
+                        },
+                        firstName = "In",
+                        secondName = "Out",
+                        formatValue = { money(it) },
+                        chartHeight = 96.dp,
+                    )
                 }
             }
         }
 
-        if (homeTab == 0) {
-            // MODULE 1: Accounts Strip + Records / Manage Accounts Pills
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(accounts, key = { it.id }) { acc ->
-                            val isOwed = acc.balanceMinor < 0L
-                            val isDebt = AccountTypeCatalog.isLiability(acc.accountType) || isOwed
-                            CleanCard(
-                                modifier = Modifier.width(156.dp),
-                                padding = 12.dp,
-                                onClick = onOpenAccounts,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CategoryIconBadge(
-                                        iconKey = AccountTypeCatalog.iconKey(acc.accountType),
-                                        tintHex = if (isDebt && isOwed) "#E11D48" else "#059669",
-                                        size = 28.dp,
-                                    )
-                                    Text(
-                                        text = acc.name,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SlateInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = if (isOwed && AccountTypeCatalog.isLiability(acc.accountType)) {
-                                        "Owed ${MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked)}"
-                                    } else {
-                                        MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked)
-                                    },
-                                    style = TabularStyle,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOwed) RoseOutflow else SlateInk,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        item(key = "add_account_tile") {
-                            Surface(
-                                onClick = onOpenAddAccount,
-                                modifier = Modifier
-                                    .width(96.dp)
-                                    .height(86.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = SlateTint,
-                                border = BorderStroke(1.dp, BorderSubtle),
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = "Add Account",
-                                        tint = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("Add", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        QuickPillLink(
-                            label = "Records",
-                            icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                            onClick = onOpenRecords,
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuickPillLink(
-                            label = "Manage Accounts",
-                            icon = Icons.Outlined.AccountBalanceWallet,
-                            onClick = onOpenAccounts,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        item(key = "accounts") {
+            SectionCard(title = "Accounts", actionText = "See all", onAction = onOpenAccounts) {
+                accounts.take(ACCOUNTS_SHOWN).forEachIndexed { index, account ->
+                    if (index > 0) HorizontalDivider(color = BorderSubtle)
+                    AccountRow(account, masked, onOpenAccounts)
                 }
-            }
-
-            // PENDING REVIEW SECTION (Detected payments awaiting user category & purpose)
-            if (pendingReview.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
-                            title = "Pending Review (${pendingSummary.count})",
-                            actionText = "Review all →",
-                            onActionClick = onOpenPendingRecords,
-                        )
-                        CleanCard(
-                            padding = 12.dp,
-                            borderColor = AmberWarn.copy(alpha = 0.45f),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Total pending: ${MoneyFormatter.formatMinor(pendingSummary.totalVolumeMinor, baseCurrency, masked = masked)}",
-                                    style = TabularStyle,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SlateInk,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (pendingSummary.unassignedCount > 0) {
-                                        StatusPill("${pendingSummary.unassignedCount} unassigned", AmberSoft, AmberWarn)
-                                    }
-                                    StatusPill("${pendingSummary.count} to classify", AmberSoft, AmberWarn)
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            pendingReview.take(4).forEachIndexed { idx, ptx ->
-                                if (idx > 0) {
-                                    HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { reviewingTx = ptx }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = ptx.merchant.ifBlank { "Merchant not provided" },
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = SlateInk,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = pendingDateFmt.format(Date(ptx.occurredAtEpochMs)),
-                                            fontSize = 11.sp,
-                                            color = MutedSlate,
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            StatusPill(
-                                                text = ptx.paymentAppName.ifBlank { "Payment Alert" },
-                                                containerColor = SkySoft,
-                                                contentColor = SkySync,
-                                            )
-                                            if (ptx.accountId.isBlank()) {
-                                                StatusPill("Unassigned Account", AmberSoft, AmberWarn)
-                                            } else {
-                                                accMap[ptx.accountId]?.let { acc ->
-                                                    StatusPill(acc.name, SlateTint, MutedSlate)
-                                                }
-                                            }
-                                            if (ptx.isRefundOrReversal) {
-                                                StatusPill("Refund", EmeraldSoft, EmeraldDark)
-                                            }
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = MoneyFormatter.formatMinor(
-                                                ptx.amountMinor,
-                                                ptx.currency,
-                                                showPlus = ptx.txType == "INCOME",
-                                                masked = masked,
-                                            ),
-                                            style = TabularStyle,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (ptx.txType == "INCOME") EmeraldDark else RoseOutflow,
-                                        )
-                                        Text("Tap to classify", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // MODULE 2: Unified Total Balance & Current Cash Flow Card
-            item {
-                CleanCard(padding = 18.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "TOTAL BALANCE",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MutedSlate,
-                            letterSpacing = 0.5.sp,
-                        )
-                        StatusPill(baseCurrency, SlateTint, SlateInk)
-                    }
-                    Spacer(Modifier.height(6.dp))
+                TextButton(onClick = onOpenAddAccount, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = MoneyFormatter.formatMinor(dashboard.netWorthMinor, baseCurrency, masked = masked),
-                        style = TabularStyle,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateInk,
-                    )
-                    if (accountSummary.liabilitiesMinor > 0L) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Assets ${MoneyFormatter.formatMinor(accountSummary.assetsMinor, baseCurrency, masked = masked)} • Debt ${MoneyFormatter.formatMinor(accountSummary.liabilitiesMinor, baseCurrency, masked = masked)}",
-                            style = TabularStyle,
-                            fontSize = 11.sp,
-                            color = MutedSlate,
-                        )
-                    }
-
-                    HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Current Cash Flow", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                        StatusPill(
-                            text = "${if (dashboard.savingsRatePercent >= 0) "+" else ""}${dashboard.savingsRatePercent}% Saved",
-                            containerColor = if (dashboard.netSavingsMinor >= 0L) EmeraldSoft else RoseSoft,
-                            contentColor = if (dashboard.netSavingsMinor >= 0L) EmeraldDark else RoseOutflow,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CashPill(
-                            label = "EARNED",
-                            value = MoneyFormatter.formatMinor(dashboard.inflowMinor, baseCurrency, showPlus = true, masked = masked),
-                            bg = EmeraldSoft,
-                            fg = EmeraldDark,
-                            modifier = Modifier.weight(1f),
-                        )
-                        CashPill(
-                            label = "SPENT",
-                            value = MoneyFormatter.formatMinor(-dashboard.outflowMinor, baseCurrency, masked = masked),
-                            bg = RoseSoft,
-                            fg = RoseOutflow,
-                            modifier = Modifier.weight(1f),
-                        )
-                        CashPill(
-                            label = "SAVED",
-                            value = MoneyFormatter.formatMinor(dashboard.netSavingsMinor, baseCurrency, showPlus = true, masked = masked),
-                            bg = SlateTint,
-                            fg = if (dashboard.netSavingsMinor >= 0L) EmeraldDark else RoseOutflow,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    WeeklyBarChart(dashboard.weeklyInflow, dashboard.weeklyOutflow)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LegendDot("Inflow", EmeraldPrimary)
-                        LegendDot("Outflow", LedgerThemeColors.outflowBar)
-                    }
-                }
-            }
-
-            // MODULE 3: Recent Records (Last 3 transactions + "See all →")
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(
-                        title = "Recent Records",
-                        actionText = "See all →",
-                        onActionClick = onOpenRecords,
-                    )
-                    CleanCard(padding = 4.dp) {
-                        val topTx = transactions.take(3)
-                        if (topTx.isEmpty()) {
-                            Text(
-                                text = "No transactions yet. Tap + to add one.",
-                                color = MutedSlate,
-                                modifier = Modifier.padding(16.dp),
-                                fontSize = 13.sp,
-                            )
+                        if (accounts.size > ACCOUNTS_SHOWN) {
+                            "Add account • ${accounts.size - ACCOUNTS_SHOWN} more not shown"
                         } else {
-                            topTx.forEachIndexed { idx, tx ->
-                                if (idx > 0) HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(horizontal = 12.dp))
-                                val isPending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
-                                val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }.mapNotNull { categoryMap[it] }
-                                val cat = assigned.firstOrNull() ?: categoryMap[tx.categoryId]
-                                val catLabel = if (isPending) {
-                                    accMap[tx.accountId]?.name ?: "Unassigned Account"
-                                } else {
-                                    assigned.map { it.name }.distinct().joinToString(" + ").ifBlank { cat?.name ?: tx.txType }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { reviewingTx = tx }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CategoryIconBadge(cat?.iconKey ?: "category", cat?.colorHex ?: if (isPending) "#D97706" else "#059669", size = 36.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tx.merchant.ifBlank { "Merchant not provided" },
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = SlateInk,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(catLabel, fontSize = 12.sp, color = MutedSlate, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            SourceTagBadge(tx.sourceTag, tx.paymentAppName)
-                                            if (isPending) {
-                                                StatusPill("Pending", AmberSoft, AmberWarn)
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = MoneyFormatter.formatMinor(tx.amountMinor, tx.currency, showPlus = tx.txType == "INCOME", masked = masked),
-                                        style = TabularStyle,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (tx.txType == "INCOME") EmeraldDark else if (tx.txType == "EXPENSE") RoseOutflow else SlateInk,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                            "Add account"
+                        },
+                        fontSize = 13.sp,
+                    )
                 }
             }
+        }
 
-            item {
-                OnlineOnlyAdBanner()
-            }
-        } else {
-            // Sub-Tab 2: Clean Monthly Budgets & Savings Goals overview
-            val activeGoals = savingsGoals.filter { it.status == "ACTIVE" }
-            if (budgetProgress.isEmpty() && activeGoals.isEmpty()) {
-                item {
-                    CleanCard(padding = 18.dp) {
-                        Text("Create your first budget or goal", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Track monthly spending caps or save toward milestones like an Emergency Fund or new gear.",
-                            fontSize = 13.sp,
-                            color = MutedSlate,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Button(
+        item(key = "budgets") {
+            SectionCard(
+                title = "Budgets",
+                actionText = if (budgetProgress.isEmpty()) "Set up" else "See all",
+                onAction = onOpenBudgets,
+            ) {
+                if (budgetProgress.isEmpty()) {
+                    Text("Set a monthly limit to see how you're tracking.", fontSize = 13.sp, color = MutedSlate)
+                } else {
+                    // Closest to their limit first.
+                    budgetProgress.sortedByDescending { it.ratio }.take(3).forEach { progress ->
+                        val over = progress.remainingMinor < 0L
+                        ProgressRow(
+                            name = progress.budget.name,
+                            value = if (over) "${money(abs(progress.remainingMinor))} over" else "${money(progress.remainingMinor)} left",
+                            detail = "${money(progress.spentMinor)} of " +
+                                money(FxConverter.convertMinor(progress.budget.limitMinor, progress.budget.currency, currency)),
+                            ratio = progress.ratio,
+                            color = if (over) RoseOutflow else if (progress.onTrack) EmeraldPrimary else AmberWarn,
                             onClick = onOpenBudgets,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Open Budgets & Goals", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            } else {
-                if (budgetProgress.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Monthly Budgets (${budgetProgress.size})",
-                            actionText = "Manage →",
-                            onActionClick = onOpenBudgets,
                         )
-                    }
-                    items(budgetProgress, key = { it.budget.id }) { bp ->
-                        val limitBase = FxConverter.convertMinor(bp.budget.limitMinor, bp.budget.currency, baseCurrency)
-                        val isOver = bp.remainingMinor < 0L
-                        CleanCard(padding = 14.dp, onClick = onOpenBudgets) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(bp.budget.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = SlateInk)
-                                Text(
-                                    text = if (isOver) {
-                                        "${MoneyFormatter.formatMinor(abs(bp.remainingMinor), baseCurrency, masked = masked)} over"
-                                    } else {
-                                        "${MoneyFormatter.formatMinor(bp.remainingMinor, baseCurrency, masked = masked)} left"
-                                    },
-                                    style = TabularStyle,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOver) RoseOutflow else if (bp.onTrack) EmeraldDark else AmberWarn,
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { bp.ratio.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = if (isOver) RoseOutflow else if (bp.onTrack) EmeraldPrimary else AmberWarn,
-                                trackColor = SlateTint,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "${MoneyFormatter.formatMinor(bp.spentMinor, baseCurrency, masked = masked)} spent of ${MoneyFormatter.formatMinor(limitBase, baseCurrency, masked = masked)}",
-                                style = TabularStyle,
-                                fontSize = 11.sp,
-                                color = MutedSlate,
-                            )
-                        }
-                    }
-                }
-
-                if (activeGoals.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            title = "Savings Goals (${activeGoals.size})",
-                            actionText = "Goals →",
-                            onActionClick = onOpenGoals,
-                        )
-                    }
-                    items(activeGoals, key = { it.id }) { goal ->
-                        val gp = AnalyticsCalculator.computeGoalProgress(goal, baseCurrency)
-                        val accentColor = parseSliceColor(goal.colorHex, EmeraldPrimary)
-                        CleanCard(padding = 14.dp, onClick = onOpenGoals) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    CategoryIconBadge(goal.iconKey, goal.colorHex, size = 34.dp)
-                                    Text(
-                                        text = goal.name,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = SlateInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                StatusPill("${gp.percent}%", EmeraldSoft, EmeraldDark)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { gp.ratio },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = accentColor,
-                                trackColor = SlateTint,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "${MoneyFormatter.formatMinor(gp.savedBaseMinor, baseCurrency, masked = masked)} saved of ${MoneyFormatter.formatMinor(gp.targetBaseMinor, baseCurrency, masked = masked)}",
-                                style = TabularStyle,
-                                fontSize = 11.sp,
-                                color = MutedSlate,
-                            )
-                        }
                     }
                 }
             }
         }
+
+        val activeGoals = savingsGoals.filter { it.status == "ACTIVE" }
+        if (activeGoals.isNotEmpty()) {
+            item(key = "goals") {
+                SectionCard(title = "Savings goals", actionText = "See all", onAction = onOpenGoals) {
+                    activeGoals.take(3).forEach { goal ->
+                        val progress = AnalyticsCalculator.computeGoalProgress(goal, currency)
+                        ProgressRow(
+                            name = goal.name,
+                            value = "${progress.percent}%",
+                            detail = "${money(progress.savedBaseMinor)} of ${money(progress.targetBaseMinor)}",
+                            ratio = progress.ratio,
+                            color = parseSliceColor(goal.colorHex, EmeraldPrimary),
+                            onClick = onOpenGoals,
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "recent") {
+            SectionCard(title = "Recent records", actionText = "See all", onAction = onOpenRecords) {
+                val recent = transactions.take(RECORDS_SHOWN)
+                if (recent.isEmpty()) {
+                    Text("Nothing recorded yet. Tap + to add your first entry.", fontSize = 13.sp, color = MutedSlate)
+                }
+                recent.forEachIndexed { index, tx ->
+                    if (index > 0) HorizontalDivider(color = BorderSubtle)
+                    val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }.mapNotNull { categoryMap[it] }
+                    val category = assigned.firstOrNull() ?: categoryMap[tx.categoryId]
+                    val pending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+                    RecordRow(
+                        tx = tx,
+                        category = category,
+                        detail = listOfNotNull(
+                            "To review".takeIf { pending },
+                            assigned.map { it.name }.distinct().joinToString(" + ").ifBlank { null },
+                            allAccounts.accountLabel(tx.accountId),
+                        ).joinToString(" • "),
+                        masked = masked,
+                        onClick = { reviewingTx = tx },
+                    )
+                }
+            }
+        }
+
+        item(key = "ad") { OnlineOnlyAdBanner() }
     }
 
     reviewingTx?.let { target ->
         ReviewTransactionBottomSheet(
             tx = target,
-            accounts = accounts,
+            accounts = accounts + allAccounts.removedAccountsOf(target),
             categories = categories,
-            baseCurrency = baseCurrency,
+            baseCurrency = currency,
             onDismiss = { reviewingTx = null },
-            onDelete = { del ->
-                vm.deleteTransaction(del.id)
+            onDelete = { removed ->
                 reviewingTx = null
+                pendingDeleteConfirm = PendingDelete(
+                    title = "Delete this payment?",
+                    message = "It is removed and any change to your account balance is undone.",
+                ) { vm.deleteTransaction(removed.id) }
             },
-            onSave = { txType, magMinor, accountId, transferTargetId, categoryId, categoryIdsCsv, spendingPurpose, merchant, note, labelsCsv ->
+            onSave = { txType, magMinor, accountId, transferTargetId, categoryId, categoryIdsCsv, spendingPurpose, merchant, note, labelsCsv, occurredAt ->
                 vm.confirmOrUpdateTransaction(
                     txId = target.id,
                     txType = txType,
@@ -758,116 +355,159 @@ fun HomeScreen(
                     note = note,
                     labelsCsv = labelsCsv,
                     markConfirmed = true,
+                    occurredAtEpochMs = occurredAt,
                 )
                 reviewingTx = null
+            },
+        )
+    }
+    ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
+}
+
+/** The one figure the screen leads with. */
+@Composable
+private fun NetWorthCard(netWorth: String, assets: String, debt: String, onClick: () -> Unit) {
+    val palette = LedgerThemeColors
+    val background = if (palette.isDark) {
+        Brush.linearGradient(listOf(palette.emeraldSoft, palette.surface))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFF064E3B), Color(0xFF047857)))
+    }
+    val ink = if (palette.isDark) palette.ink else Color.White
+    val soft = ink.copy(alpha = 0.78f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(background)
+            .clickable(onClickLabel = "Open accounts", onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        Text("Net worth", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = soft)
+        Spacer(Modifier.height(4.dp))
+        FitText(netWorth, style = TabularStyle, fontSize = 34.sp, color = ink, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = ink.copy(alpha = 0.18f))
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            listOf("Assets" to assets, "Debt" to debt).forEach { (label, value) ->
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(label, fontSize = 12.sp, color = soft)
+                    FitText(value, style = TabularStyle, fontSize = 16.sp, color = ink, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Amount(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(label, fontSize = 12.sp, color = MutedSlate)
+        FitText(value, style = TabularStyle, fontSize = 16.sp, color = color, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun AccountRow(account: AccountEntity, masked: Boolean, onClick: () -> Unit) {
+    val type = AccountTypeCatalog.normalize(account.accountType)
+    val negative = account.balanceMinor < 0L
+    val owed = AccountTypeCatalog.showsAsOwed(type, account.balanceMinor)
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryIconBadge(
+            iconKey = AccountTypeCatalog.iconKey(account.accountType),
+            tintHex = if (negative) "#E11D48" else "#059669",
+            size = 36.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(account.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(AccountTypeCatalog.displayLabel(account.accountType), fontSize = 12.sp, color = MutedSlate)
+        }
+        val amount = MoneyFormatter.formatMinor(
+            if (owed) abs(account.balanceMinor) else account.balanceMinor, account.currency, masked = masked,
+        )
+        Text(
+            if (owed) "Owed $amount" else amount,
+            style = TabularStyle,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (negative) RoseOutflow else SlateInk,
+        )
+    }
+}
+
+@Composable
+private fun RecordRow(
+    tx: TransactionEntity,
+    category: CategoryEntity?,
+    detail: String,
+    masked: Boolean,
+    onClick: () -> Unit,
+) {
+    val pending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryIconBadge(
+            iconKey = category?.iconKey ?: "category",
+            tintHex = category?.colorHex ?: if (pending) "#D97706" else "#059669",
+            size = 36.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                tx.merchant.ifBlank { category?.name ?: if (pending) "Unnamed payment" else "No description" },
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SlateInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(detail, fontSize = 12.sp, color = MutedSlate, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (tx.paymentAppName.isBlank()) SourceTagBadge(tx.sourceTag)
+        }
+        Text(
+            MoneyFormatter.formatMinor(tx.amountMinor, tx.currency, showPlus = tx.txType == "INCOME", masked = masked),
+            style = TabularStyle,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = when (tx.txType) {
+                "INCOME" -> EmeraldDark
+                "EXPENSE" -> RoseOutflow
+                else -> SlateInk
             },
         )
     }
 }
 
 @Composable
-private fun QuickPillLink(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, BorderSubtle),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun CashPill(
-    label: String,
+private fun ProgressRow(
+    name: String,
     value: String,
-    bg: Color,
-    fg: Color,
-    modifier: Modifier = Modifier,
+    detail: String,
+    ratio: Float,
+    color: Color,
+    onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = bg,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg)
-            Spacer(Modifier.height(2.dp))
-            Text(value, style = TabularStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(value, style = TabularStyle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
         }
-    }
-}
-
-@Composable
-private fun WeeklyBarChart(inflows: List<Long>, outflows: List<Long>) {
-    val maxVal = max(inflows.maxOrNull() ?: 1L, outflows.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
-    val inflowColor = EmeraldPrimary
-    val outflowColor = LedgerThemeColors.outflowBar
-    Column {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(80.dp),
-        ) {
-            val slotW = size.width / 4f
-            val barW = 14.dp.toPx()
-            val gap = 6.dp.toPx()
-            for (i in 0 until 4) {
-                val cx = i * slotW + slotW / 2f
-                val rawIn = inflows.getOrElse(i) { 0L }
-                val rawOut = outflows.getOrElse(i) { 0L }
-                if (rawIn > 0L) {
-                    val inH = ((rawIn / maxVal) * (size.height - 8f)).coerceAtLeast(6f)
-                    drawRoundRect(
-                        color = inflowColor,
-                        topLeft = Offset(cx - barW - gap / 2f, size.height - inH),
-                        size = Size(barW, inH),
-                        cornerRadius = CornerRadius(6f, 6f),
-                    )
-                }
-                if (rawOut > 0L) {
-                    val outH = ((rawOut / maxVal) * (size.height - 8f)).coerceAtLeast(6f)
-                    drawRoundRect(
-                        color = outflowColor,
-                        topLeft = Offset(cx + gap / 2f, size.height - outH),
-                        size = Size(barW, outH),
-                        cornerRadius = CornerRadius(6f, 6f),
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { ratio.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+            color = color,
+            trackColor = SlateTint,
+            drawStopIndicator = {},
+        )
         Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.SpaceAround,
-        ) {
-            listOf("Wk 1", "Wk 2", "Wk 3", "Wk 4").forEach { lbl ->
-                Text(lbl, fontSize = 11.sp, color = MutedSlate, modifier = Modifier.padding(horizontal = 18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun LegendDot(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
-        Text(label, fontSize = 11.sp, color = MutedSlate)
+        Text(detail, style = TabularStyle, fontSize = 12.sp, color = MutedSlate)
     }
 }

@@ -440,3 +440,23 @@
   - Node Backend (`npm run build && npm test`): **6 / 6 passed**.
   - Signed `LedgerFlow-v2.0.1.apk` (`5,027,881` bytes, SHA-256 `fb789545157ef8ab15c80a529c753bfbd42b885f86b8ac2264211aca3d3a296c`, signing cert `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0`).
   - Direct APK Download (`v2.0.1`): `https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.0.1/LedgerFlow-v2.0.1.apk`.
+
+---
+
+## Audit Fixes, New Account Types, Priorities & Redesign (`v2.1.0`, `versionCode 22`)
+Prepared 29 Nov 2026. Signed & published as `v2.1.0` (`5,205,528` bytes, SHA-256 `a5d001b137d0a7f8abc3681cb7e09b0047802f052ecae223b985a19fb87efcbd`, signing cert `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0`). Release notes: `releases/release-notes-v2.1.0.txt`.
+
+- **Sync and balances (Room `v7`, `MIGRATION_6_7`)**: pull before push, server change cursor, newest edit wins, balances derived as opening balance plus applied amounts, deletions uploaded as markers, confirmation and device backup before switching cloud accounts. Needs `0010` then `0011_sync_versioning.sql`; without them the app still syncs with a full download each time.
+- **Capture and security**: stricter payment-alert parsing, confirmation for shared payments, app lock on every widget screen, PIN back-off and recovery, `FLAG_SECURE` replaced by recents-preview hiding on Android 13+.
+- **Records and money**: date and time on entries, account deletion with move or keep-history, auto-pay never changes account, monthly bills keep their day, per-account currency, debt and goal movements linked and excluded from spending, backup restore replaces only after confirmation, CSV round trip with formula escaping.
+- **New**: Overdraft, Investment and Insurance account types; per-account "Exclude from statistics and analytics" (`StatsScope`); Must / Need / Want on expense categories (`SpendingPriority`).
+- **Design**: shared type, shape, header and row components (`ui/components/Layout.kt`); rebuilt Home, Analytics (one chart per card) and Settings; duplicate controls removed.
+- **Release notes for the build**: `ADMOB_BANNER_UNIT_ID` sample ids are ignored in release, advertising-id permissions removed, UMP consent added, `playStore` flavor has no self-update. CI workflow added in `.github/workflows/ci.yml` (never run yet).
+- **Open**: database is not encrypted; no localisation or UI tests; balances already corrupted by earlier sync are not repaired automatically; debt and goal records created earlier are not linked.
+- **Verification (`v2.1.0`)**:
+  - `testDirectDebugUnitTest compilePlayStoreDebugKotlin lintDirectDebug assembleDirectRelease`: 108 / 108 tests, 0 lint errors (99 warnings); backend 6 / 6 (run before the version bump; backend unchanged since).
+  - Unsigned release APK: `5,196,892` bytes, `versionCode 22` / `versionName 2.1.0`, no advertising-id permission.
+  - Upgrade on an offline Android 34 emulator: published `v2.0.1` (re-signed with the debug key), made-up sample data and a PIN, then `v2.1.0` installed over it. Schema `6` to `7`, the old PIN unlocked, account balances and record counts unchanged; deleting one older record changed only its account, by exactly its amount. No crashes.
+  - Found during that test and fixed: Accounts, the entry sheet and Analytics now use the same "Owed" rule as Home (credit cards, loans and overdrafts only).
+  - Not tested: real Supabase, a physical phone, the release-key signature, the in-app update download, notification capture, voice input and placed widgets.
+

@@ -1,5 +1,11 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.Spacing
+import com.ledgerflow.app.ui.components.DatePickerModal
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.ledgerflow.app.ui.components.PendingDelete
+import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,9 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,7 +73,6 @@ import com.ledgerflow.app.ui.components.CategoryIconBadge
 import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.StatusPill
 import com.ledgerflow.app.ui.theme.AlabasterBg
-import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
 import com.ledgerflow.app.ui.theme.EmeraldSoft
@@ -89,9 +92,11 @@ import java.util.Locale
 fun DebtsScreen(
     vm: LedgerViewModel,
     addTrigger: Int = 0,
+    onAddHandled: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
 ) {
+    var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val debts by vm.debts.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val vault by vm.vaultState.collectAsState()
@@ -113,6 +118,7 @@ fun DebtsScreen(
         if (addTrigger > 0) {
             editingDebt = null
             showEditorSheet = true
+            onAddHandled()
         }
     }
 
@@ -137,46 +143,28 @@ fun DebtsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ScreenHeader(title = "Debts", onNavigate = onOpenDrawer) {
+                IconButton(
+                    onClick = {
+                        searchVisible = !searchVisible
+                        if (!searchVisible) searchQuery = ""
+                    }
                 ) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                    }
-                    Text("Debts", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            searchVisible = !searchVisible
-                            if (!searchVisible) searchQuery = ""
-                        }
-                    ) {
-                        Icon(
-                            imageVector = if (searchVisible) Icons.Outlined.Close else Icons.Outlined.Search,
-                            contentDescription = "Search debts",
-                            tint = SlateInk,
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
-                    }
+                    Icon(
+                        imageVector = if (searchVisible) Icons.Outlined.Close else Icons.Outlined.Search,
+                        contentDescription = "Search debts",
+                        tint = SlateInk,
+                    )
                 }
             }
         }
 
-        item {
-            AnimatedVisibility(visible = searchVisible) {
+        if (searchVisible) item {
+            AnimatedVisibility(visible = true) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -424,6 +412,7 @@ fun DebtsScreen(
                                 .clip(RoundedCornerShape(999.dp)),
                             color = if (isLent) EmeraldPrimary else RoseOutflow,
                             trackColor = SlateTint,
+                            drawStopIndicator = {},
                         )
                     }
 
@@ -457,7 +446,7 @@ fun DebtsScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp),
+                                modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
                             ) {
                                 Text(
                                     text = "Record Repayment",
@@ -510,9 +499,14 @@ fun DebtsScreen(
                 editingDebt = null
             },
             onDelete = { id ->
-                vm.deleteDebt(id)
-                showEditorSheet = false
-                editingDebt = null
+                pendingDeleteConfirm = PendingDelete(
+                    title = "Delete this debt?",
+                    message = "The debt is removed. Money movements already recorded stay in your records.",
+                ) {
+                    vm.deleteDebt(id)
+                    showEditorSheet = false
+                    editingDebt = null
+                }
             },
         )
     }
@@ -533,6 +527,7 @@ fun DebtsScreen(
             },
         )
     }
+    ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -580,6 +575,8 @@ private fun DebtEditorBottomSheet(
             }
         )
     }
+    var customDue by remember(existing) { mutableStateOf<Long?>(null) }
+    var showDuePicker by remember { mutableStateOf(false) }
     var note by remember(existing) { mutableStateOf(existing?.note ?: "") }
     val parsedAmount = MoneyFormatter.parseDecimalToMinor(amountText, baseCurrency) ?: 0L
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
@@ -731,6 +728,23 @@ private fun DebtEditorBottomSheet(
                     onClick = { dueMode = "PLUS_30" },
                     label = { Text("+30 Days", fontSize = 11.sp) },
                 )
+                FilterChip(
+                    selected = dueMode == "CUSTOM",
+                    onClick = { showDuePicker = true },
+                    label = {
+                        Text(customDue?.let { dateFmt.format(Date(it)) } ?: "Pick date", fontSize = 11.sp)
+                    },
+                )
+            }
+            if (showDuePicker) {
+                DatePickerModal(
+                    initialEpochMs = customDue ?: existing?.dueAtEpochMs ?: System.currentTimeMillis(),
+                    onPicked = {
+                        customDue = it
+                        dueMode = "CUSTOM"
+                    },
+                    onDismiss = { showDuePicker = false },
+                )
             }
 
             OutlinedTextField(
@@ -766,6 +780,7 @@ private fun DebtEditorBottomSheet(
                             "PLUS_7" -> now + 7L * 86_400_000L
                             "PLUS_30" -> now + 30L * 86_400_000L
                             "KEEP" -> existing?.dueAtEpochMs
+                            "CUSTOM" -> customDue
                             else -> null
                         }
                         onSave(personName, direction, parsedAmount, selectedAccountId, dueMs, note, createInitialTx)

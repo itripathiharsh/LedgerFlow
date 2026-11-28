@@ -190,6 +190,7 @@ class AppUpdateManager(
     }
 
     fun loadCachedEligibleManifest(ignoreDismissed: Boolean = false): UpdateManifest? {
+        if (!BuildConfig.SELF_UPDATE) return null
         val state = vault.read()
         val raw = state.cachedUpdateJson ?: return null
         val manifest = runCatching { json.decodeFromString(UpdateManifest.serializer(), raw) }.getOrNull() ?: return null
@@ -211,6 +212,11 @@ class AppUpdateManager(
 
     suspend fun checkForUpdate(ignoreDismissed: Boolean = false): UpdateCheckOutcome = checkMutex.withLock {
         withContext(Dispatchers.IO) {
+        if (!BuildConfig.SELF_UPDATE) {
+            return@withContext UpdateCheckOutcome.UpToDate(
+                BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(),
+            )
+        }
         if (!NetworkMonitor.isOnline(context)) {
             return@withContext UpdateCheckOutcome.Offline
         }

@@ -339,6 +339,7 @@ private fun ProgressStatusBlock(
                 modifier = Modifier.fillMaxWidth(),
                 color = EmeraldPrimary,
                 trackColor = EmeraldSoft,
+                drawStopIndicator = {},
             )
         } else {
             LinearProgressIndicator(

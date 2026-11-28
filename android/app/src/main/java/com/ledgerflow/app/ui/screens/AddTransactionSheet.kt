@@ -1,9 +1,20 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.components.DateTimeField
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +70,7 @@ import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.HierarchicalCategoryPickerSheet
 import com.ledgerflow.app.ui.components.HierarchicalCategorySelectorField
 import com.ledgerflow.app.ui.components.StatusPill
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
@@ -74,6 +86,7 @@ import com.ledgerflow.app.ui.theme.SurfaceCard
 import com.ledgerflow.app.ui.theme.TabularStyle
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddTransactionScreen(
     vm: LedgerViewModel,
@@ -85,30 +98,36 @@ fun AddTransactionScreen(
     val rules by vm.magicRules.collectAsState()
     val vault by vm.vaultState.collectAsState()
 
-    val lockedCurrency = vault.baseCurrency
-    var txType by remember { mutableStateOf(initialType) }
-    var expr by remember { mutableStateOf("0") }
-    var selectedAccountId by remember(accounts) {
-        mutableStateOf(
-            accounts.firstOrNull { AccountTypeCatalog.normalize(it.accountType) != "LOAN" }?.id
-                ?: accounts.firstOrNull()?.id
-                ?: ""
-        )
+    var txType by rememberSaveable { mutableStateOf(initialType) }
+    var expr by rememberSaveable { mutableStateOf("0") }
+    var pickedAccountId by rememberSaveable { mutableStateOf("") }
+    val selectedAccountId = pickedAccountId.takeIf { id -> accounts.any { it.id == id } }
+        ?: accounts.firstOrNull { AccountTypeCatalog.normalize(it.accountType) != "LOAN" }?.id
+        ?: accounts.firstOrNull()?.id
+        ?: ""
+    var pickedTargetId by rememberSaveable { mutableStateOf("") }
+    val transferTargets = accounts.filter { it.id != selectedAccountId }
+    val transferTargetId = pickedTargetId.takeIf { id -> transferTargets.any { it.id == id } }
+        ?: transferTargets.firstOrNull()?.id
+        ?: ""
+    // An entry is made in the currency of the account it moves.
+    val currency = accounts.firstOrNull { it.id == selectedAccountId }?.currency ?: vault.baseCurrency
+    var occurredAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var multiSelectMode by rememberSaveable { mutableStateOf(false) }
+    var selectedCategoryIds by rememberSaveable(stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it })) {
+        mutableStateOf<List<String>>(emptyList())
     }
-    var transferTargetId by remember(accounts) { mutableStateOf(accounts.getOrNull(1)?.id ?: accounts.firstOrNull()?.id ?: "") }
-    var multiSelectMode by remember { mutableStateOf(false) }
-    var selectedCategoryIds by remember { mutableStateOf<List<String>>(emptyList()) }
-    var activeParentId by remember { mutableStateOf<String?>(null) }
+    var activeParentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateCategoryDialog by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var createInitialParentId by remember { mutableStateOf<String?>(null) }
     var createInitialKind by remember { mutableStateOf(initialType) }
-    var merchant by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var label by remember { mutableStateOf("") }
-    var recurring by remember { mutableStateOf(false) }
+    var merchant by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var label by rememberSaveable { mutableStateOf("") }
+    var recurring by rememberSaveable { mutableStateOf(false) }
 
-    val evaluatedMinor = remember(expr, lockedCurrency) { CalculatorEngine.evaluateToMinor(expr, lockedCurrency) ?: 0L }
+    val evaluatedMinor = remember(expr, currency) { CalculatorEngine.evaluateToMinor(expr, currency) ?: 0L }
     val autoMatch = remember(merchant, note, rules) { MagicRuleEngine.apply(merchant, note, rules) }
     val selectableCategories = remember(categories, txType) {
         val filtered = categories.filter { it.kind == txType || it.name.equals("General", ignoreCase = true) }
@@ -128,29 +147,35 @@ fun AddTransactionScreen(
     val effectivePrimaryId = selectedCategoryIds.firstOrNull() ?: autoMatch.categoryId ?: defaultCategoryId
     val effectiveCatIds = if (selectedCategoryIds.isNotEmpty()) selectedCategoryIds.toSet() else setOfNotNull(effectivePrimaryId)
 
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AlabasterBg),
+    ) {
+    // The built-in keypad needs a tall screen. Shorter ones scroll and use the system keyboard.
+    val useKeypad = maxHeight >= 640.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AlabasterBg)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (useKeypad) 12.dp else 6.dp),
     ) {
         // Top modal bar
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(SlateTint),
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "Close", tint = SlateInk)
             }
 
-            Surface(shape = RoundedCornerShape(999.dp), color = SlateTint) {
+            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(999.dp), color = SlateTint) {
                 Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf("EXPENSE" to "Expense", "INCOME" to "Income", "TRANSFER" to "Transfer").forEach { (key, title) ->
                         val active = txType == key
@@ -162,6 +187,7 @@ fun AddTransactionScreen(
                                     activeParentId = null
                                 }
                             },
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(999.dp),
                             color = if (active) EmeraldPrimary else Color.Transparent,
                         ) {
@@ -169,15 +195,16 @@ fun AddTransactionScreen(
                                 text = title,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (active) Color.White else MutedSlate,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                color = if (active) OnEmerald else MutedSlate,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                             )
                         }
                     }
                 }
             }
-
-            StatusPill(lockedCurrency, EmeraldSoft, EmeraldDark)
         }
 
         Column(
@@ -190,31 +217,43 @@ fun AddTransactionScreen(
 
             // Hero Amount Card
             CleanCard(padding = 16.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("AMOUNT ($lockedCurrency)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
-                    StatusPill("Locked", SlateTint, MutedSlate)
-                }
+                Text("Amount in $currency", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Spacer(Modifier.height(6.dp))
                 val signPrefix = when (txType) {
                     "EXPENSE" -> "-"
                     "INCOME" -> "+"
                     else -> ""
                 }
-                Text(
-                    text = "$signPrefix${MoneyFormatter.currencySymbol(lockedCurrency)}$expr",
-                    style = TabularStyle,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (txType == "EXPENSE") RoseOutflow else if (txType == "INCOME") EmeraldDark else SlateInk,
-                )
+                val amountColor = if (txType == "EXPENSE") RoseOutflow else if (txType == "INCOME") EmeraldDark else SlateInk
+                if (useKeypad) {
+                    Text(
+                        text = "$signPrefix${MoneyFormatter.currencySymbol(currency)}$expr",
+                        style = TabularStyle,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = amountColor,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = if (expr == "0") "" else expr,
+                        onValueChange = {
+                            expr = MoneyFormatter.sanitizeDecimalInput(it, currency, allowNegative = false).ifBlank { "0" }
+                        },
+                        prefix = { Text("$signPrefix${MoneyFormatter.currencySymbol(currency)}", color = amountColor) },
+                        placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TabularStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = amountColor),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
-                val sym = MoneyFormatter.currencySymbol(lockedCurrency)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val divisor = if (lockedCurrency.equals("JPY", ignoreCase = true)) 1.0 else 100.0
+                val sym = MoneyFormatter.currencySymbol(currency)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val divisor = if (currency.equals("JPY", ignoreCase = true)) 1.0 else 100.0
                     listOf("10", "25", "50", "100").forEach { inc ->
                         Surface(
                             onClick = {
@@ -224,7 +263,7 @@ fun AddTransactionScreen(
                             shape = RoundedCornerShape(999.dp),
                             color = SlateTint,
                         ) {
-                            Text("+$sym$inc", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = SlateInk, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                            Text("+$sym$inc", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = SlateInk, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                         }
                     }
                     Surface(
@@ -232,7 +271,7 @@ fun AddTransactionScreen(
                         shape = RoundedCornerShape(999.dp),
                         color = RoseSoft,
                     ) {
-                        Text("Clear", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        Text("Clear", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     }
                 }
             }
@@ -249,6 +288,9 @@ fun AddTransactionScreen(
                 )
                 Spacer(Modifier.height(10.dp))
 
+                DateTimeField(epochMs = occurredAt, onChange = { occurredAt = it })
+                Spacer(Modifier.height(10.dp))
+
                 Text("Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Spacer(Modifier.height(4.dp))
                 if (accounts.isEmpty()) {
@@ -258,20 +300,27 @@ fun AddTransactionScreen(
                         color = RoseOutflow,
                     )
                 } else {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { acc ->
-                            val balText = if (acc.balanceMinor < 0L && AccountTypeCatalog.isLiability(acc.accountType)) {
-                                "Owed ${MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency)}"
-                            } else {
-                                MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency)
-                            }
                             FilterChip(
                                 selected = selectedAccountId == acc.id,
-                                onClick = { selectedAccountId = acc.id },
-                                label = { Text("${acc.name} ($balText)", fontSize = 12.sp) },
+                                onClick = { pickedAccountId = acc.id },
+                                label = { Text(acc.name, fontSize = 13.sp) },
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = EmeraldSoft, selectedLabelColor = EmeraldDark),
                             )
                         }
+                    }
+                    // The balance is shown once, for the account in use.
+                    accounts.firstOrNull { it.id == selectedAccountId }?.let { chosen ->
+                        val owed = AccountTypeCatalog.showsAsOwed(chosen.accountType, chosen.balanceMinor)
+                        Text(
+                            text = (if (owed) "Owed " else "Balance ") + MoneyFormatter.formatMinor(
+                                if (owed) abs(chosen.balanceMinor) else chosen.balanceMinor, chosen.currency,
+                                masked = vault.hideBalances,
+                            ),
+                            fontSize = 12.sp,
+                            color = MutedSlate,
+                        )
                     }
                 }
 
@@ -279,11 +328,14 @@ fun AddTransactionScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("Transfer To", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Spacer(Modifier.height(4.dp))
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        accounts.forEach { acc ->
+                    if (transferTargets.isEmpty()) {
+                        Text("Add a second account to transfer between.", fontSize = 12.sp, color = RoseOutflow)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        transferTargets.forEach { acc ->
                             FilterChip(
                                 selected = transferTargetId == acc.id,
-                                onClick = { transferTargetId = acc.id },
+                                onClick = { pickedTargetId = acc.id },
                                 label = { Text(acc.name, fontSize = 12.sp) },
                             )
                         }
@@ -357,7 +409,7 @@ fun AddTransactionScreen(
                         onClick = { showCategoryPicker = true },
                     )
                     Spacer(Modifier.height(6.dp))
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         parentCategories.forEach { cat ->
                             val hasSelectedDescendant = effectiveCatIds.any { cid ->
                                 CategoryTree.isDescendantOrSelf(cid, cat.id, catById)
@@ -394,7 +446,7 @@ fun AddTransactionScreen(
                             color = MutedSlate,
                         )
                         Spacer(Modifier.height(4.dp))
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             branchSubs.forEach { sub ->
                                 val subSelected = sub.id in effectiveCatIds || effectiveCatIds.any { cid ->
                                     CategoryTree.isDescendantOrSelf(cid, sub.id, catById)
@@ -475,7 +527,7 @@ fun AddTransactionScreen(
 
         // Docked Calculator Keypad & Primary CTA
         Spacer(Modifier.height(8.dp))
-        CalculatorPad(
+        if (useKeypad) CalculatorPad(
             onKey = { key ->
                 val ops = setOf("÷", "×", "-", "+")
                 expr = when {
@@ -499,14 +551,15 @@ fun AddTransactionScreen(
                 }
             },
         )
-        Spacer(Modifier.height(10.dp))
+        if (useKeypad) Spacer(Modifier.height(10.dp))
         Button(
-            enabled = evaluatedMinor > 0L && selectedAccountId.isNotBlank(),
+            enabled = evaluatedMinor > 0L && selectedAccountId.isNotBlank() &&
+                (txType != "TRANSFER" || transferTargetId.isNotBlank()),
             onClick = {
                 val ok = vm.addTransaction(
                     txType = txType,
                     amountExpr = expr,
-                    currency = lockedCurrency,
+                    currency = currency,
                     accountId = selectedAccountId,
                     transferAccountId = transferTargetId,
                     manualCategoryId = selectedCategoryIds.firstOrNull(),
@@ -516,12 +569,13 @@ fun AddTransactionScreen(
                     recurringMonthly = recurring,
                     fallbackCategoryId = if (txType == "TRANSFER") null else defaultCategoryId,
                     selectedCategoryIds = if (txType == "TRANSFER") emptyList() else selectedCategoryIds,
+                    occurredAtEpochMs = occurredAt,
                 )
                 if (ok) onDismiss()
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
+                .heightIn(min = 50.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
         ) {
@@ -534,11 +588,12 @@ fun AddTransactionScreen(
                 else -> "Save Expense"
             }
             Text(
-                text = "$actionLabel (${MoneyFormatter.formatMinor(evaluatedMinor, lockedCurrency)})",
+                text = "$actionLabel (${MoneyFormatter.formatMinor(evaluatedMinor, currency)})",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
             )
         }
+    }
     }
 
     if (showCategoryPicker && txType != "TRANSFER") {
@@ -572,8 +627,9 @@ fun AddTransactionScreen(
             initialParentId = createInitialParentId,
             allCategories = categories,
             onDismiss = { showCreateCategoryDialog = false },
-            onSave = { name, kind, parentId, iconKey, colorHex, description ->
+            onSave = { name, kind, parentId, iconKey, colorHex, description, priority ->
                 vm.addCategory(
+                    spendingPriority = priority,
                     name = name,
                     kind = kind,
                     parentCategoryId = parentId,

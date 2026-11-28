@@ -1,5 +1,12 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.theme.LedgerThemeColors
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.Spacing
+import com.ledgerflow.app.ui.components.DatePickerModal
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.ledgerflow.app.ui.components.PendingDelete
+import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,8 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +52,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,6 +82,7 @@ import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.LedgerViewModel
+import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.ui.components.CategoryIconBadge
 import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.SectionHeader
@@ -83,7 +92,6 @@ import com.ledgerflow.app.ui.components.parseSliceColor
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
-import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
 import com.ledgerflow.app.ui.theme.EmeraldSoft
@@ -128,9 +136,11 @@ fun BudgetsScreen(
     vm: LedgerViewModel,
     initialTab: Int = 0,
     addTrigger: Int = 0,
+    onAddHandled: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit,
 ) {
+    var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val budgets by vm.budgets.collectAsState()
     val planned by vm.plannedPayments.collectAsState()
     val savingsGoals by vm.savingsGoals.collectAsState()
@@ -169,6 +179,8 @@ fun BudgetsScreen(
 
     val catMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val allAccounts by vm.accountsIncludingDeleted.collectAsState()
+    var reassignBill by remember { mutableStateOf<PlannedPaymentEntity?>(null) }
     val dateFmt = remember { SimpleDateFormat("MMM d", Locale.US) }
     val todayBounds = remember(dayKey) {
         val startCal = Calendar.getInstance().apply {
@@ -203,6 +215,7 @@ fun BudgetsScreen(
                 2 -> showNewPlanned = true
                 else -> showNewBudget = true
             }
+            onAddHandled()
         }
     }
 
@@ -210,28 +223,11 @@ fun BudgetsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                    }
-                    Text("Budgets & Goals", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
-                }
-            }
+            ScreenHeader(title = "Budgets & goals", onNavigate = onOpenDrawer)
         }
 
         // Segmented switcher: Budgets | Goals | Planned
@@ -346,8 +342,8 @@ fun BudgetsScreen(
                                     .background(SlateTint),
                             ) {
                                 if (sumAll > 0L) {
-                                    if (totalSpent > 0L) Box(Modifier.weight(totalSpent.toFloat()).fillMaxHeight().background(SlateInk))
-                                    if (totalPlanned > 0L) Box(Modifier.weight(totalPlanned.toFloat()).fillMaxHeight().background(SkySync))
+                                    if (totalSpent > 0L) Box(Modifier.weight(totalSpent.toFloat()).fillMaxHeight().background(LedgerThemeColors.chartSeries[1]))
+                                    if (totalPlanned > 0L) Box(Modifier.weight(totalPlanned.toFloat()).fillMaxHeight().background(LedgerThemeColors.chartSeries[2]))
                                     if (safeRemaining > 0L) Box(Modifier.weight(safeRemaining.toFloat()).fillMaxHeight().background(EmeraldPrimary))
                                 }
                             }
@@ -361,11 +357,7 @@ fun BudgetsScreen(
                     }
 
                     item {
-                        SectionHeader(
-                            title = "Active Budgets (${progressList.size})",
-                            actionText = "+ New Budget",
-                            onActionClick = { showNewBudget = true },
-                        )
+                        SectionHeader(title = "Active budgets (${progressList.size})")
                     }
 
                     items(progressList, key = { it.budget.id }) { bp ->
@@ -414,6 +406,7 @@ fun BudgetsScreen(
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = if (isOver) RoseOutflow else if (bp.onTrack) EmeraldPrimary else AmberWarn,
                                 trackColor = SlateTint,
+                                drawStopIndicator = {},
                             )
                             Spacer(Modifier.height(6.dp))
                             Row(
@@ -430,12 +423,22 @@ fun BudgetsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("Month: ${(monthFraction * 100).toInt()}%", fontSize = 11.sp, color = MutedSlate)
-                                    TextButton(
-                                        onClick = { vm.deleteBudget(bp.budget.id) },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    Text("${(monthFraction * 100).toInt()}% of month gone", fontSize = 12.sp, color = MutedSlate)
+                                    IconButton(
+                                        onClick = {
+                                            pendingDeleteConfirm = PendingDelete(
+                                                title = "Remove \"${bp.budget.name}\"?",
+                                                message = "The budget is removed. Your transactions are not affected.",
+                                                confirmLabel = "Remove",
+                                            ) { vm.deleteBudget(bp.budget.id) }
+                                        },
                                     ) {
-                                        Text("Remove", fontSize = 11.sp, color = AmberWarn)
+                                        Icon(
+                                            Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Remove ${bp.budget.name}",
+                                            tint = MutedSlate,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                 }
                             }
@@ -469,14 +472,7 @@ fun BudgetsScreen(
                 }
 
                 item {
-                    SectionHeader(
-                        title = "Savings Goals (${filteredGoals.size})",
-                        actionText = "+ New Goal",
-                        onActionClick = {
-                            editingGoal = null
-                            showGoalEditor = true
-                        },
-                    )
+                    SectionHeader(title = "Savings goals (${filteredGoals.size})")
                 }
 
                 if (filteredGoals.isEmpty()) {
@@ -582,6 +578,7 @@ fun BudgetsScreen(
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = accentColor,
                                 trackColor = SlateTint,
+                                drawStopIndicator = {},
                             )
                             Spacer(Modifier.height(8.dp))
                             Row(
@@ -624,7 +621,13 @@ fun BudgetsScreen(
                                         }
                                     }
                                     TextButton(
-                                        onClick = { vm.deleteSavingsGoal(goal.id) },
+                                        onClick = {
+                                            pendingDeleteConfirm = PendingDelete(
+                                                title = "Remove \"${goal.name}\"?",
+                                                message = "The goal and its progress are removed. Recorded contributions stay in your records.",
+                                                confirmLabel = "Remove",
+                                            ) { vm.deleteSavingsGoal(goal.id) }
+                                        },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
                                         Text("Remove", fontSize = 12.sp, color = RoseOutflow)
@@ -636,7 +639,7 @@ fun BudgetsScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(32.dp),
+                                        modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
                                     ) {
                                         Text("+ Add Funds", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
                                     }
@@ -649,11 +652,7 @@ fun BudgetsScreen(
 
             else -> {
                 item {
-                    SectionHeader(
-                        title = "Scheduled Bills & Income (${planned.size})",
-                        actionText = "+ New Bill",
-                        onActionClick = { showNewPlanned = true },
-                    )
+                    SectionHeader(title = "Scheduled bills and income (${planned.size})")
                 }
                 // Planned Payments Timeline
                 if (planned.isEmpty()) {
@@ -681,6 +680,7 @@ fun BudgetsScreen(
                     items(planned, key = { it.id }) { p ->
                         val cat = catMap[p.categoryId]
                         val linkedAcc = accMap[p.accountId]
+                        val removedAcc = allAccounts.firstOrNull { it.id == p.accountId && it.deletedAtEpochMs != null }
                         val isIncome = p.txType.equals("INCOME", ignoreCase = true)
                         val isOverdue = p.nextDueAtEpochMs < todayStartMs
                         val isDueToday = p.nextDueAtEpochMs in todayStartMs until tomorrowStartMs
@@ -721,23 +721,21 @@ fun BudgetsScreen(
                                             fontSize = 11.sp,
                                             color = MutedSlate,
                                         )
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            StatusPill(dueText, dueBg, dueFg)
-                                            Surface(
-                                                onClick = { vm.togglePlannedAutoPay(p.id, !p.autoPay) },
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = if (p.autoPay) EmeraldSoft else SlateTint,
+                                        if (removedAcc != null) {
+                                            TextButton(
+                                                onClick = { reassignBill = p },
+                                                contentPadding = PaddingValues(horizontal = 0.dp),
                                             ) {
                                                 Text(
-                                                    text = if (p.autoPay) "Auto-Pay ON" else "Manual",
-                                                    fontSize = 10.sp,
+                                                    "\"${removedAcc.name}\" was removed. Choose account",
+                                                    fontSize = 12.sp,
+                                                    color = RoseOutflow,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = if (p.autoPay) EmeraldDark else MutedSlate,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                 )
                                             }
                                         }
+                                        Spacer(Modifier.height(4.dp))
+                                        StatusPill(dueText, dueBg, dueFg)
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
@@ -753,36 +751,47 @@ fun BudgetsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = if (isIncome) EmeraldDark else SlateInk,
                                     )
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = { vm.payPlannedNow(p.id) },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp),
-                                        ) {
-                                            Text("Record", fontSize = 11.sp, color = EmeraldPrimary)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { vm.skipPlannedPayment(p.id) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp),
-                                        ) {
-                                            Text("Skip", fontSize = 11.sp, color = MutedSlate)
-                                        }
-                                        IconButton(
-                                            onClick = { vm.deletePlannedPayment(p.id) },
-                                            modifier = Modifier.width(28.dp).height(28.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.DeleteOutline,
-                                                contentDescription = "Delete planned bill",
-                                                tint = RoseOutflow,
-                                            )
-                                        }
-                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(onClick = { vm.payPlannedNow(p.id) }) {
+                                    Text("Record", fontSize = 13.sp, color = EmeraldPrimary)
+                                }
+                                TextButton(onClick = { vm.skipPlannedPayment(p.id) }) {
+                                    Text("Skip", fontSize = 13.sp, color = MutedSlate)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = p.autoPay,
+                                            role = Role.Switch,
+                                            onValueChange = { vm.togglePlannedAutoPay(p.id, it) },
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text("Auto-pay", fontSize = 12.sp, color = MutedSlate)
+                                    Switch(checked = p.autoPay, onCheckedChange = null)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        pendingDeleteConfirm = PendingDelete(
+                                            title = "Delete \"${p.title}\"?",
+                                            message = "This scheduled item is removed. Payments already recorded stay.",
+                                        ) { vm.deletePlannedPayment(p.id) }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Delete planned bill",
+                                        tint = RoseOutflow,
+                                    )
                                 }
                             }
                         }
@@ -790,6 +799,29 @@ fun BudgetsScreen(
                 }
             }
         }
+    }
+
+    reassignBill?.let { bill ->
+        AlertDialog(
+            onDismissRequest = { reassignBill = null },
+            title = { Text("Account for ${bill.title}") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (accounts.isEmpty()) Text("Add an account first.", color = MutedSlate, fontSize = 13.sp)
+                    accounts.forEach { acc ->
+                        TextButton(
+                            onClick = {
+                                vm.assignPlannedAccount(bill.id, acc.id)
+                                reassignBill = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(acc.name, color = SlateInk) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { reassignBill = null }) { Text("Cancel") } },
+        )
     }
 
     if (showNewBudget) {
@@ -801,7 +833,7 @@ fun BudgetsScreen(
         val existingCatSpent = remember(transactions, selectedCatId, baseCurrency, monthStart, catMap) {
             transactions
                 .filter {
-                    it.deletedAtEpochMs == null &&
+                    com.ledgerflow.app.domain.CashFlow.counts(it) &&
                         it.txType == "EXPENSE" &&
                         it.occurredAtEpochMs >= monthStart &&
                         (selectedCatId == null || com.ledgerflow.app.domain.CategoryTree.isDescendantOrSelf(it.categoryId, selectedCatId, catMap))
@@ -892,7 +924,9 @@ fun BudgetsScreen(
         var amount by remember { mutableStateOf("") }
         var txType by remember { mutableStateOf("EXPENSE") }
         var cadence by remember { mutableStateOf("MONTHLY") }
-        var startMode by remember { mutableStateOf("CYCLE") } // TODAY, PLUS_7D, CYCLE
+        var startMode by remember { mutableStateOf("CYCLE") } // TODAY, PLUS_7D, CYCLE, CUSTOM
+        var customStart by remember { mutableStateOf<Long?>(null) }
+        var showStartPicker by remember { mutableStateOf(false) }
         var autoPay by remember { mutableStateOf(false) }
         var showPlannedCatPicker by remember { mutableStateOf(false) }
         var selectedAccountId by remember(accounts) {
@@ -976,6 +1010,26 @@ fun BudgetsScreen(
                         FilterChip(selected = startMode == "TODAY", onClick = { startMode = "TODAY" }, label = { Text("Today", fontSize = 11.sp) })
                         FilterChip(selected = startMode == "PLUS_7D", onClick = { startMode = "PLUS_7D" }, label = { Text("+7 Days", fontSize = 11.sp) })
                         FilterChip(selected = startMode == "CYCLE", onClick = { startMode = "CYCLE" }, label = { Text(cycleLabel, fontSize = 11.sp) })
+                        FilterChip(
+                            selected = startMode == "CUSTOM",
+                            onClick = { showStartPicker = true },
+                            label = {
+                                val picked = customStart?.let {
+                                    SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(it))
+                                }
+                                Text(picked ?: "Pick date", fontSize = 11.sp)
+                            },
+                        )
+                    }
+                    if (showStartPicker) {
+                        DatePickerModal(
+                            initialEpochMs = customStart ?: System.currentTimeMillis(),
+                            onPicked = {
+                                customStart = it
+                                startMode = "CUSTOM"
+                            },
+                            onDismiss = { showStartPicker = false },
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1002,6 +1056,7 @@ fun BudgetsScreen(
                         val firstDueMs = when (startMode) {
                             "TODAY" -> now
                             "PLUS_7D" -> now + 7L * 86_400_000L
+                            "CUSTOM" -> customStart ?: now
                             else -> AnalyticsCalculator.advanceDueDate(now, cadence)
                         }
                         vm.addPlannedPayment(
@@ -1074,9 +1129,15 @@ fun BudgetsScreen(
                 editingGoal = null
             },
             onDelete = { id ->
-                vm.deleteSavingsGoal(id)
-                showGoalEditor = false
-                editingGoal = null
+                pendingDeleteConfirm = PendingDelete(
+                    title = "Remove this goal?",
+                    message = "The goal and its progress are removed. Recorded contributions stay in your records.",
+                    confirmLabel = "Remove",
+                ) {
+                    vm.deleteSavingsGoal(id)
+                    showGoalEditor = false
+                    editingGoal = null
+                }
             },
         )
     }
@@ -1092,6 +1153,7 @@ fun BudgetsScreen(
             },
         )
     }
+    ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -1131,6 +1193,8 @@ private fun GoalEditorBottomSheet(
     var deadlineMode by remember(existing) {
         mutableStateOf(if (existing?.targetDateEpochMs != null) "KEEP" else "NONE")
     }
+    var customDeadline by remember(existing) { mutableStateOf<Long?>(null) }
+    var showDeadlinePicker by remember { mutableStateOf(false) }
     val parsedTarget = MoneyFormatter.parseDecimalToMinor(targetText, baseCurrency) ?: 0L
     val parsedSaved = MoneyFormatter.parseDecimalToMinor(savedText, baseCurrency) ?: 0L
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
@@ -1195,6 +1259,21 @@ private fun GoalEditorBottomSheet(
                 FilterChip(selected = deadlineMode == "M3", onClick = { deadlineMode = "M3" }, label = { Text("+3 Months", fontSize = 11.sp) })
                 FilterChip(selected = deadlineMode == "M6", onClick = { deadlineMode = "M6" }, label = { Text("+6 Months", fontSize = 11.sp) })
                 FilterChip(selected = deadlineMode == "Y1", onClick = { deadlineMode = "Y1" }, label = { Text("+1 Year", fontSize = 11.sp) })
+                FilterChip(
+                    selected = deadlineMode == "CUSTOM",
+                    onClick = { showDeadlinePicker = true },
+                    label = { Text(customDeadline?.let { dateFmt.format(Date(it)) } ?: "Pick date", fontSize = 11.sp) },
+                )
+            }
+            if (showDeadlinePicker) {
+                DatePickerModal(
+                    initialEpochMs = customDeadline ?: existing?.targetDateEpochMs ?: System.currentTimeMillis(),
+                    onPicked = {
+                        customDeadline = it
+                        deadlineMode = "CUSTOM"
+                    },
+                    onDismiss = { showDeadlinePicker = false },
+                )
             }
 
             Text("Icon & Accent", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
@@ -1232,6 +1311,7 @@ private fun GoalEditorBottomSheet(
                     val col = runCatching { Color(hex.toColorInt()) }.getOrDefault(EmeraldPrimary)
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(col)
@@ -1281,6 +1361,7 @@ private fun GoalEditorBottomSheet(
                             "M6" -> cal.apply { add(Calendar.MONTH, 6) }.timeInMillis
                             "Y1" -> cal.apply { add(Calendar.YEAR, 1) }.timeInMillis
                             "KEEP" -> existing?.targetDateEpochMs
+                            "CUSTOM" -> customDeadline
                             else -> null
                         }
                         onSave(name, parsedTarget, parsedSaved, targetMs, selectedIcon, selectedColor, linkedAccountId)

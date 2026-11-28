@@ -39,6 +39,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.SupportedPaymentApps
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
 import com.ledgerflow.app.ui.theme.BorderSubtle
@@ -108,7 +110,7 @@ fun NotificationAccessPrivacyDialog(
                     ) {
                         Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldDark, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Non-payment apps (messages, chat, email, social) are ignored immediately. Raw notification text stays strictly on-device and is never uploaded to Supabase or Render. You choose every category & purpose.",
+                            text = "Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. You choose every category & purpose.",
                             fontSize = 11.sp,
                             color = SlateInk,
                         )
@@ -158,8 +160,10 @@ fun ReviewTransactionBottomSheet(
         merchant: String,
         note: String,
         labelsCsv: String,
+        occurredAtEpochMs: Long,
     ) -> Unit,
 ) {
+    var occurredAt by rememberSaveable(tx.id) { mutableStateOf(tx.occurredAtEpochMs) }
     val isPending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
     val dateTimeFmt = remember { SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.US) }
 
@@ -247,7 +251,7 @@ fun ReviewTransactionBottomSheet(
                         color = SlateInk,
                     )
                     Text(
-                        text = dateTimeFmt.format(Date(tx.occurredAtEpochMs)),
+                        text = dateTimeFmt.format(Date(occurredAt)),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -349,6 +353,8 @@ fun ReviewTransactionBottomSheet(
                 )
             }
 
+            DateTimeField(epochMs = occurredAt, onChange = { occurredAt = it })
+
             // Account Selection (explicit Unassigned state when empty)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -449,7 +455,7 @@ fun ReviewTransactionBottomSheet(
                             label = { Text(cat.name, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.White,
+                                selectedLabelColor = OnEmerald,
                             ),
                         )
                     }
@@ -498,6 +504,7 @@ fun ReviewTransactionBottomSheet(
                             merchant,
                             note,
                             labelsCsv,
+                            occurredAt,
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),

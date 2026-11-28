@@ -1,5 +1,6 @@
 package com.ledgerflow.app
 
+import com.ledgerflow.app.util.ExportCache
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -51,6 +52,8 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         updateManager = AppUpdateManager(this, vaultStore)
 
         applicationScope.launch {
+            // Shared reports and backups are plain text, so copies do not stay around.
+            ExportCache.purge(this@LedgerFlowApplication)
             SeedData.ensureMinimalSetup(database, defaultCurrency = vaultStore.read().baseCurrency)
             database.processDueAutoPayPlannedPayments()
             syncRepository.restoreCachedFxRates()

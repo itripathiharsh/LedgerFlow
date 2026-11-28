@@ -1,19 +1,20 @@
 {
-  "versionCode": 21,
-  "versionName": "2.0.1",
+  "versionCode": 22,
+  "versionName": "2.1.0",
   "minSupportedVersionCode": 1,
-  "releasedAt": "2026-11-28T03:07:52+05:30",
-  "apkUrl": "https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.0.1/LedgerFlow-v2.0.1.apk",
-  "apkSizeBytes": 5027881,
-  "sha256": "fb789545157ef8ab15c80a529c753bfbd42b885f86b8ac2264211aca3d3a296c",
+  "releasedAt": "2026-11-29T02:23:53+05:30",
+  "apkUrl": "https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.1.0/LedgerFlow-v2.1.0.apk",
+  "apkSizeBytes": 5205528,
+  "sha256": "a5d001b137d0a7f8abc3681cb7e09b0047802f052ecae223b985a19fb87efcbd",
   "signingCertSha256": "40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0",
   "releaseNotes": [
-    "Fixed cloud sync failing for every account after the first one to sync.",
-    "Syncing no longer erases card and loan types, credit limits, subcategories or spending purpose on your device, and a new device no longer overwrites your cloud wallet balance with an empty one. Switching cloud accounts now works from the app.",
-    "JSON backups now keep credit limits, category details, spending purpose, payment details and pending-review status.",
-    "Fixed repeat payment alerts from the same app being ignored or merged into an earlier payment.",
-    "Fixed Japanese yen conversion, import and export being off by 100 times.",
-    "Added selective Clear App Data in Settings: choose individual data sections (Confirmed Transactions, Pending Review Payments, Accounts, Custom Categories, Budgets, Planned Bills, Investments, Auto-Category Rules, Debts, Savings Goals, Shopping Lists) or Select All."
+    "A cleaner design: a new Home screen, a clearer Analytics page and a tidied Settings page.",
+    "New account types: Overdraft, Investment and Insurance. Any account can use its own currency, and you can leave it out of statistics with one tick.",
+    "Mark expense categories as Must, Need or Want and see the mix in Analytics.",
+    "You can now set the date and time of an entry. Removing an account asks whether to move its records or keep them as history.",
+    "Sync fixes: entries made offline now reach your other devices, older edits no longer overwrite newer ones, and switching cloud accounts asks first and saves a backup.",
+    "Money fixes: bank alerts are read more accurately, monthly bills keep their due day, auto-pay never switches to another account, and importing or restoring files no longer duplicates or distorts records.",
+    "Security: the app lock now covers home screen widgets, repeated wrong PINs are delayed, and payments shared from other apps ask for confirmation."
   ],
   "mandatory": false
 }

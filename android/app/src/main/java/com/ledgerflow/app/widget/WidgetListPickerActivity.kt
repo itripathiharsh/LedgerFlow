@@ -1,11 +1,12 @@
 package com.ledgerflow.app.widget
 
+import com.ledgerflow.app.ui.components.LockGate
+import androidx.fragment.app.FragmentActivity
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,7 +64,7 @@ import kotlinx.coroutines.withContext
  * Compact floating picker allowing each Shopping List Widget instance to choose which
  * checklist to display cleanly from the home screen.
  */
-class WidgetListPickerActivity : ComponentActivity() {
+class WidgetListPickerActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -105,115 +106,121 @@ class WidgetListPickerActivity : ComponentActivity() {
             }
 
             LedgerFlowTheme(palette = palette) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
-                        .navigationBarsPadding()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { finishWithoutAnimation() },
-                        ),
-                    contentAlignment = Alignment.BottomCenter,
+                LockGate(
+                    activity = this@WidgetListPickerActivity,
+                    vault = remember { VaultStore(applicationContext) },
+                    onCancel = { finishWithoutAnimation() },
                 ) {
-                    Surface(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                            .fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                            .navigationBarsPadding()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = {},
+                                onClick = { finishWithoutAnimation() },
                             ),
-                        shape = RoundedCornerShape(24.dp),
-                        color = palette.surface,
-                        border = BorderStroke(1.dp, palette.border),
-                        shadowElevation = 12.dp,
+                        contentAlignment = Alignment.BottomCenter,
                     ) {
-                        Column(
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = 12.dp, vertical = 14.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                ),
+                            shape = RoundedCornerShape(24.dp),
+                            color = palette.surface,
+                            border = BorderStroke(1.dp, palette.border),
+                            shadowElevation = 12.dp,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Switch Widget Checklist",
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.ink,
-                                )
-                                IconButton(onClick = { finishWithoutAnimation() }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = palette.muted, modifier = Modifier.size(18.dp))
-                                }
-                            }
-
-                            LazyColumn(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 320.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                items(lists, key = { it.id }) { list ->
-                                    val summary = AnalyticsCalculator.summarizeShoppingList(list, allItems)
-                                    val selected = list.id == currentListId || (currentListId == null && lists.firstOrNull()?.id == list.id)
-                                    Surface(
-                                        onClick = {
-                                            scope.launch {
-                                                withContext(Dispatchers.IO) {
-                                                    if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                                                        vaultStore.update { s ->
-                                                            s.copy(
-                                                                widgetListSelections = s.widgetListSelections + (appWidgetId.toString() to list.id)
-                                                            )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Switch Widget Checklist",
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.ink,
+                                    )
+                                    IconButton(onClick = { finishWithoutAnimation() }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = palette.muted, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+    
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 320.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(lists, key = { it.id }) { list ->
+                                        val summary = AnalyticsCalculator.summarizeShoppingList(list, allItems)
+                                        val selected = list.id == currentListId || (currentListId == null && lists.firstOrNull()?.id == list.id)
+                                        Surface(
+                                            onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                                                            vaultStore.update { s ->
+                                                                s.copy(
+                                                                    widgetListSelections = s.widgetListSelections + (appWidgetId.toString() to list.id)
+                                                                )
+                                                            }
                                                         }
+                                                        LedgerWidgetCoordinator.refreshAllWidgetsNow(appCtx)
                                                     }
-                                                    LedgerWidgetCoordinator.refreshAllWidgetsNow(appCtx)
+                                                    finishWithoutAnimation()
                                                 }
-                                                finishWithoutAnimation()
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (selected) palette.emeraldSoft else palette.tint,
-                                        border = BorderStroke(1.dp, if (selected) palette.emeraldPrimary else palette.border),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) palette.emeraldSoft else palette.tint,
+                                            border = BorderStroke(1.dp, if (selected) palette.emeraldPrimary else palette.border),
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = list.title,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.ink,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Spacer(Modifier.height(2.dp))
-                                                val est = if (vault.hideBalances) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, vault.baseCurrency)
-                                                Text(
-                                                    text = "${summary.checkedItems}/${summary.totalItems} completed • Est. $est",
-                                                    fontSize = 11.sp,
-                                                    color = palette.muted,
-                                                )
-                                            }
-                                            if (selected) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.CheckCircle,
-                                                    contentDescription = "Selected",
-                                                    tint = palette.emeraldPrimary,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = list.title,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.ink,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Spacer(Modifier.height(2.dp))
+                                                    val est = if (vault.hideBalances) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, vault.baseCurrency)
+                                                    Text(
+                                                        text = "${summary.checkedItems}/${summary.totalItems} completed • Est. $est",
+                                                        fontSize = 11.sp,
+                                                        color = palette.muted,
+                                                    )
+                                                }
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.CheckCircle,
+                                                        contentDescription = "Selected",
+                                                        tint = palette.emeraldPrimary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }

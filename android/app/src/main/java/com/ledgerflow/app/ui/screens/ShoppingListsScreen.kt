@@ -1,5 +1,13 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.Spacing
+import com.ledgerflow.app.domain.countOf
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.DisposableEffect
+import com.ledgerflow.app.ui.components.PendingDelete
+import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -39,8 +47,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,7 +76,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,6 +97,9 @@ import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.HierarchicalCategoryPickerSheet
 import com.ledgerflow.app.ui.components.HierarchicalCategorySelectorField
 import com.ledgerflow.app.ui.components.StatusPill
+import com.ledgerflow.app.ui.theme.OnRose
+import com.ledgerflow.app.ui.theme.OnEmerald
+import com.ledgerflow.app.ui.theme.OnAmber
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
@@ -112,11 +120,14 @@ import java.util.Locale
 fun ShoppingListsScreen(
     vm: LedgerViewModel,
     addTrigger: Int = 0,
+    onAddHandled: () -> Unit = {},
+    onDetailOpenChange: (Boolean) -> Unit = {},
     initialListId: String? = null,
     onConsumeInitialList: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
 ) {
+    var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val lists by vm.shoppingLists.collectAsState()
     val allItems by vm.shoppingItems.collectAsState()
     val accounts by vm.accounts.collectAsState()
@@ -128,7 +139,7 @@ fun ShoppingListsScreen(
     val masked = vault.hideBalances
     val catMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
 
-    var activeListId by remember { mutableStateOf<String?>(null) }
+    var activeListId by rememberSaveable { mutableStateOf<String?>(null) }
     var showNewListSheet by remember { mutableStateOf(false) }
     var showAddItemSheet by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
@@ -158,7 +169,14 @@ fun ShoppingListsScreen(
             } else {
                 showNewListSheet = true
             }
+            onAddHandled()
         }
+    }
+
+    val detailOpen = activeList != null
+    DisposableEffect(detailOpen) {
+        onDetailOpenChange(detailOpen)
+        onDispose { onDetailOpenChange(false) }
     }
 
     BackHandler(enabled = activeList != null) {
@@ -171,46 +189,11 @@ fun ShoppingListsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(AlabasterBg),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        IconButton(onClick = onOpenDrawer) {
-                            Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                        }
-                        Text("Shopping Lists", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (lists.isNotEmpty()) {
-                            Surface(
-                                onClick = { showNewListSheet = true },
-                                shape = RoundedCornerShape(999.dp),
-                                color = EmeraldPrimary,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                    Text("New List", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
-                        }
-                    }
-                }
+                ScreenHeader(title = "Shopping lists", onNavigate = onOpenDrawer)
             }
 
             if (lists.isEmpty()) {
@@ -296,7 +279,7 @@ fun ShoppingListsScreen(
                                         }
                                     }
                                     Text(
-                                        text = if (categoryTrail.isNotBlank()) categoryTrail else "${summary.totalItems} item(s)",
+                                        text = if (categoryTrail.isNotBlank()) categoryTrail else countOf(summary.totalItems, "item"),
                                         fontSize = 11.sp,
                                         color = MutedSlate,
                                         maxLines = 1,
@@ -323,7 +306,7 @@ fun ShoppingListsScreen(
                                 }
                                 IconButton(
                                     onClick = { listPendingDelete = list },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
@@ -345,6 +328,7 @@ fun ShoppingListsScreen(
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = EmeraldPrimary,
                                 trackColor = SlateTint,
+                                drawStopIndicator = {},
                             )
                         }
                     }
@@ -414,15 +398,10 @@ fun ShoppingListsScreen(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (checkedItems.isNotEmpty()) {
-                                TextButton(onClick = { vm.clearCompletedShoppingItems(activeList.id) }) {
-                                    Text("Clear Done", fontSize = 11.sp, color = MutedSlate, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
                             if (listItems.isNotEmpty()) {
                                 IconButton(
                                     onClick = { showClearChecklistConfirm = true },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.ClearAll,
@@ -432,19 +411,8 @@ fun ShoppingListsScreen(
                                     )
                                 }
                             }
-                            Surface(
-                                onClick = { showAddItemSheet = true },
-                                shape = RoundedCornerShape(999.dp),
-                                color = EmeraldPrimary,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                    Text("Add", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
+                            IconButton(onClick = { showAddItemSheet = true }) {
+                                Icon(Icons.Outlined.Add, contentDescription = "Add item", tint = EmeraldPrimary)
                             }
                         }
                     }
@@ -459,7 +427,7 @@ fun ShoppingListsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text("ESTIMATED TOTAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MutedSlate, letterSpacing = 0.6.sp)
+                                Text("Estimated total", fontSize = 12.sp, color = MutedSlate)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency),
@@ -493,6 +461,7 @@ fun ShoppingListsScreen(
                                 .clip(RoundedCornerShape(999.dp)),
                             color = EmeraldPrimary,
                             trackColor = SlateTint,
+                            drawStopIndicator = {},
                         )
                         if (summary.checkedTotalMinor > 0L && summary.remainingTotalMinor > 0L) {
                             Spacer(Modifier.height(8.dp))
@@ -550,7 +519,7 @@ fun ShoppingListsScreen(
                     if (remainingItems.isNotEmpty()) {
                         item {
                             Text(
-                                text = "TO BUY (${remainingItems.size})",
+                                text = "To buy (${remainingItems.size})",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
@@ -564,7 +533,12 @@ fun ShoppingListsScreen(
                                 masked = masked,
                                 onToggle = { vm.toggleShoppingItem(item.id) },
                                 onEdit = { editingItem = item },
-                                onDelete = { vm.deleteShoppingItem(item.id) },
+                                onDelete = {
+                                    pendingDeleteConfirm = PendingDelete(
+                                        title = "Delete \"${item.name}\"?",
+                                        message = "The item is removed from this list.",
+                                    ) { vm.deleteShoppingItem(item.id) }
+                                },
                             )
                         }
                     }
@@ -579,12 +553,16 @@ fun ShoppingListsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "COMPLETED (${checkedItems.size})",
+                                    text = "Completed (${checkedItems.size})",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.6.sp,
                                     color = MutedSlate,
                                 )
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { vm.clearCompletedShoppingItems(activeList.id) }) {
+                                    Text("Clear done", fontSize = 12.sp, color = MutedSlate)
+                                }
                                 TextButton(onClick = { checkedExpanded = !checkedExpanded }) {
                                     Text(if (checkedExpanded) "Hide" else "Show", fontSize = 11.sp, color = MutedSlate)
                                     Icon(
@@ -604,7 +582,12 @@ fun ShoppingListsScreen(
                                     masked = masked,
                                     onToggle = { vm.toggleShoppingItem(item.id) },
                                     onEdit = { editingItem = item },
-                                    onDelete = { vm.deleteShoppingItem(item.id) },
+                                    onDelete = {
+                                    pendingDeleteConfirm = PendingDelete(
+                                        title = "Delete \"${item.name}\"?",
+                                        message = "The item is removed from this list.",
+                                    ) { vm.deleteShoppingItem(item.id) }
+                                },
                                 )
                             }
                         }
@@ -647,9 +630,9 @@ fun ShoppingListsScreen(
                                     "Convert ${checkedItems.size} Completed to Expense"
                                 }
                             } else {
-                                "Convert Entire List (${listItems.size} items)"
+                                "Convert Entire List (${countOf(listItems.size, "item")})"
                             }
-                            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OnEmerald)
                         }
                         if (hasChecked && remainingItems.isNotEmpty()) {
                             TextButton(
@@ -660,7 +643,7 @@ fun ShoppingListsScreen(
                                 modifier = Modifier.align(Alignment.CenterHorizontally),
                             ) {
                                 Text(
-                                    text = "Or convert entire list (${listItems.size} items • ${if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency)})",
+                                    text = "Or convert entire list (${countOf(listItems.size, "item")} • ${if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency)})",
                                     fontSize = 11.sp,
                                     color = EmeraldDark,
                                     fontWeight = FontWeight.SemiBold,
@@ -695,7 +678,7 @@ fun ShoppingListsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = OnRose, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -725,7 +708,7 @@ fun ShoppingListsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Clear All", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Clear All", color = OnRose, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -824,6 +807,7 @@ fun ShoppingListsScreen(
             },
         )
     }
+    ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
 }
 
 @Composable
@@ -857,7 +841,7 @@ private fun ShoppingItemRow(
                     checkedColor = EmeraldPrimary,
                     uncheckedColor = MutedSlate,
                 ),
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.minimumInteractiveComponentSize().size(26.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -895,7 +879,7 @@ private fun ShoppingItemRow(
             }
             IconButton(
                 onClick = onEdit,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.minimumInteractiveComponentSize().size(30.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
@@ -906,7 +890,7 @@ private fun ShoppingItemRow(
             }
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.minimumInteractiveComponentSize().size(30.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
@@ -979,7 +963,7 @@ private fun NewShoppingListBottomSheet(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
             ) {
-                Text("Create Checklist", fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Create Checklist", fontWeight = FontWeight.Bold, color = OnEmerald)
             }
         }
     }
@@ -1275,7 +1259,7 @@ private fun ShoppingItemEditorBottomSheet(
                 ) {
                     Text(
                         text = if (editingItem == null) "Add Item" else "Save Item",
-                        color = Color.White,
+                        color = OnEmerald,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1426,7 +1410,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Convert Basket to Expense", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     Text(
-                        text = "${itemsToConvert.size} item(s) • Original checklist will stay saved",
+                        text = "${countOf(itemsToConvert.size, "item")} • Original checklist will stay saved",
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -1565,7 +1549,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                                 colors = ButtonDefaults.buttonColors(containerColor = AmberWarn),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Log Again Anyway", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Log Again Anyway", color = OnAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1590,7 +1574,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Save Expense", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Save Expense", fontWeight = FontWeight.Bold, color = OnEmerald)
                 }
             }
         }

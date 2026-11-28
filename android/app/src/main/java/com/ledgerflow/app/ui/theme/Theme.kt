@@ -1,5 +1,9 @@
 package com.ledgerflow.app.ui.theme
 
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -61,6 +65,27 @@ data class LedgerPalette(
     val outflowBar: Color,
     val calcOpContainer: Color,
     val heatmapLevels: List<Color>,
+    // Text and icons drawn on top of a solid accent fill.
+    val onEmerald: Color,
+    val onRose: Color,
+    val onAmber: Color,
+    // Chart series in fixed order: first (money in, needs), second (money out), third, fourth.
+    // Checked for colour-blind separation and contrast against each theme's card surface.
+    val chartSeries: List<Color> = listOf(
+        Color(0xFF047857),
+        Color(0xFFC2410C),
+        Color(0xFF2563EB),
+        Color(0xFFD97706),
+        Color(0xFF7C3AED),
+    ),
+)
+
+private val DarkChartSeries = listOf(
+    Color(0xFF059669),
+    Color(0xFFEA580C),
+    Color(0xFF3B82F6),
+    Color(0xFFD97706),
+    Color(0xFF8B5CF6),
 )
 
 val LightLedgerPalette = LedgerPalette(
@@ -70,16 +95,16 @@ val LightLedgerPalette = LedgerPalette(
     surface = Color(0xFFFFFFFF),
     border = Color(0xFFE2E8F0),
     tint = Color(0xFFF1F5F9),
-    emeraldPrimary = Color(0xFF059669),
-    emeraldStrong = Color(0xFF047857),
+    emeraldPrimary = Color(0xFF047857),
+    emeraldStrong = Color(0xFF065F46),
     emeraldSoft = Color(0xFFECFDF5),
     ink = Color(0xFF0F172A),
-    muted = Color(0xFF64748B),
-    roseOutflow = Color(0xFFE11D48),
+    muted = Color(0xFF526074),
+    roseOutflow = Color(0xFFBE123C),
     roseSoft = Color(0xFFFFF1F2),
-    skySync = Color(0xFF0284C7),
+    skySync = Color(0xFF0369A1),
     skySoft = Color(0xFFF0F9FF),
-    amberWarn = Color(0xFFD97706),
+    amberWarn = Color(0xFFB45309),
     amberSoft = Color(0xFFFFFBEB),
     indigoSoft = Color(0xFFEEF2FF),
     indigoStrong = Color(0xFF4338CA),
@@ -92,6 +117,9 @@ val LightLedgerPalette = LedgerPalette(
         Color(0xFF10B981),
         Color(0xFF047857),
     ),
+    onEmerald = Color.White,
+    onRose = Color.White,
+    onAmber = Color.White,
 )
 
 // Flow Mode: Emerald-tinted Slate Dark
@@ -124,6 +152,10 @@ val FlowDarkLedgerPalette = LedgerPalette(
         Color(0xFF059669),
         Color(0xFF10B981),
     ),
+    onEmerald = Color(0xFF042419),
+    onRose = Color(0xFF3B0A14),
+    onAmber = Color(0xFF2B1C08),
+    chartSeries = DarkChartSeries,
 )
 
 // Premium Black: Pure OLED Matte Black
@@ -156,6 +188,10 @@ val BlackDarkLedgerPalette = LedgerPalette(
         Color(0xFF059669),
         Color(0xFF10B981),
     ),
+    onEmerald = Color(0xFF042419),
+    onRose = Color(0xFF3B0A14),
+    onAmber = Color(0xFF2B1C08),
+    chartSeries = DarkChartSeries,
 )
 
 val LocalLedgerPalette = staticCompositionLocalOf { LightLedgerPalette }
@@ -240,6 +276,21 @@ val AmberSoft: Color
     @ReadOnlyComposable
     get() = LocalLedgerPalette.current.amberSoft
 
+val OnEmerald: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalLedgerPalette.current.onEmerald
+
+val OnRose: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalLedgerPalette.current.onRose
+
+val OnAmber: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalLedgerPalette.current.onAmber
+
 val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 
 private fun buildColorScheme(p: LedgerPalette) = if (p.isDark) {
@@ -273,7 +324,7 @@ private fun buildColorScheme(p: LedgerPalette) = if (p.isDark) {
         outline = p.border,
         outlineVariant = p.border,
         error = p.roseOutflow,
-        onError = Color.White,
+        onError = p.onRose,
         errorContainer = p.roseSoft,
         onErrorContainer = p.roseOutflow,
     )
@@ -308,45 +359,48 @@ private fun buildColorScheme(p: LedgerPalette) = if (p.isDark) {
         outline = p.border,
         outlineVariant = p.border,
         error = p.roseOutflow,
-        onError = Color.White,
+        onError = p.onRose,
         errorContainer = p.roseSoft,
         onErrorContainer = p.roseOutflow,
     )
 }
 
+/*
+ * Line height follows the font size. Screens set their own sizes, and a fixed line height (Material's
+ * default is 24sp) would leave small labels floating in tall rows.
+ */
+private fun type(size: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = 1.35.em,
+    letterSpacing = spacing.sp,
+)
+
 private val AppTypography = Typography(
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.8).sp,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.4).sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-    ),
+    displayLarge = type(44, FontWeight.Bold, -1.0),
+    displayMedium = type(36, FontWeight.Bold, -0.8),
+    displaySmall = type(32, FontWeight.Bold, -0.6),
+    headlineLarge = type(30, FontWeight.Bold, -0.6),
+    headlineMedium = type(22, FontWeight.Bold, -0.3),
+    headlineSmall = type(20, FontWeight.Bold, -0.2),
+    titleLarge = type(20, FontWeight.Bold, -0.2),
+    titleMedium = type(16, FontWeight.SemiBold),
+    titleSmall = type(14, FontWeight.SemiBold),
+    bodyLarge = type(15),
+    bodyMedium = type(14),
+    bodySmall = type(12),
+    labelLarge = type(14, FontWeight.SemiBold),
+    labelMedium = type(12, FontWeight.Medium),
+    labelSmall = type(11, FontWeight.SemiBold),
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -376,6 +430,7 @@ fun LedgerFlowTheme(
         MaterialTheme(
             colorScheme = buildColorScheme(palette),
             typography = AppTypography,
+            shapes = AppShapes,
             content = content,
         )
     }

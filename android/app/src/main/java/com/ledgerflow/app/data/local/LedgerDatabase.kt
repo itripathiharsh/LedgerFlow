@@ -66,8 +66,21 @@ enum class ClearDataSection(
     SHOPPING_LISTS(
         title = "Shopping Lists & Items",
         subtitle = "Checklists, item quantities & estimated prices",
-    ),
+    );
+
+    companion object {
+        /** A transaction cannot outlive its account, so clearing accounts clears both kinds too. */
+        fun withRequired(sections: Set<ClearDataSection>): Set<ClearDataSection> =
+            if (ACCOUNTS in sections) sections + CONFIRMED_TRANSACTIONS + PENDING_REVIEW_PAYMENTS else sections
+    }
 }
+
+/** What removing an account would affect, shown to the user before they choose. */
+data class AccountDeletionImpact(
+    val account: AccountEntity,
+    val transactionCount: Int,
+    val plannedCount: Int,
+)
 
 data class ClearSelectedDataResult(
     val clearedSections: Set<ClearDataSection>,
@@ -89,7 +102,7 @@ data class ClearSelectedDataResult(
         ShoppingListEntity::class,
         ShoppingItemEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -111,15 +124,22 @@ abstract class LedgerDatabase : RoomDatabase() {
      */
     suspend fun recordTransactionAtomic(tx: TransactionEntity) {
         withTransaction {
-            val now = tx.updatedAtEpochMs
             val previous = transactionDao().getById(tx.id)
-            if (previous != null && previous.deletedAtEpochMs == null) {
-                applyTransactionBalanceDelta(previous, signMultiplier = -1, nowMs = now)
+                ?.takeIf { it.deletedAtEpochMs == null }
+                ?.let { withAppliedAmounts(it) }
+            // An edit that moves no money keeps the amounts applied originally, whatever rates are now.
+            val sameMoney = previous != null &&
+                previous.amountMinor == tx.amountMinor && previous.currency == tx.currency &&
+                previous.accountId == tx.accountId && previous.transferAccountId == tx.transferAccountId &&
+                previous.txType == tx.txType
+            val prepared = if (previous != null && sameMoney) {
+                tx.copy(appliedMinor = previous.appliedMinor, appliedTransferMinor = previous.appliedTransferMinor)
+            } else {
+                withAppliedAmounts(tx.copy(appliedMinor = null, appliedTransferMinor = null))
             }
-            transactionDao().upsert(tx)
-            if (tx.deletedAtEpochMs == null) {
-                applyTransactionBalanceDelta(tx, signMultiplier = 1, nowMs = now)
-            }
+            previous?.let { applyBalance(it, signMultiplier = -1) }
+            transactionDao().upsert(prepared)
+            if (prepared.deletedAtEpochMs == null) applyBalance(prepared, signMultiplier = 1)
         }
     }
 
@@ -127,10 +147,259 @@ abstract class LedgerDatabase : RoomDatabase() {
         withTransaction {
             val existing = transactionDao().getById(txId) ?: return@withTransaction
             if (existing.deletedAtEpochMs != null) return@withTransaction
+            val applied = withAppliedAmounts(existing)
             val keepSyncDirty = existing.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW
-            transactionDao().upsert(existing.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = keepSyncDirty))
-            applyTransactionBalanceDelta(existing, signMultiplier = -1, nowMs = nowMs)
+            transactionDao().upsert(applied.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = keepSyncDirty))
+            applyBalance(applied, signMultiplier = -1)
+            adjustLinkedRecord(existing, magnitudeDeltaMinor = -abs(existing.amountMinor), nowMs = nowMs)
         }
+    }
+
+    /** Carries an edit of a debt or goal money movement into the debt or goal behind it. */
+    private suspend fun syncLinkedRecordAfterEdit(
+        before: TransactionEntity,
+        after: TransactionEntity,
+        nowMs: Long,
+    ): TransactionEntity {
+        if (before.linkId.isBlank()) return after
+        if (after.txType != before.txType) {
+            // Turned into a different kind of movement: it no longer pays off or funds anything.
+            adjustLinkedRecord(before, magnitudeDeltaMinor = -abs(before.amountMinor), nowMs = nowMs)
+            return after.copy(linkType = "", linkId = "")
+        }
+        val delta = FxConverter.convertMinor(abs(after.amountMinor), after.currency, before.currency) -
+            abs(before.amountMinor)
+        if (before.linkType != TransactionEntity.LINK_DEBT_OPEN) {
+            adjustLinkedRecord(before, magnitudeDeltaMinor = delta, nowMs = nowMs)
+        } else if (delta != 0L) {
+            debtDao().getById(before.linkId)?.takeIf { it.deletedAtEpochMs == null }?.let { debt ->
+                val change = FxConverter.convertMinor(delta, before.currency, debt.currency)
+                val total = (debt.totalAmountMinor + change).coerceAtLeast(0L)
+                val remaining = (debt.remainingAmountMinor + change).coerceIn(0L, total)
+                debtDao().upsert(
+                    debt.copy(
+                        totalAmountMinor = total,
+                        remainingAmountMinor = remaining,
+                        status = if (remaining == 0L) "CLOSED" else "ACTIVE",
+                        updatedAtEpochMs = nowMs,
+                        pendingSync = true,
+                    )
+                )
+            }
+        }
+        return after
+    }
+
+    /** Keeps a debt or savings goal in step when the money movement behind it changes or goes away. */
+    private suspend fun adjustLinkedRecord(tx: TransactionEntity, magnitudeDeltaMinor: Long, nowMs: Long) {
+        if (tx.linkId.isBlank() || magnitudeDeltaMinor == 0L) return
+        when (tx.linkType) {
+            TransactionEntity.LINK_DEBT_REPAYMENT -> {
+                val debt = debtDao().getById(tx.linkId)?.takeIf { it.deletedAtEpochMs == null } ?: return
+                val delta = FxConverter.convertMinor(magnitudeDeltaMinor, tx.currency, debt.currency)
+                val remaining = (debt.remainingAmountMinor - delta).coerceIn(0L, debt.totalAmountMinor)
+                debtDao().upsert(
+                    debt.copy(
+                        remainingAmountMinor = remaining,
+                        status = if (remaining == 0L) "CLOSED" else "ACTIVE",
+                        updatedAtEpochMs = nowMs,
+                        pendingSync = true,
+                    )
+                )
+            }
+            TransactionEntity.LINK_GOAL -> {
+                val goal = savingsGoalDao().getById(tx.linkId)?.takeIf { it.deletedAtEpochMs == null } ?: return
+                val delta = FxConverter.convertMinor(magnitudeDeltaMinor, tx.currency, goal.currency)
+                val saved = (goal.savedAmountMinor + delta).coerceAtLeast(0L)
+                val status = when {
+                    goal.targetAmountMinor > 0L && saved >= goal.targetAmountMinor -> "REACHED"
+                    goal.status == "REACHED" -> "ACTIVE"
+                    else -> goal.status
+                }
+                savingsGoalDao().upsert(
+                    goal.copy(savedAmountMinor = saved, status = status, updatedAtEpochMs = nowMs, pendingSync = true)
+                )
+            }
+        }
+    }
+
+    /** Returns [tx] with the per-account amounts filled in, converting now only if none were stored. */
+    private suspend fun withAppliedAmounts(tx: TransactionEntity): TransactionEntity {
+        if (tx.appliedMinor != null) return tx
+        val source = tx.accountId.takeIf { it.isNotBlank() }?.let { accountDao().getById(it) } ?: return tx
+        val magnitude = abs(tx.amountMinor)
+        val signed = if (tx.txType == "INCOME") magnitude else -magnitude
+        val destination = if (tx.txType == "TRANSFER") {
+            tx.transferAccountId?.let { accountDao().getById(it) }
+        } else {
+            null
+        }
+        return tx.copy(
+            appliedMinor = FxConverter.convertMinor(signed, tx.currency, source.currency),
+            appliedTransferMinor = destination?.let { FxConverter.convertMinor(magnitude, tx.currency, it.currency) },
+        )
+    }
+
+    private suspend fun applyBalance(tx: TransactionEntity, signMultiplier: Int) {
+        if (tx.accountId.isBlank()) return
+        tx.appliedMinor?.let { accountDao().adjustBalance(tx.accountId, it * signMultiplier) }
+        val destination = tx.transferAccountId
+        val received = tx.appliedTransferMinor
+        if (destination != null && received != null) accountDao().adjustBalance(destination, received * signMultiplier)
+    }
+
+    /** What each account's live transactions add up to, storing applied amounts on rows that lack them. */
+    private suspend fun transactionTotalsByAccount(): Map<String, Long> {
+        val totals = HashMap<String, Long>()
+        val filled = mutableListOf<TransactionEntity>()
+        for (row in transactionDao().getAllActive()) {
+            val tx = withAppliedAmounts(row)
+            if (tx !== row) filled += tx
+            val applied = tx.appliedMinor ?: continue
+            totals.merge(tx.accountId, applied, Long::plus)
+            val destination = tx.transferAccountId
+            val received = tx.appliedTransferMinor
+            if (destination != null && received != null) totals.merge(destination, received, Long::plus)
+        }
+        if (filled.isNotEmpty()) transactionDao().upsertAll(filled)
+        return totals
+    }
+
+    /** Derives the opening balance of every account that does not have one yet. Balances do not change. */
+    suspend fun ensureOpeningBalances() {
+        withTransaction {
+            val missing = accountDao().getAllIncludingDeleted().filter { it.openingBalanceMinor == null }
+            if (missing.isEmpty()) return@withTransaction
+            val totals = transactionTotalsByAccount()
+            accountDao().upsertAll(
+                missing.map { it.copy(openingBalanceMinor = it.balanceMinor - (totals[it.id] ?: 0L)) }
+            )
+        }
+    }
+
+    /** Sets every balance to opening balance plus transactions, so merged histories add up. */
+    suspend fun recomputeBalances() {
+        withTransaction {
+            val totals = transactionTotalsByAccount()
+            val changed = accountDao().getAllIncludingDeleted().mapNotNull { account ->
+                val opening = account.openingBalanceMinor ?: return@mapNotNull null
+                val expected = opening + (totals[account.id] ?: 0L)
+                if (expected == account.balanceMinor) null else account.copy(balanceMinor = expected, pendingSync = true)
+            }
+            if (changed.isNotEmpty()) accountDao().upsertAll(changed)
+        }
+    }
+
+    suspend fun inspectAccountDeletionImpact(accountId: String): AccountDeletionImpact? = withTransaction {
+        val account = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction null
+        AccountDeletionImpact(
+            account = account,
+            transactionCount = transactionDao().getAllActive()
+                .count { it.accountId == accountId || it.transferAccountId == accountId },
+            plannedCount = plannedPaymentDao().getAllActive().count { it.accountId == accountId },
+        )
+    }
+
+    /**
+     * Removes an account. With [moveToAccountId], its records, balance, bills, debts and goals move to
+     * that account. Without it, the history stays on the removed account and its bills stop auto-paying.
+     */
+    suspend fun deleteAccountAtomic(
+        accountId: String,
+        moveToAccountId: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = withTransaction {
+        ensureOpeningBalances()
+        val source = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction false
+        val planned = plannedPaymentDao().getAllActive().filter { it.accountId == accountId }
+        if (moveToAccountId == null) {
+            plannedPaymentDao().upsertAll(
+                planned.map { it.copy(autoPay = false, updatedAtEpochMs = nowMs, pendingSync = true) }
+            )
+            accountDao().upsert(source.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true))
+            return@withTransaction true
+        }
+
+        val target = accountDao().getById(moveToAccountId)
+            ?.takeIf { it.deletedAtEpochMs == null && it.id != accountId }
+            ?: return@withTransaction false
+        val combined = target.balanceMinor +
+            FxConverter.convertMinor(source.balanceMinor, source.currency, target.currency)
+
+        fun inTargetCurrency(minor: Long?) = minor?.let { FxConverter.convertMinor(it, source.currency, target.currency) }
+        val moved = transactionDao().getAllActive()
+            .filter { it.accountId == accountId || it.transferAccountId == accountId }
+            .map { row ->
+                val tx = withAppliedAmounts(row)
+                val from = if (tx.accountId == accountId) target.id else tx.accountId
+                val to = if (tx.transferAccountId == accountId) target.id else tx.transferAccountId
+                if (tx.txType == "TRANSFER" && from == to) {
+                    // A transfer between the two merged accounts no longer moves anything.
+                    tx.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true)
+                } else {
+                    tx.copy(
+                        accountId = from,
+                        transferAccountId = to,
+                        appliedMinor = if (tx.accountId == accountId) inTargetCurrency(tx.appliedMinor) else tx.appliedMinor,
+                        appliedTransferMinor = if (tx.transferAccountId == accountId) {
+                            inTargetCurrency(tx.appliedTransferMinor)
+                        } else {
+                            tx.appliedTransferMinor
+                        },
+                        updatedAtEpochMs = nowMs,
+                        pendingSync = true,
+                    )
+                }
+            }
+        transactionDao().upsertAll(moved)
+        plannedPaymentDao().upsertAll(
+            planned.map { it.copy(accountId = target.id, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        debtDao().getAllActive().filter { it.accountId == accountId }.forEach {
+            debtDao().upsert(it.copy(accountId = target.id, updatedAtEpochMs = nowMs, pendingSync = true))
+        }
+        savingsGoalDao().getAllActive().filter { it.linkedAccountId == accountId }.forEach {
+            savingsGoalDao().upsert(it.copy(linkedAccountId = target.id, updatedAtEpochMs = nowMs, pendingSync = true))
+        }
+
+        // The opening balance absorbs rounding, so the combined balance is exactly the sum of the two.
+        val totals = transactionTotalsByAccount()
+        accountDao().upsert(
+            target.copy(
+                balanceMinor = combined,
+                openingBalanceMinor = combined - (totals[target.id] ?: 0L),
+                updatedAtEpochMs = nowMs,
+                pendingSync = true,
+            )
+        )
+        accountDao().upsert(
+            source.copy(
+                balanceMinor = 0L,
+                openingBalanceMinor = -(totals[source.id] ?: 0L),
+                deletedAtEpochMs = nowMs,
+                updatedAtEpochMs = nowMs,
+                pendingSync = true,
+            )
+        )
+        true
+    }
+
+    /** Whether this device holds anything the user entered, beyond first-launch starter rows. */
+    suspend fun hasUserData(): Boolean = withTransaction {
+        transactionDao().getAllActive().isNotEmpty() ||
+            debtDao().getAllActive().isNotEmpty() ||
+            savingsGoalDao().getAllActive().isNotEmpty() ||
+            shoppingListDao().getAllActive().isNotEmpty() ||
+            budgetDao().getAllActive().isNotEmpty() ||
+            plannedPaymentDao().getAllActive().isNotEmpty() ||
+            holdingDao().getAllActive().isNotEmpty() ||
+            magicRuleDao().getAllActive().isNotEmpty() ||
+            accountDao().getAllActive().any { it.id !in SeedData.fixedStarterIds || it.balanceMinor != 0L } ||
+            categoryDao().getAllIncludingDeleted().any {
+                it.id !in SeedData.fixedStarterIds || it.updatedAtEpochMs != it.createdAtEpochMs
+            }
     }
 
     enum class DetectedCaptureAction {
@@ -317,6 +586,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         markConfirmed: Boolean,
         baseCurrency: String,
         nowMs: Long = System.currentTimeMillis(),
+        occurredAtEpochMs: Long? = null,
     ): Boolean {
         val cleanMag = abs(magnitudeMinor)
         if (cleanMag <= 0L) return false
@@ -324,7 +594,9 @@ abstract class LedgerDatabase : RoomDatabase() {
             val existing = transactionDao().getById(txId) ?: return@withTransaction false
             if (existing.deletedAtEpochMs != null) return@withTransaction false
             if (accountId.isBlank()) return@withTransaction false
-            val targetAcc = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+            // A record kept on a removed account stays editable; it just cannot move onto one.
+            val targetAcc = accountDao().getById(accountId)
+                ?.takeIf { it.deletedAtEpochMs == null || it.id == existing.accountId }
                 ?: return@withTransaction false
             val normType = when (txType.trim().uppercase()) {
                 "INCOME" -> "INCOME"
@@ -332,6 +604,11 @@ abstract class LedgerDatabase : RoomDatabase() {
                 else -> "EXPENSE"
             }
             if (normType == "TRANSFER" && (transferAccountId.isNullOrBlank() || transferAccountId == targetAcc.id)) {
+                return@withTransaction false
+            }
+            if (normType == "TRANSFER" && transferAccountId != existing.transferAccountId &&
+                accountDao().getById(transferAccountId.orEmpty())?.deletedAtEpochMs != null
+            ) {
                 return@withTransaction false
             }
             if (markConfirmed && normType != "TRANSFER" && categoryId.isNullOrBlank()) {
@@ -362,46 +639,15 @@ abstract class LedgerDatabase : RoomDatabase() {
                 labelsCsv = labelsCsv.trim(),
                 reviewStatus = if (markConfirmed) TransactionEntity.STATUS_CONFIRMED else existing.reviewStatus,
                 originalParsedAmountMinor = existing.originalParsedAmountMinor ?: existing.amountMinor,
+                occurredAtEpochMs = occurredAtEpochMs ?: existing.occurredAtEpochMs,
                 updatedAtEpochMs = nowMs,
                 pendingSync = true,
             )
-            recordTransactionAtomic(updated)
+            recordTransactionAtomic(syncLinkedRecordAfterEdit(existing, updated, nowMs))
             true
         }
     }
 
-    private suspend fun applyTransactionBalanceDelta(
-        tx: TransactionEntity,
-        signMultiplier: Int,
-        nowMs: Long,
-    ) {
-        if (tx.accountId.isBlank()) return
-        val sourceAccount = accountDao().getById(tx.accountId) ?: return
-        val mag = abs(tx.amountMinor)
-        when (tx.txType) {
-            "EXPENSE" -> {
-                val signed = -mag * signMultiplier
-                val delta = sourceAccount?.let { FxConverter.convertMinor(signed, tx.currency, it.currency) } ?: signed
-                accountDao().adjustBalance(tx.accountId, delta, nowMs)
-            }
-            "INCOME" -> {
-                val signed = mag * signMultiplier
-                val delta = sourceAccount?.let { FxConverter.convertMinor(signed, tx.currency, it.currency) } ?: signed
-                accountDao().adjustBalance(tx.accountId, delta, nowMs)
-            }
-            "TRANSFER" -> {
-                val outSigned = -mag * signMultiplier
-                val outDelta = sourceAccount?.let { FxConverter.convertMinor(outSigned, tx.currency, it.currency) } ?: outSigned
-                accountDao().adjustBalance(tx.accountId, outDelta, nowMs)
-                tx.transferAccountId?.let { targetId ->
-                    val targetAccount = accountDao().getById(targetId)
-                    val inSigned = mag * signMultiplier
-                    val inDelta = targetAccount?.let { FxConverter.convertMinor(inSigned, tx.currency, it.currency) } ?: inSigned
-                    accountDao().adjustBalance(targetId, inDelta, nowMs)
-                }
-            }
-        }
-    }
 
     suspend fun executePlannedPaymentAtomic(
         plannedId: String,
@@ -434,7 +680,10 @@ abstract class LedgerDatabase : RoomDatabase() {
             recordTransactionAtomic(tx)
             plannedPaymentDao().upsert(
                 item.copy(
-                    nextDueAtEpochMs = advanceDueDateEpochMs(item.nextDueAtEpochMs, item.cadence),
+                    nextDueAtEpochMs = advanceDueDateEpochMs(
+                        item.nextDueAtEpochMs, item.cadence, AnalyticsCalculator.anchorDayOf(item),
+                    ),
+                    anchorDay = AnalyticsCalculator.anchorDayOf(item),
                     updatedAtEpochMs = nowMs,
                     pendingSync = true,
                 )
@@ -452,7 +701,10 @@ abstract class LedgerDatabase : RoomDatabase() {
             if (item.deletedAtEpochMs != null) return@withTransaction false
             plannedPaymentDao().upsert(
                 item.copy(
-                    nextDueAtEpochMs = advanceDueDateEpochMs(item.nextDueAtEpochMs, item.cadence),
+                    nextDueAtEpochMs = advanceDueDateEpochMs(
+                        item.nextDueAtEpochMs, item.cadence, AnalyticsCalculator.anchorDayOf(item),
+                    ),
+                    anchorDay = AnalyticsCalculator.anchorDayOf(item),
                     updatedAtEpochMs = nowMs,
                     pendingSync = true,
                 )
@@ -472,6 +724,11 @@ abstract class LedgerDatabase : RoomDatabase() {
             for (item in activePlanned) {
                 if (item.deletedAtEpochMs != null || !item.autoPay || item.amountMinor <= 0L) continue
                 if (item.nextDueAtEpochMs > nowMs) continue
+                if (isPlannedAccountRemoved(item)) {
+                    // Never charge a different account than the one chosen: wait for the user.
+                    plannedPaymentDao().upsert(item.copy(autoPay = false, updatedAtEpochMs = nowMs, pendingSync = true))
+                    continue
+                }
                 val targetAccount = resolveActiveAccountForPlannedLocked(item.accountId, null) ?: continue
                 val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
                 val signedAmount = if (normType == "EXPENSE") -abs(item.amountMinor) else abs(item.amountMinor)
@@ -501,7 +758,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                         recordTransactionAtomic(tx)
                         postedCount++
                     }
-                    val nextDue = advanceDueDateEpochMs(dueCursor, item.cadence)
+                    val nextDue = advanceDueDateEpochMs(dueCursor, item.cadence, AnalyticsCalculator.anchorDayOf(item))
                     if (nextDue <= dueCursor) break
                     dueCursor = nextDue
                     steps++
@@ -509,6 +766,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 plannedPaymentDao().upsert(
                     item.copy(
                         nextDueAtEpochMs = dueCursor,
+                        anchorDay = AnalyticsCalculator.anchorDayOf(item),
                         updatedAtEpochMs = nowMs,
                         pendingSync = true,
                     )
@@ -518,11 +776,16 @@ abstract class LedgerDatabase : RoomDatabase() {
         }
     }
 
+    private suspend fun isPlannedAccountRemoved(item: PlannedPaymentEntity): Boolean =
+        item.accountId?.takeIf { it.isNotBlank() }?.let { accountDao().getById(it) }?.deletedAtEpochMs != null
+
+    /** The bill's own account, or a default for a bill that never had one. */
     private suspend fun resolveActiveAccountForPlannedLocked(
         preferredAccountId: String?,
         fallbackAccountId: String?,
     ): AccountEntity? {
-        preferredAccountId?.let { accountDao().getById(it) }?.takeIf { it.deletedAtEpochMs == null }?.let { return it }
+        preferredAccountId?.takeIf { it.isNotBlank() }?.let { accountDao().getById(it) }
+            ?.let { return it.takeIf { account -> account.deletedAtEpochMs == null } }
         fallbackAccountId?.let { accountDao().getById(it) }?.takeIf { it.deletedAtEpochMs == null }?.let { return it }
         val active = accountDao().getAllActive()
         return active.firstOrNull { !AccountTypeCatalog.isLiability(it.accountType) } ?: active.firstOrNull()
@@ -577,6 +840,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                         createdAtEpochMs = now,
                         updatedAtEpochMs = now,
                         pendingSync = true,
+                        linkType = TransactionEntity.LINK_DEBT_OPEN,
+                        linkId = normalizedDebt.id,
                     )
                 )
             }
@@ -640,6 +905,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                         createdAtEpochMs = nowMs,
                         updatedAtEpochMs = nowMs,
                         pendingSync = true,
+                        linkType = TransactionEntity.LINK_DEBT_REPAYMENT,
+                        linkId = existing.id,
                     )
                 )
             }
@@ -698,6 +965,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                         createdAtEpochMs = nowMs,
                         updatedAtEpochMs = nowMs,
                         pendingSync = true,
+                        linkType = TransactionEntity.LINK_GOAL,
+                        linkId = existing.id,
                     )
                 )
             }
@@ -766,6 +1035,52 @@ abstract class LedgerDatabase : RoomDatabase() {
         )
     }
 
+    data class BatchCategoryImpact(val deletedIds: Set<String>, val linkedCount: Int)
+
+    /** The categories a batch delete would remove, and how many items refer to any of them. */
+    suspend fun inspectCategoryBatchDeletion(ids: Set<String>): BatchCategoryImpact = withTransaction {
+        val allCats = categoryDao().getAllActive()
+        val deleted = ids.filter { id -> allCats.any { it.id == id } }
+            .flatMap { CategoryTree.collectDescendantIds(it, allCats, includeSelf = true) }
+            .toSet()
+        val linked = transactionDao().getAllActive().count { tx ->
+            tx.categoryId in deleted || parseCsvIds(tx.categoryIdsCsv).any { it in deleted }
+        } + budgetDao().getAllActive().count { it.categoryId in deleted } +
+            plannedPaymentDao().getAllActive().count { it.categoryId in deleted } +
+            magicRuleDao().getAllActive().count { it.targetCategoryId in deleted } +
+            shoppingListDao().getAllActive().count { it.defaultCategoryId in deleted }
+        BatchCategoryImpact(deleted, linked)
+    }
+
+    /** Deletes several categories with their subtrees, moving linked items when a target is given. */
+    suspend fun deleteCategoriesAtomic(
+        ids: Set<String>,
+        reassignCategoryId: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): CategoryDeleteResult = withTransaction {
+        val impact = inspectCategoryBatchDeletion(ids)
+        val target = reassignCategoryId?.takeIf { it !in impact.deletedIds }
+        var deleted = 0
+        var reassigned = 0
+        for (id in ids) {
+            // A category inside another selected subtree is already gone by the time it comes up.
+            val result = deleteCategoryWithSafeguardsAtomic(
+                categoryId = id,
+                childStrategy = ChildDeleteStrategy.DELETE_CHILDREN_SUBTREE,
+                usageStrategy = if (target != null) {
+                    UsageDeleteStrategy.REASSIGN_TO_TARGET
+                } else {
+                    UsageDeleteStrategy.PRESERVE_HISTORICAL_REFERENCE
+                },
+                reassignCategoryId = target,
+                nowMs = nowMs,
+            )
+            deleted += result.deletedCount
+            reassigned += result.reassignedUsagesCount
+        }
+        CategoryDeleteResult(deleted, 0, reassigned)
+    }
+
     suspend fun upsertCategorySafeAtomic(
         categoryId: String?,
         name: String,
@@ -775,6 +1090,8 @@ abstract class LedgerDatabase : RoomDatabase() {
         colorHex: String,
         description: String = "",
         nowMs: Long = System.currentTimeMillis(),
+        /** Null keeps what the category has. */
+        spendingPriority: String? = null,
     ): CategoryMutationResult {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return CategoryMutationResult.Error("Category name is required")
@@ -826,9 +1143,11 @@ abstract class LedgerDatabase : RoomDatabase() {
                     updatedAtEpochMs = nowMs,
                     pendingSync = true,
                     description = cleanDescription,
+                    spendingPriority = spendingPriority.orEmpty(),
                 )
             } else {
                 existing.copy(
+                    spendingPriority = spendingPriority ?: existing.spendingPriority,
                     name = cleanName,
                     kind = resolvedKind,
                     iconKey = cleanIcon,
@@ -1347,21 +1666,30 @@ abstract class LedgerDatabase : RoomDatabase() {
      * Atomically clears only the chosen Room database sections while preserving referential integrity
      * and account balances across untouched modules.
      */
+    /**
+     * [keepDeletionMarkers] must be set when this vault is linked to a cloud account: synced rows are
+     * then marked deleted, so the next sync removes them from the cloud instead of restoring them.
+     */
     suspend fun clearSelectedDataAtomic(
         sections: Set<ClearDataSection>,
         zeroKeptAccountBalances: Boolean = false,
         defaultCurrency: String = "USD",
         nowMs: Long = System.currentTimeMillis(),
+        keepDeletionMarkers: Boolean = false,
     ): ClearSelectedDataResult {
         if (sections.isEmpty()) {
             return ClearSelectedDataResult(emptySet(), fullReset = false)
         }
-        if (sections.containsAll(ClearDataSection.entries)) {
+        val selected = ClearDataSection.withRequired(sections)
+        val everything = selected.containsAll(ClearDataSection.entries)
+        if (everything && !keepDeletionMarkers) {
             resetAllDataFresh(defaultCurrency = defaultCurrency, nowMs = nowMs)
             return ClearSelectedDataResult(ClearDataSection.entries.toSet(), fullReset = true)
         }
 
         withTransaction {
+            @Suppress("NAME_SHADOWING")
+            val sections = selected
             val clearConfirmed = ClearDataSection.CONFIRMED_TRANSACTIONS in sections
             val clearPending = ClearDataSection.PENDING_REVIEW_PAYMENTS in sections
             val clearAccounts = ClearDataSection.ACCOUNTS in sections
@@ -1372,16 +1700,16 @@ abstract class LedgerDatabase : RoomDatabase() {
                 shoppingListDao().deleteAll()
             }
             if (ClearDataSection.BUDGETS in sections) {
-                budgetDao().deleteAll()
+                if (keepDeletionMarkers) budgetDao().markAllDeleted(nowMs) else budgetDao().deleteAll()
             }
             if (ClearDataSection.PLANNED_PAYMENTS in sections) {
-                plannedPaymentDao().deleteAll()
+                if (keepDeletionMarkers) plannedPaymentDao().markAllDeleted(nowMs) else plannedPaymentDao().deleteAll()
             }
             if (ClearDataSection.HOLDINGS in sections) {
-                holdingDao().deleteAll()
+                if (keepDeletionMarkers) holdingDao().markAllDeleted(nowMs) else holdingDao().deleteAll()
             }
             if (ClearDataSection.MAGIC_RULES in sections) {
-                magicRuleDao().deleteAll()
+                if (keepDeletionMarkers) magicRuleDao().markAllDeleted(nowMs) else magicRuleDao().deleteAll()
             }
             if (ClearDataSection.DEBTS in sections) {
                 debtDao().deleteAll()
@@ -1405,21 +1733,31 @@ abstract class LedgerDatabase : RoomDatabase() {
                         if (activeAccounts.isNotEmpty()) {
                             accountDao().upsertAll(
                                 activeAccounts.map {
-                                    it.copy(balanceMinor = 0L, updatedAtEpochMs = nowMs, pendingSync = true)
+                                    // Any transactions still kept are re-based so the balance reads zero.
+                                    it.copy(balanceMinor = 0L, openingBalanceMinor = null, updatedAtEpochMs = nowMs, pendingSync = true)
                                 }
                             )
                         }
                     } else {
                         deletedTxs
                             .filter { it.deletedAtEpochMs == null }
-                            .forEach { applyTransactionBalanceDelta(it, signMultiplier = -1, nowMs = nowMs) }
+                            .forEach { applyBalance(withAppliedAmounts(it), signMultiplier = -1) }
                     }
                 }
 
-                when {
-                    clearConfirmed && clearPending -> transactionDao().deleteAll()
-                    clearConfirmed -> transactionDao().deleteConfirmed()
-                    else -> transactionDao().deletePendingReview()
+                if (keepDeletionMarkers) {
+                    // Pending payments never reach the cloud, so there is nothing to tell it about them.
+                    val (localOnly, synced) = deletedTxs.partition { it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW }
+                    if (localOnly.isNotEmpty()) transactionDao().deletePendingReview()
+                    val markers = synced.filter { it.deletedAtEpochMs == null }
+                        .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+                    if (markers.isNotEmpty()) transactionDao().upsertAll(markers)
+                } else {
+                    when {
+                        clearConfirmed && clearPending -> transactionDao().deleteAll()
+                        clearConfirmed -> transactionDao().deleteConfirmed()
+                        else -> transactionDao().deletePendingReview()
+                    }
                 }
 
                 if (!clearShopping && deletedIds.isNotEmpty()) {
@@ -1441,23 +1779,12 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
 
             if (clearAccounts) {
-                accountDao().deleteAll()
-                SeedData.ensureMinimalSetup(this, defaultCurrency = defaultCurrency, nowMs = nowMs)
-
-                if (!(clearConfirmed && clearPending)) {
-                    val keptTxs = transactionDao().getAllIncludingDeleted()
-                    if (keptTxs.isNotEmpty()) {
-                        transactionDao().upsertAll(
-                            keptTxs.map { tx ->
-                                tx.copy(
-                                    accountId = TransactionEntity.UNASSIGNED_ACCOUNT_ID,
-                                    transferAccountId = null,
-                                    updatedAtEpochMs = nowMs,
-                                    pendingSync = true,
-                                )
-                            }
-                        )
-                    }
+                if (keepDeletionMarkers) {
+                    accountDao().markAllDeleted(nowMs)
+                    accountDao().upsert(SeedData.freshWallet(defaultCurrency, nowMs))
+                } else {
+                    accountDao().deleteAll()
+                    SeedData.ensureMinimalSetup(this, defaultCurrency = defaultCurrency, nowMs = nowMs)
                 }
                 if (ClearDataSection.PLANNED_PAYMENTS !in sections) {
                     val keptPlanned = plannedPaymentDao().getAllActive().filter { it.accountId != null }
@@ -1488,7 +1815,14 @@ abstract class LedgerDatabase : RoomDatabase() {
             if (ClearDataSection.CATEGORIES in sections) {
                 val starterCategories = SeedData.starterCategories(nowMs)
                 val validCategoryIds = starterCategories.map { it.id }.toHashSet()
-                categoryDao().deleteCustomCategories(starterCategories.map { it.id })
+                if (keepDeletionMarkers) {
+                    val removed = categoryDao().getAllIncludingDeleted()
+                        .filter { it.id !in validCategoryIds && it.deletedAtEpochMs == null }
+                        .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+                    categoryDao().upsertAll(removed)
+                } else {
+                    categoryDao().deleteCustomCategories(starterCategories.map { it.id })
+                }
                 categoryDao().upsertAll(starterCategories)
 
                 if (!(clearConfirmed && clearPending)) {
@@ -1554,7 +1888,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 }
             }
         }
-        return ClearSelectedDataResult(sections.toSet(), fullReset = false)
+        return ClearSelectedDataResult(selected, fullReset = everything)
     }
 
     suspend fun alignStarterWalletCurrencyIfEmpty(
@@ -1637,6 +1971,19 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN openingBalanceMinor INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN appliedMinor INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN appliedTransferMinor INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN linkType TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN linkId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE planned_payments ADD COLUMN anchorDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN excludeFromStats INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE categories ADD COLUMN spendingPriority TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''")
@@ -1648,8 +1995,8 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
-        fun advanceDueDateEpochMs(currentDueMs: Long, cadence: String): Long =
-            AnalyticsCalculator.advanceDueDate(currentDueMs, cadence)
+        fun advanceDueDateEpochMs(currentDueMs: Long, cadence: String, anchorDay: Int = 0): Long =
+            AnalyticsCalculator.advanceDueDate(currentDueMs, cadence, anchorDay)
 
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
@@ -1661,7 +2008,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "ledgerflow_vault.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

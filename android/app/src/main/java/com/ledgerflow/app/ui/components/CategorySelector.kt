@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.CategoryTreeNode
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
@@ -436,6 +438,7 @@ fun HierarchicalCategoryPickerSheet(
                                 if (row.hasChildren) {
                                     Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .size(26.dp)
                                             .clip(CircleShape)
                                             .background(SurfaceCard.copy(alpha = 0.7f))
@@ -551,7 +554,7 @@ fun HierarchicalCategoryPickerSheet(
                         text = if (workingMultiIds.isEmpty()) "Done" else "Apply (${workingMultiIds.size})",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = OnEmerald,
                     )
                 }
             }

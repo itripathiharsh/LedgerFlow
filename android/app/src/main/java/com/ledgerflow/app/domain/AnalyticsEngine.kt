@@ -14,13 +14,13 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 enum class AnalyticsRangePreset(val label: String) {
-    WEEKS_4("4W"),
-    WEEKS_12("12W"),
-    MONTH_1("1M"),
-    MONTHS_3("3M"),
-    MONTHS_6("6M"),
-    YEAR_1("1Y"),
-    CUSTOM("Custom"),
+    WEEKS_4("Last 4 weeks"),
+    WEEKS_12("Last 12 weeks"),
+    MONTH_1("This month"),
+    MONTHS_3("Last 3 months"),
+    MONTHS_6("Last 6 months"),
+    YEAR_1("Last 12 months"),
+    CUSTOM("Custom range"),
 }
 
 data class AnalyticsDateRange(
@@ -122,6 +122,8 @@ data class PeriodComparisonReport(
 )
 
 data class SpendingNatureSummary(
+    val mustMinor: Long,
+    val mustRatio: Float,
     val needsMinor: Long,
     val wantsMinor: Long,
     val savingsAndDebtMinor: Long,
@@ -366,7 +368,9 @@ object AnalyticsEngine {
         val activeTxs = transactions.filter { it.deletedAtEpochMs == null }
         val activePlanned = planned.filter { it.deletedAtEpochMs == null }
 
-        val periodTxs = activeTxs.filter { it.occurredAtEpochMs in range.startEpochMs..range.endEpochMs }
+        // Balances follow every record; spending and income figures only real cash flow.
+        val flowTxs = activeTxs.filter { CashFlow.counts(it, nowMs) }
+        val periodTxs = flowTxs.filter { it.occurredAtEpochMs in range.startEpochMs..range.endEpochMs }
 
         var inflow = 0L
         var outflow = 0L
@@ -387,7 +391,7 @@ object AnalyticsEngine {
         val spanDays = (((range.endEpochMs - range.startEpochMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
 
         val accountSummary = AnalyticsCalculator.computeAccountSummary(activeAccounts, baseCurrency)
-        val balanceTrend = computeBalanceTrend(activeAccounts, activeTxs, baseCurrency, range, nowMs)
+        val balanceTrend = computeBalanceTrend(activeAccounts, activeTxs.filter { it.accountId.isNotBlank() }, baseCurrency, range, nowMs)
         val accountBalances = computeBalanceByAccounts(activeAccounts, baseCurrency, accountSummary)
         val categoryNetBalances = computeCategoryNetBalances(periodTxs, catMap, baseCurrency)
         val forecastHorizonDays = spanDays.toInt().coerceIn(30, 120)
@@ -400,7 +404,7 @@ object AnalyticsEngine {
             nowMs = nowMs,
         )
         val cashFlowBuckets = computeCashFlowBuckets(periodTxs, baseCurrency, range)
-        val periodComparison = computePeriodComparison(activeTxs, catMap, baseCurrency, range)
+        val periodComparison = computePeriodComparison(flowTxs, catMap, baseCurrency, range)
 
         val spendingByParent = computeSpendingBreakdown(periodTxs, catMap, baseCurrency, rollUpToParent = true)
         val spendingBySub = computeSpendingBreakdown(periodTxs, catMap, baseCurrency, rollUpToParent = false)
@@ -456,9 +460,11 @@ object AnalyticsEngine {
     ): BalanceTrendReport {
         val currentNetWorth = AnalyticsCalculator.computeAccountSummary(activeAccounts, baseCurrency).netWorthMinor
         val effectiveEnd = minOf(range.endEpochMs, nowMs)
-        val spanMs = (effectiveEnd - range.startEpochMs).coerceAtLeast(86_400_000L)
+        // No history is drawn for the time before there was any data.
+        val startMs = trendStart(range.startEpochMs, effectiveEnd, activeAccounts, activeTxs)
+        val spanMs = (effectiveEnd - startMs).coerceAtLeast(86_400_000L)
         val bucketCount = when {
-            spanMs <= 35L * 86_400_000L -> ((spanMs / 86_400_000L).toInt() + 1).coerceIn(4, 15)
+            spanMs <= 35L * 86_400_000L -> ((spanMs / 86_400_000L).toInt() + 1).coerceIn(2, 15)
             spanMs <= 120L * 86_400_000L -> 12
             else -> 12
         }
@@ -466,7 +472,7 @@ object AnalyticsEngine {
 
         val timestamps = (0 until bucketCount).map { idx ->
             if (idx == bucketCount - 1) effectiveEnd
-            else range.startEpochMs + ((spanMs.toDouble() * idx.toDouble()) / (bucketCount - 1).coerceAtLeast(1)).roundToLong()
+            else startMs + ((spanMs.toDouble() * idx.toDouble()) / (bucketCount - 1).coerceAtLeast(1)).roundToLong()
         }
 
         val points = timestamps.map { t ->
@@ -506,6 +512,25 @@ object AnalyticsEngine {
         )
     }
 
+    /** The later of the requested start and the first day that has an account or a record. */
+    private fun trendStart(
+        requestedStartMs: Long,
+        endMs: Long,
+        accounts: List<AccountEntity>,
+        transactions: List<TransactionEntity>,
+    ): Long {
+        val firstSeen = (accounts.map { it.createdAtEpochMs } + transactions.map { it.occurredAtEpochMs })
+            .minOrNull() ?: return requestedStartMs
+        val firstDay = Calendar.getInstance().apply {
+            timeInMillis = firstSeen
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return maxOf(requestedStartMs, minOf(firstDay, endMs - 86_400_000L))
+    }
+
     fun computeAccountBalanceTrend(
         account: AccountEntity,
         transactions: List<TransactionEntity>,
@@ -516,8 +541,10 @@ object AnalyticsEngine {
             it.deletedAtEpochMs == null && (it.accountId == account.id || it.transferAccountId == account.id)
         }
         val effectiveSpanDays = days.coerceIn(7, 90)
-        val startMs = nowMs - (effectiveSpanDays.toLong() * 86_400_000L)
-        val bucketCount = 8
+        val startMs = trendStart(
+            nowMs - (effectiveSpanDays.toLong() * 86_400_000L), nowMs, listOf(account), activeTxs,
+        )
+        val bucketCount = (((nowMs - startMs) / 86_400_000L).toInt() + 1).coerceIn(2, 8)
         val spanMs = (nowMs - startMs).coerceAtLeast(86_400_000L)
         val fmt = SimpleDateFormat("MMM d", Locale.US)
 
@@ -691,7 +718,7 @@ object AnalyticsEngine {
                     )
                 )
                 while (due < todayStart && steps < 24) {
-                    val next = AnalyticsCalculator.advanceDueDate(due, p.cadence)
+                    val next = AnalyticsCalculator.advanceDueDate(due, p.cadence, AnalyticsCalculator.anchorDayOf(p))
                     if (next <= due) break
                     due = next
                     steps++
@@ -712,7 +739,7 @@ object AnalyticsEngine {
                         accountName = p.accountId?.let { accNames[it] },
                     )
                 )
-                val next = AnalyticsCalculator.advanceDueDate(due, p.cadence)
+                val next = AnalyticsCalculator.advanceDueDate(due, p.cadence, AnalyticsCalculator.anchorDayOf(p))
                 if (next <= due) break
                 due = next
                 horizonSteps++
@@ -998,6 +1025,7 @@ object AnalyticsEngine {
         baseCurrency: String,
     ): SpendingNatureSummary {
         val accMap = activeAccounts.associateBy { it.id }
+        var must = 0L
         var needs = 0L
         var wants = 0L
         var savingsDebt = 0L
@@ -1019,7 +1047,11 @@ object AnalyticsEngine {
                     val assignedIds = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }
                     val shares = CategoryHierarchy.allocateAcrossIds(mag, assignedIds)
                     for ((cid, share) in shares) {
-                        if (CategoryHierarchy.isEssentialNeed(cid, catMap)) needs += share else wants += share
+                        when (SpendingPriority.of(cid, catMap)) {
+                            SpendingPriority.MUST -> must += share
+                            SpendingPriority.NEED -> needs += share
+                            SpendingPriority.WANT -> wants += share
+                        }
                     }
 
                     val mKey = tx.merchant.trim().ifBlank { "General Expense" }
@@ -1029,14 +1061,14 @@ object AnalyticsEngine {
                 "TRANSFER" -> {
                     val targetAcc = tx.transferAccountId?.let { accMap[it] }
                     val targetNorm = targetAcc?.let { AccountTypeCatalog.normalize(it.accountType) }
-                    if (targetNorm == "CREDIT_CARD" || targetNorm == "LOAN" || targetNorm == "SAVINGS" || targetNorm == "INVESTMENT") {
+                    if (targetNorm in setOf("CREDIT_CARD", "LOAN", "SAVINGS", "INVESTMENT", "INSURANCE")) {
                         savingsDebt += mag
                     }
                 }
             }
         }
 
-        val totalClassified = needs + wants + savingsDebt
+        val totalClassified = must + needs + wants + savingsDebt
         val denom = totalClassified.coerceAtLeast(1L).toFloat()
         val expTotal = (weekday + weekend).coerceAtLeast(1L).toFloat()
         val topMerchants = merchantTotals.entries
@@ -1054,6 +1086,8 @@ object AnalyticsEngine {
             }
 
         return SpendingNatureSummary(
+            mustMinor = must,
+            mustRatio = if (totalClassified > 0L) must / denom else 0f,
             needsMinor = needs,
             wantsMinor = wants,
             savingsAndDebtMinor = savingsDebt,
@@ -1111,6 +1145,37 @@ object AnalyticsEngine {
                             subtitle = if (acc.lastFour.isNotBlank()) "Credit Card ••${acc.lastFour}" else "Credit Card",
                             balanceOrAmountMinor = usedBase,
                             monthlyEquivalentMinor = usedBase,
+                            isAccountDebt = true,
+                        )
+                    )
+                }
+            } else if (normType == "OVERDRAFT") {
+                val limitBase = FxConverter.convertMinor(acc.creditLimitMinor.coerceAtLeast(0L), acc.currency, baseCurrency)
+                cardRows.add(
+                    CardUtilizationRow(
+                        accountId = acc.id,
+                        name = acc.name,
+                        lastFour = "",
+                        usedBaseMinor = usedBase,
+                        limitBaseMinor = limitBase,
+                        availableBaseMinor = (limitBase - usedBase).coerceAtLeast(0L),
+                        utilizationPercent = if (limitBase > 0L) {
+                            (usedBase.toDouble() / limitBase.toDouble() * 100.0).toFloat()
+                        } else {
+                            null
+                        },
+                    )
+                )
+                totalUsed += usedBase
+                if (limitBase > 0L) totalLimit += limitBase
+                if (usedBase > 0L) {
+                    recurringRows.add(
+                        RecurringDebtRow(
+                            id = acc.id,
+                            title = acc.name,
+                            subtitle = "Overdraft",
+                            balanceOrAmountMinor = usedBase,
+                            monthlyEquivalentMinor = 0L,
                             isAccountDebt = true,
                         )
                     )
@@ -1221,10 +1286,14 @@ object AnalyticsEngine {
         accountSummary: AnalyticsCalculator.AccountSummaryMetrics,
     ): FinancialHealthExtras {
         val portfolio = AnalyticsCalculator.computePortfolio(holdings, baseCurrency)
-        val liquidAssets = activeAccounts
+        fun positiveTotal(accounts: List<AccountEntity>) =
+            accounts.sumOf { FxConverter.convertMinor(it.balanceMinor, it.currency, baseCurrency).coerceAtLeast(0L) }
+        val (longTerm, spendable) = activeAccounts
             .filter { !AccountTypeCatalog.isLiability(it.accountType) }
-            .sumOf { FxConverter.convertMinor(it.balanceMinor, it.currency, baseCurrency).coerceAtLeast(0L) }
-        val totalGrossAssets = liquidAssets + portfolio.totalValueMinor
+            .partition { AccountTypeCatalog.isLongTermAsset(it.accountType) }
+        val liquidAssets = positiveTotal(spendable)
+        val longTermAssets = positiveTotal(longTerm)
+        val totalGrossAssets = liquidAssets + longTermAssets + portfolio.totalValueMinor
         val netWorthWithInvestments = totalGrossAssets - accountSummary.liabilitiesMinor
 
         val monthsInSpan = (spanDays.toDouble() / 30.4375).coerceAtLeast(1.0)
@@ -1254,7 +1323,7 @@ object AnalyticsEngine {
 
         return FinancialHealthExtras(
             liquidAssetsMinor = liquidAssets,
-            investmentValueMinor = portfolio.totalValueMinor,
+            investmentValueMinor = portfolio.totalValueMinor + longTermAssets,
             investmentCostMinor = portfolio.totalCostMinor,
             totalGrossAssetsMinor = totalGrossAssets,
             totalLiabilitiesMinor = accountSummary.liabilitiesMinor,
@@ -1268,7 +1337,7 @@ object AnalyticsEngine {
 }
 
 object ReportExporter {
-    private fun csvCell(v: String): String = "\"${v.replace("\"", "\"\"")}\""
+    private fun csvCell(v: String): String = CsvSafety.cell(v)
 
     private fun fmtDecimal(minor: Long, currency: String): String {
         val decimals = if (currency.equals("JPY", ignoreCase = true)) 0 else 2
@@ -1314,7 +1383,10 @@ object ReportExporter {
         sb.append("Net Surplus,${fmtDecimal(bundle.periodNetMinor, currency)}\n\n")
         sb.append("Date,Type,Merchant,Category,Account,Amount ($currency),Original Currency,Labels,Note\n")
         val filtered = transactions
-            .filter { it.deletedAtEpochMs == null && it.occurredAtEpochMs in bundle.range.startEpochMs..bundle.range.endEpochMs }
+            .filter {
+                it.deletedAtEpochMs == null && it.linkType != StatsScope.LINK_OUT_OF_SCOPE &&
+                    it.occurredAtEpochMs in bundle.range.startEpochMs..bundle.range.endEpochMs
+            }
             .sortedByDescending { it.occurredAtEpochMs }
         for (tx in filtered) {
             val baseAmt = FxConverter.convertMinor(tx.amountMinor, tx.currency, currency)

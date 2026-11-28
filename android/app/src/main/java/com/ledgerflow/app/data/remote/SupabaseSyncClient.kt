@@ -72,6 +72,10 @@ data class SupabaseAccountDto(
     // Exact local type; account_type only holds the coarser set the core schema accepts.
     @SerialName("account_subtype") val accountSubtype: String = "",
     @SerialName("detail_version") val detailVersion: Int = 0,
+    @SerialName("opening_balance_minor") val openingBalanceMinor: Long? = null,
+    @SerialName("exclude_from_stats") val excludeFromStats: Boolean = false,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("last_four") val lastFour: String = "",
     @SerialName("source_type") val sourceType: String = "MANUAL",
     @SerialName("sync_status") val syncStatus: String = "OK",
@@ -91,7 +95,10 @@ data class SupabaseCategoryDto(
     @SerialName("color_hex") val colorHex: String,
     @SerialName("parent_category_id") val parentCategoryId: String? = null,
     val description: String = "",
+    @SerialName("spending_priority") val spendingPriority: String = "",
     @SerialName("detail_version") val detailVersion: Int = 0,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
@@ -107,6 +114,12 @@ data class SupabaseTransactionDto(
     @SerialName("category_ids_csv") val categoryIdsCsv: String = "",
     @SerialName("spending_purpose") val spendingPurpose: String = "",
     @SerialName("detail_version") val detailVersion: Int = 0,
+    @SerialName("applied_minor") val appliedMinor: Long? = null,
+    @SerialName("applied_transfer_minor") val appliedTransferMinor: Long? = null,
+    @SerialName("link_type") val linkType: String = "",
+    @SerialName("link_id") val linkId: String = "",
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("tx_type") val txType: String,
     @SerialName("amount_minor") val amountMinor: Long,
     val currency: String,
@@ -126,6 +139,8 @@ data class SupabaseTransactionDto(
 @Serializable
 data class SupabaseBudgetDto(
     val id: String,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("user_id") val userId: String,
     @SerialName("category_id") val categoryId: String? = null,
     val name: String,
@@ -140,6 +155,9 @@ data class SupabaseBudgetDto(
 @Serializable
 data class SupabasePlannedDto(
     val id: String,
+    @SerialName("anchor_day") val anchorDay: Int = 0,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("user_id") val userId: String,
     @SerialName("account_id") val accountId: String? = null,
     @SerialName("category_id") val categoryId: String? = null,
@@ -158,6 +176,8 @@ data class SupabasePlannedDto(
 @Serializable
 data class SupabaseHoldingDto(
     val id: String,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("user_id") val userId: String,
     val symbol: String,
     val name: String,
@@ -176,6 +196,8 @@ data class SupabaseHoldingDto(
 @Serializable
 data class SupabaseMagicRuleDto(
     val id: String,
+    @SerialName("client_updated_at") val clientUpdatedAt: String? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: String? = null,
     @SerialName("user_id") val userId: String,
     @SerialName("match_pattern") val matchPattern: String,
     @SerialName("target_category_id") val targetCategoryId: String? = null,
@@ -314,33 +336,64 @@ class SupabaseSyncClient(
             .build()
         client.newCall(req).execute().use { res ->
             val error = if (res.code == 400) res.body?.string().orEmpty() else ""
-            // PostgREST reports PGRST204 from its schema cache; Postgres itself reports 42703.
-            val missingColumn = "PGRST204" in error || "42703" in error
-            UpsertResult(res.code, missingColumn)
+            UpsertResult(res.code, isMissingColumn(res.code, error))
         }
     }
 
-    suspend fun <T> pullTableSince(
+    data class TablePage<T>(
+        val code: Int,
+        val rows: List<T>,
+        /** The table has the server-assigned change column, so later pulls can fetch changes only. */
+        val tracksServerChanges: Boolean,
+    )
+
+    /**
+     * Fetches every row changed since [sinceServerIso]. Without the server change column there is no
+     * trustworthy marker (client clocks and late uploads defeat `updated_at`), so everything is read.
+     */
+    suspend fun <T> pullTable(
         table: String,
-        sinceIso: String?,
+        sinceServerIso: String?,
         serializer: kotlinx.serialization.KSerializer<T>,
         accessToken: String,
-    ): Pair<Int, List<T>> = withContext(Dispatchers.IO) {
-        if (publishableKey.isBlank()) return@withContext 400 to emptyList()
-        val filter = if (!sinceIso.isNullOrBlank()) "&updated_at=gt.${java.net.URLEncoder.encode(sinceIso, "UTF-8")}" else ""
+    ): TablePage<T> = withContext(Dispatchers.IO) {
+        val filter = if (!sinceServerIso.isNullOrBlank()) {
+            "&server_updated_at=gt.${java.net.URLEncoder.encode(sinceServerIso, "UTF-8")}"
+        } else {
+            ""
+        }
+        val changes = fetchPages(table, "order=server_updated_at.asc,id.asc$filter", serializer, accessToken)
+        if (!changes.missingColumn) {
+            TablePage(changes.code, changes.rows, tracksServerChanges = true)
+        } else {
+            val all = fetchPages(table, "order=updated_at.asc,id.asc", serializer, accessToken)
+            TablePage(all.code, all.rows, tracksServerChanges = false)
+        }
+    }
+
+    private data class Fetched<T>(val code: Int, val rows: List<T>, val missingColumn: Boolean = false)
+
+    private fun <T> fetchPages(
+        table: String,
+        query: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        accessToken: String,
+    ): Fetched<T> {
+        if (publishableKey.isBlank()) return Fetched(400, emptyList())
         val pageSize = 500
         val collected = mutableListOf<T>()
-        var offset = 0
-        for (page in 0 until 20) {
+        for (page in 0 until MAX_PULL_PAGES) {
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/$table?select=*&order=updated_at.asc&limit=$pageSize&offset=$offset$filter")
+                .url("$baseUrl/rest/v1/$table?select=*&limit=$pageSize&offset=${page * pageSize}&$query")
                 .header("apikey", publishableKey)
                 .header("Authorization", "Bearer $accessToken")
                 .get()
                 .build()
+            var error = ""
             val (code, items) = client.newCall(req).execute().use { res ->
                 val raw = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
+                    error = raw
                     res.code to emptyList<T>()
                 } else if (raw.isBlank()) {
                     res.code to emptyList<T>()
@@ -348,17 +401,16 @@ class SupabaseSyncClient(
                     res.code to json.decodeFromString(ListSerializer(serializer), raw)
                 }
             }
-            if (code !in 200..299) {
-                return@withContext code to emptyList()
-            }
+            if (code !in 200..299) return Fetched(code, emptyList(), isMissingColumn(code, error))
             collected.addAll(items)
-            if (items.size < pageSize) {
-                return@withContext code to collected
-            }
-            offset += pageSize
+            if (items.size < pageSize) return Fetched(code, collected)
         }
-        200 to collected
+        return Fetched(200, collected)
     }
+
+    // PostgREST reports PGRST204 from its schema cache; Postgres itself reports 42703.
+    private fun isMissingColumn(code: Int, error: String): Boolean =
+        code == 400 && ("PGRST204" in error || "42703" in error)
 
     suspend fun fetchLiveFxRatesOrNull(base: String = "USD"): LiveFxResponse? = withContext(Dispatchers.IO) {
         val cleanBase = base.trim().uppercase().ifBlank { "USD" }
@@ -380,6 +432,11 @@ class SupabaseSyncClient(
             }
         }
         null
+    }
+
+    private companion object {
+        /** 200,000 rows per table. */
+        const val MAX_PULL_PAGES = 400
     }
 
     private fun jsonString(value: String): String =

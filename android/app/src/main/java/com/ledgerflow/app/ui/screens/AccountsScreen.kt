@@ -1,5 +1,10 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.Spacing
+import androidx.compose.material.icons.outlined.Add
+import com.ledgerflow.app.ui.components.FitText
+import com.ledgerflow.app.domain.countOf
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +33,6 @@ import androidx.compose.material.icons.outlined.Contactless
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,7 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -58,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,7 +70,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.Role
+import com.ledgerflow.app.data.local.AccountDeletionImpact
 import com.ledgerflow.app.data.local.AccountEntity
+import com.ledgerflow.app.ui.theme.OnRose
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.AnalyticsEngine
@@ -78,12 +86,13 @@ import com.ledgerflow.app.service.PayAndTrackCapture
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.BalanceTrendLineChart
 import com.ledgerflow.app.ui.components.CategoryIconBadge
+import com.ledgerflow.app.ui.components.CheckRow
 import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.EmptyPlaceholder
 import com.ledgerflow.app.ui.components.NotificationAccessPrivacyDialog
-import com.ledgerflow.app.ui.components.SectionHeader
 import com.ledgerflow.app.ui.components.StatusPill
 import com.ledgerflow.app.ui.components.rememberDataImportPicker
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
@@ -102,6 +111,110 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+
+/** Spells out what removing an account would affect and asks what should happen to it. */
+@Composable
+private fun DeleteAccountDialog(
+    vm: LedgerViewModel,
+    account: AccountEntity,
+    others: List<AccountEntity>,
+    masked: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (moveToAccountId: String?) -> Unit,
+) {
+    val impact by produceState<AccountDeletionImpact?>(initialValue = null, account.id) {
+        value = vm.accountDeletionImpact(account.id)
+    }
+    val current = impact
+    val hasSomething = current != null &&
+        (current.transactionCount > 0 || current.plannedCount > 0 || current.account.balanceMinor != 0L)
+    // Nothing is preselected: both choices change what the user sees.
+    var move by remember(account.id) { mutableStateOf<Boolean?>(null) }
+    var targetId by remember(account.id, others) { mutableStateOf(others.firstOrNull()?.id) }
+    val ready = current != null && (!hasSomething || move == false || (move == true && targetId != null))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        title = { Text("Remove \"${account.name}\"?", color = SlateInk) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (current == null) {
+                    Text("Checking this account…", fontSize = 13.sp, color = MutedSlate)
+                } else if (!hasSomething) {
+                    Text("This account has no balance, records or bills.", fontSize = 13.sp, color = MutedSlate)
+                } else {
+                    val balance = MoneyFormatter.formatMinor(current.account.balanceMinor, current.account.currency, masked = masked)
+                    val records = if (current.transactionCount == 1) "1 record" else "${current.transactionCount} records"
+                    val bills = if (current.plannedCount == 1) "1 planned bill" else "${current.plannedCount} planned bills"
+                    Text("Balance $balance, $records, $bills.", fontSize = 13.sp, color = SlateInk)
+                    if (others.isNotEmpty()) {
+                        DeleteChoiceRow(
+                            selected = move == true,
+                            title = "Move everything to another account",
+                            detail = "The balance, records and bills carry over.",
+                            onClick = { move = true },
+                        )
+                        if (move == true) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                others.forEach { other ->
+                                    FilterChip(
+                                        selected = targetId == other.id,
+                                        onClick = { targetId = other.id },
+                                        label = { Text(other.name, fontSize = 12.sp) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    DeleteChoiceRow(
+                        selected = move == false,
+                        title = "Remove it and keep the history",
+                        detail = "The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying.",
+                        onClick = { move = false },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = ready,
+                onClick = { onConfirm(if (move == true) targetId else null) },
+                colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow, contentColor = OnRose),
+            ) { Text("Remove") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DeleteChoiceRow(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+            Text(detail, fontSize = 12.sp, color = MutedSlate)
+        }
+    }
+}
+
+private val accountGroups = listOf(
+    "Cash and bank" to setOf("CASH", "CHECKING", "DEBIT_CARD", "OVERDRAFT", "CARD", "SHARED"),
+    "Savings, investments and insurance" to setOf("SAVINGS", "INVESTMENT", "INSURANCE"),
+    "Cards and loans" to setOf("CREDIT_CARD", "LOAN"),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,91 +284,76 @@ fun AccountsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            ScreenHeader(
+                title = "Accounts",
+                subtitle = "${countOf(accounts.size, "account")} • $baseCurrency",
+                onNavigate = onOpenDrawer,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                    }
-                    Column {
-                        Text("Accounts", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                        Text("${accounts.size} active • $baseCurrency", fontSize = 12.sp, color = MutedSlate)
-                    }
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
+                TextButton(onClick = { showAddAccount = true }) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add account", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        if (accounts.isNotEmpty() && accountSummary.liabilitiesMinor > 0L) {
+        if (accounts.isNotEmpty()) {
             item {
-                CleanCard(padding = 14.dp) {
-                    Row(
+                CleanCard(padding = 16.dp) {
+                    Text("Net worth", fontSize = 12.sp, color = MutedSlate)
+                    FitText(
+                        MoneyFormatter.formatMinor(accountSummary.netWorthMinor, baseCurrency, masked = masked),
+                        style = TabularStyle,
+                        fontSize = 28.sp,
+                        color = if (accountSummary.netWorthMinor < 0L) RoseOutflow else SlateInk,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text("ASSETS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
-                            Text(
-                                text = MoneyFormatter.formatMinor(accountSummary.assetsMinor, baseCurrency, masked = masked),
-                                style = TabularStyle,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldDark,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("CARDS & LOANS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
-                            Text(
-                                text = MoneyFormatter.formatMinor(accountSummary.liabilitiesMinor, baseCurrency, masked = masked),
-                                style = TabularStyle,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = RoseOutflow,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("NET WORTH", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
-                            Text(
-                                text = MoneyFormatter.formatMinor(accountSummary.netWorthMinor, baseCurrency, masked = masked),
-                                style = TabularStyle,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SlateInk,
-                            )
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        listOf(
+                            "Assets" to accountSummary.assetsMinor,
+                            "Debt" to accountSummary.liabilitiesMinor,
+                        ).forEach { (label, minor) ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, fontSize = 12.sp, color = MutedSlate)
+                                FitText(
+                                    MoneyFormatter.formatMinor(minor, baseCurrency, masked = masked),
+                                    style = TabularStyle,
+                                    fontSize = 16.sp,
+                                    color = SlateInk,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-
-        item {
-            SectionHeader(
-                title = "Wallets, Cards, Loans & Banks",
-                actionText = "+ Add Account",
-                onActionClick = { showAddAccount = true },
-            )
         }
 
         if (accounts.isEmpty()) {
             item {
-                EmptyPlaceholder("No active accounts", "Tap + Add Account above to create a wallet, debit/credit card, loan, or bank account.")
+                EmptyPlaceholder("No active accounts", "Tap Add account above to create a wallet, card, loan or bank account.")
             }
         } else {
-            items(accounts, key = { it.id }) { acc ->
+            accountGroups.forEach { (groupTitle, types) ->
+            val members = accounts.filter { AccountTypeCatalog.normalize(it.accountType) in types }
+            if (members.isEmpty()) return@forEach
+            item(key = "group_$groupTitle") {
+                Text(
+                    groupTitle,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MutedSlate,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                )
+            }
+            items(members, key = { it.id }) { acc ->
                 val normType = AccountTypeCatalog.normalize(acc.accountType)
-                val isCreditCard = normType == "CREDIT_CARD" || normType == "CARD"
+                val isCreditCard = AccountTypeCatalog.hasCreditLimit(normType)
                 val isDebtType = AccountTypeCatalog.isLiability(normType) || acc.balanceMinor < 0L
                 val tintHex = when (normType) {
                     "CREDIT_CARD" -> "#E11D48"
@@ -291,12 +389,15 @@ fun AccountsScreen(
                                     acc.lastFour.takeIf { it.isNotBlank() }?.let { "••$it" },
                                 ).joinToString(" • ")
                                 Text(sub, fontSize = 12.sp, color = MutedSlate)
+                                if (acc.excludeFromStats) {
+                                    StatusPill("Not in statistics", SlateTint, MutedSlate)
+                                }
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = if (isDebtType && acc.balanceMinor < 0L) {
+                                    text = if (AccountTypeCatalog.showsAsOwed(normType, acc.balanceMinor)) {
                                         "Owed ${MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked)}"
                                     } else {
                                         MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked)
@@ -364,9 +465,11 @@ fun AccountsScreen(
                                 .clip(RoundedCornerShape(999.dp)),
                             color = barColor,
                             trackColor = SlateTint,
+                            drawStopIndicator = {},
                         )
                     }
                 }
+            }
             }
         }
 
@@ -473,9 +576,9 @@ fun AccountsScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     ) {
-                        Icon(Icons.Outlined.Contactless, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Contactless, contentDescription = null, tint = OnEmerald, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Smart Paste", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("Smart Paste", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OnEmerald)
                     }
                 }
             }
@@ -506,7 +609,7 @@ fun AccountsScreen(
     val detailAccount = selectedDetailAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     if (detailAccount != null) {
         val normType = AccountTypeCatalog.normalize(detailAccount.accountType)
-        val isCreditCard = normType == "CREDIT_CARD" || normType == "CARD"
+        val isCreditCard = AccountTypeCatalog.hasCreditLimit(normType)
         val isDebtType = AccountTypeCatalog.isLiability(normType) || detailAccount.balanceMinor < 0L
         val trend = remember(detailAccount, transactions) {
             AnalyticsEngine.computeAccountBalanceTrend(detailAccount, transactions, days = 30)
@@ -556,7 +659,7 @@ fun AccountsScreen(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = if (isDebtType && detailAccount.balanceMinor < 0L) {
+                            text = if (AccountTypeCatalog.showsAsOwed(normType, detailAccount.balanceMinor)) {
                                 "Owed ${MoneyFormatter.formatMinor(abs(detailAccount.balanceMinor), detailAccount.currency, masked = masked)}"
                             } else {
                                 MoneyFormatter.formatMinor(detailAccount.balanceMinor, detailAccount.currency, masked = masked)
@@ -597,6 +700,13 @@ fun AccountsScreen(
                         chartHeight = 104.dp,
                     )
                 }
+
+                CheckRow(
+                    checked = detailAccount.excludeFromStats,
+                    onCheckedChange = { vm.setAccountExcludedFromStats(detailAccount.id, it) },
+                    title = "Exclude from statistics and analytics",
+                    subtitle = "Leaves this account out of Analytics, reports and spending summaries.",
+                )
 
                 // Actions inside Detail Sheet: Edit / Repay / Limit / Delete
                 Row(
@@ -681,96 +791,36 @@ fun AccountsScreen(
     }
 
     pendingEditAccount?.let { editAcc ->
-        val normType = AccountTypeCatalog.normalize(editAcc.accountType)
-        val isCash = normType == "CASH"
-        val isCredit = normType == "CREDIT_CARD" || normType == "CARD"
-        val supportsLastFour = AccountTypeCatalog.supportsLastFour(normType)
-        val isJpy = editAcc.currency.equals("JPY", ignoreCase = true)
-
-        var editName by remember(editAcc.id) { mutableStateOf(editAcc.name) }
-        var editInst by remember(editAcc.id) { mutableStateOf(editAcc.institution) }
-        var editLast4 by remember(editAcc.id) { mutableStateOf(editAcc.lastFour) }
-        var editLimit by remember(editAcc.id) {
-            mutableStateOf(
-                if (editAcc.creditLimitMinor > 0L) {
-                    if (isJpy) editAcc.creditLimitMinor.toString()
-                    else String.format(Locale.US, "%.2f", editAcc.creditLimitMinor / 100.0)
-                } else ""
-            )
-        }
-        val parsedLimit = if (editLimit.isBlank()) 0L else MoneyFormatter.parseDecimalToMinor(editLimit, editAcc.currency)
-
-        AlertDialog(
-            onDismissRequest = { pendingEditAccount = null },
-            title = { Text("Edit Account") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Name") }, singleLine = true)
-                    if (!isCash) {
-                        OutlinedTextField(value = editInst, onValueChange = { editInst = it }, label = { Text("Institution / Bank") }, singleLine = true)
-                    }
-                    if (supportsLastFour) {
-                        OutlinedTextField(
-                            value = editLast4,
-                            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) editLast4 = it },
-                            label = { Text("Last 4 digits") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                        )
-                    }
-                    if (isCredit) {
-                        OutlinedTextField(
-                            value = editLimit,
-                            onValueChange = { editLimit = MoneyFormatter.sanitizeDecimalInput(it, editAcc.currency, allowNegative = false) },
-                            label = { Text("Credit Limit (${editAcc.currency})") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                        )
-                    }
-                }
+        AccountEditorSheet(
+            editing = editAcc,
+            baseCurrency = baseCurrency,
+            onDismiss = { pendingEditAccount = null },
+            onSave = { form ->
+                vm.updateAccount(
+                    accountId = editAcc.id,
+                    name = form.name,
+                    institution = form.institution,
+                    lastFour = form.lastFour,
+                    creditLimitMinor = form.creditLimitMinor,
+                    excludeFromStats = form.excludeFromStats,
+                )
+                pendingEditAccount = null
             },
-            confirmButton = {
-                Button(
-                    enabled = editName.isNotBlank() && (!isCredit || parsedLimit != null),
-                    onClick = {
-                        vm.updateAccount(
-                            accountId = editAcc.id,
-                            name = editName,
-                            institution = editInst,
-                            lastFour = editLast4,
-                            creditLimitMinor = (parsedLimit ?: 0L).coerceAtLeast(0L),
-                        )
-                        pendingEditAccount = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { pendingEditAccount = null }) { Text("Cancel") } },
         )
     }
 
     pendingDeleteAccount?.let { acc ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteAccount = null },
-            title = { Text("Remove \"${acc.name}\"?") },
-            text = {
-                Text(
-                    "Removes this account from active balances and syncs deletion if cloud sync is enabled.",
-                    fontSize = 13.sp,
-                    color = MutedSlate,
-                )
+        DeleteAccountDialog(
+            vm = vm,
+            account = acc,
+            others = accounts.filter { it.id != acc.id },
+            masked = masked,
+            onDismiss = { pendingDeleteAccount = null },
+            onConfirm = { moveToAccountId ->
+                vm.deleteAccount(acc.id, moveToAccountId)
+                if (selectedDetailAccountId == acc.id) selectedDetailAccountId = null
+                pendingDeleteAccount = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        vm.deleteAccount(acc.id)
-                        if (selectedDetailAccountId == acc.id) selectedDetailAccountId = null
-                        pendingDeleteAccount = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
-                ) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { pendingDeleteAccount = null }) { Text("Cancel") } },
         )
     }
 
@@ -779,14 +829,16 @@ fun AccountsScreen(
             mutableStateOf(assetAccounts.firstOrNull()?.id ?: "")
         }
         val initialOwed = abs(debtAcc.balanceMinor)
-        var repayAmountText by remember(debtAcc.id) {
-            val decimals = if (baseCurrency == "JPY") 0 else 2
+        // The amount is entered in the currency of the account that pays.
+        val payCurrency = assetAccounts.firstOrNull { it.id == fromAccId }?.currency ?: debtAcc.currency
+        var repayAmountText by remember(debtAcc.id, payCurrency) {
+            val decimals = if (payCurrency == "JPY") 0 else 2
             val div = if (decimals == 0) 1.0 else 100.0
-            val defaultVal = FxConverter.convertMinor(initialOwed, debtAcc.currency, baseCurrency)
+            val defaultVal = FxConverter.convertMinor(initialOwed, debtAcc.currency, payCurrency)
             val txt = if (decimals == 0) defaultVal.toString() else String.format(Locale.US, "%.2f", defaultVal / div)
             mutableStateOf(txt)
         }
-        val parsedRepay = MoneyFormatter.parseDecimalToMinor(repayAmountText, baseCurrency) ?: 0L
+        val parsedRepay = MoneyFormatter.parseDecimalToMinor(repayAmountText, payCurrency) ?: 0L
 
         AlertDialog(
             onDismissRequest = { pendingRepayAccount = null },
@@ -815,8 +867,8 @@ fun AccountsScreen(
                     }
                     OutlinedTextField(
                         value = repayAmountText,
-                        onValueChange = { repayAmountText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                        label = { Text("Repayment Amount ($baseCurrency)") },
+                        onValueChange = { repayAmountText = MoneyFormatter.sanitizeDecimalInput(it, payCurrency, allowNegative = false) },
+                        label = { Text("Repayment Amount ($payCurrency)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
@@ -884,176 +936,23 @@ fun AccountsScreen(
     }
 
     if (showAddAccount) {
-        var accountType by remember { mutableStateOf("CASH") }
-        var name by remember { mutableStateOf("") }
-        var institution by remember { mutableStateOf("") }
-        var balance by remember { mutableStateOf("") }
-        var lastFour by remember { mutableStateOf("") }
-        var creditLimit by remember { mutableStateOf("") }
-
-        val isCash = accountType == "CASH"
-        val isDebit = accountType == "DEBIT_CARD"
-        val isCredit = accountType == "CREDIT_CARD"
-        val isLoan = accountType == "LOAN"
-        val supportsLastFour = AccountTypeCatalog.supportsLastFour(accountType)
-        val parsedBalance = if (balance.isBlank()) 0L else MoneyFormatter.parseDecimalToMinor(balance, baseCurrency)
-        val parsedCreditLimit = if (creditLimit.isBlank()) 0L else MoneyFormatter.parseDecimalToMinor(creditLimit, baseCurrency)
-        val canSave = (if (isCash) true else name.isNotBlank()) &&
-            parsedBalance != null &&
-            (!isCredit || parsedCreditLimit != null)
-
-        AlertDialog(
-            onDismissRequest = { showAddAccount = false },
-            title = { Text("Add Account") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AccountTypeCatalog.creatableTypes.forEach { t ->
-                            FilterChip(
-                                selected = accountType == t,
-                                onClick = {
-                                    accountType = t
-                                    balance = MoneyFormatter.sanitizeDecimalInput(balance, baseCurrency, allowNegative = false)
-                                },
-                                label = { Text(AccountTypeCatalog.displayLabel(t), fontSize = 11.sp) },
-                            )
-                        }
-                    }
-
-                    StatusPill("Currency locked: $baseCurrency", EmeraldSoft, EmeraldDark)
-
-                    if (isCash) {
-                        OutlinedTextField(
-                            value = balance,
-                            onValueChange = { balance = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                            label = { Text("Cash Amount ($baseCurrency)") },
-                            placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text("Label (optional)") },
-                            placeholder = { Text("Cash Wallet") },
-                            singleLine = true,
-                        )
-                    } else {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = {
-                                Text(
-                                    when {
-                                        isDebit || isCredit -> "Card Name"
-                                        isLoan -> "Loan Name"
-                                        else -> "Account Name"
-                                    }
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    when {
-                                        isDebit -> "e.g. HDFC Debit Card"
-                                        isCredit -> "e.g. SBI Cashback Card"
-                                        isLoan -> "e.g. Home Loan / Car Loan"
-                                        else -> "e.g. Main Bank Account"
-                                    }
-                                )
-                            },
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = institution,
-                            onValueChange = { institution = it },
-                            label = {
-                                Text(
-                                    when {
-                                        isLoan -> "Lender / Bank (optional)"
-                                        isDebit || isCredit -> "Bank / Issuer (optional)"
-                                        else -> "Bank / Institution (optional)"
-                                    }
-                                )
-                            },
-                            singleLine = true,
-                        )
-                        if (supportsLastFour) {
-                            OutlinedTextField(
-                                value = lastFour,
-                                onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) lastFour = it },
-                                label = { Text("Last 4 digits (optional)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                            )
-                        }
-                        OutlinedTextField(
-                            value = balance,
-                            onValueChange = { balance = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                            label = {
-                                Text(
-                                    when {
-                                        isCredit -> "Current Amount Owed ($baseCurrency)"
-                                        isLoan -> "Remaining Loan Owed ($baseCurrency)"
-                                        isDebit -> "Available Card Balance ($baseCurrency)"
-                                        else -> "Current Balance ($baseCurrency)"
-                                    }
-                                )
-                            },
-                            placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                        )
-                        if (isCredit) {
-                            OutlinedTextField(
-                                value = creditLimit,
-                                onValueChange = { creditLimit = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                                label = { Text("Credit Limit (optional, $baseCurrency)") },
-                                placeholder = { Text(if (baseCurrency == "JPY") "100000" else "50000.00") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isCredit -> "Purchases increase amount owed; card repayments from bank/cash reduce it."
-                                isLoan -> "Tracked as debt owed; repayments reduce your remaining loan balance."
-                                isDebit -> "Spending deducts directly from your available debit balance."
-                                else -> "Tracked as a positive cash/bank asset in net worth."
-                            },
-                            fontSize = 11.sp,
-                            color = MutedSlate,
-                        )
-                    }
-                }
+        AccountEditorSheet(
+            editing = null,
+            baseCurrency = baseCurrency,
+            onDismiss = { showAddAccount = false },
+            onSave = { form ->
+                vm.addAccount(
+                    name = form.name,
+                    institution = form.institution,
+                    type = form.type,
+                    currency = form.currency,
+                    balanceMinor = form.balanceMinor,
+                    lastFour = form.lastFour,
+                    creditLimitMinor = form.creditLimitMinor,
+                    excludeFromStats = form.excludeFromStats,
+                )
+                showAddAccount = false
             },
-            confirmButton = {
-                Button(
-                    enabled = canSave,
-                    onClick = {
-                        val rawMinor = parsedBalance ?: 0L
-                        val normalizedMinor = AccountTypeCatalog.normalizeOpeningBalanceMinor(accountType, rawMinor)
-                        val finalName = if (isCash) name.ifBlank { "Cash Wallet" } else name
-                        vm.addAccount(
-                            name = finalName,
-                            institution = if (isCash) "" else institution,
-                            type = accountType,
-                            currency = baseCurrency,
-                            balanceMinor = normalizedMinor,
-                            lastFour = if (supportsLastFour) lastFour else "",
-                            creditLimitMinor = if (isCredit) (parsedCreditLimit ?: 0L).coerceAtLeast(0L) else 0L,
-                        )
-                        showAddAccount = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showAddAccount = false }) { Text("Cancel") } },
         )
     }
 

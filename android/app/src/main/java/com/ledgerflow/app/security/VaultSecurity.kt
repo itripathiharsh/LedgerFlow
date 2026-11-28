@@ -26,6 +26,8 @@ data class VaultSessionState(
     val refreshToken: String? = null,
     val lastSyncEpochMs: Long = 0L,
     val lastSyncWatermarkIso: String? = null,
+    // Server-assigned change marker; null until the cloud schema provides one.
+    val lastServerCursorIso: String? = null,
     // Set when an upload had to drop detail columns because the cloud schema predates them.
     val cloudDetailColumnsMissing: Boolean = false,
     val baseCurrency: String = "USD",
@@ -40,6 +42,8 @@ data class VaultSessionState(
     val widgetListSelections: Map<String, String> = emptyMap(),
     val pinHashBase64: String? = null,
     val pinSaltBase64: String? = null,
+    val pinFailedAttempts: Int = 0,
+    val pinLockedUntilEpochMs: Long = 0L,
     val dismissedUpdateVersionCode: Long = 0L,
     val lastUpdateCheckEpochMs: Long = 0L,
     val cachedUpdateJson: String? = null,
@@ -53,6 +57,23 @@ data class VaultSessionState(
     val userName: String = "",
     val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
 )
+
+sealed interface PinAttempt {
+    data object Success : PinAttempt
+    data class Wrong(val attemptsBeforeDelay: Int) : PinAttempt
+    data class LockedOut(val untilEpochMs: Long) : PinAttempt
+}
+
+object PinPolicy {
+    const val FREE_ATTEMPTS = 5
+    private const val FIRST_DELAY_MS = 30_000L
+    private const val MAX_DELAY_MS = 15 * 60_000L
+
+    /** Wait imposed after the given number of consecutive wrong PINs. */
+    fun lockoutMs(failures: Int): Long =
+        if (failures < FREE_ATTEMPTS) 0L
+        else (FIRST_DELAY_MS shl (failures - FREE_ATTEMPTS).coerceAtMost(10)).coerceAtMost(MAX_DELAY_MS)
+}
 
 interface VaultKeyProvider {
     fun getOrCreateSecretKey(): SecretKey
@@ -172,6 +193,8 @@ class VaultStore(context: Context) {
         val hash = VaultCryptoEngine.hashPin(pin, salt)
         return update {
             it.copy(
+                pinFailedAttempts = 0,
+                pinLockedUntilEpochMs = 0L,
                 appLockEnabled = true,
                 pinSaltBase64 = Base64.getEncoder().encodeToString(salt),
                 pinHashBase64 = Base64.getEncoder().encodeToString(hash),
@@ -184,6 +207,24 @@ class VaultStore(context: Context) {
         val salt = s.pinSaltBase64 ?: return false
         val hash = s.pinHashBase64 ?: return false
         return VaultCryptoEngine.verifyPin(pin, salt, hash)
+    }
+
+    /** Checks a PIN, slowing down guessing: after several misses each further one waits longer. */
+    fun attemptPin(pin: String, nowMs: Long = System.currentTimeMillis()): PinAttempt {
+        val state = read()
+        if (nowMs < state.pinLockedUntilEpochMs) return PinAttempt.LockedOut(state.pinLockedUntilEpochMs)
+        if (checkPin(pin)) {
+            update { it.copy(pinFailedAttempts = 0, pinLockedUntilEpochMs = 0L) }
+            return PinAttempt.Success
+        }
+        val failures = state.pinFailedAttempts + 1
+        val lockedUntil = PinPolicy.lockoutMs(failures).let { if (it > 0L) nowMs + it else 0L }
+        update { it.copy(pinFailedAttempts = failures, pinLockedUntilEpochMs = lockedUntil) }
+        return if (lockedUntil > 0L) {
+            PinAttempt.LockedOut(lockedUntil)
+        } else {
+            PinAttempt.Wrong(PinPolicy.FREE_ATTEMPTS - failures)
+        }
     }
 
     fun clearAuth(): VaultSessionState = update {
@@ -199,6 +240,7 @@ class VaultStore(context: Context) {
             lastSyncEpochMs = 0L,
             lastSyncWatermarkIso = null,
             cloudDetailColumnsMissing = false,
+            lastServerCursorIso = null,
             hideBalances = false,
         )
     }

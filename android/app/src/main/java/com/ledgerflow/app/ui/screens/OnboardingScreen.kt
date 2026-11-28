@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.theme.SurfaceCard
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.components.CleanCard
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
@@ -62,17 +65,21 @@ import com.ledgerflow.app.ui.theme.SlateInk
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
+    isOnline: Boolean,
     onComplete: (name: String, email: String, password: String, currency: String) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var selectedCurrency by remember { mutableStateOf<String?>(null) }
+    var selectedCurrency by rememberSaveable { mutableStateOf<String?>(null) }
 
     val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD")
     val validEmail = email.trim().let { it.contains("@") && it.contains(".") && !it.contains(" ") }
-    val canContinue = name.trim().isNotEmpty() && validEmail && password.length >= 6 && selectedCurrency != null
+    // An account is optional: leave both fields empty, or fill both in properly.
+    val skipsAccount = email.isBlank() && password.isEmpty()
+    val canContinue = name.trim().isNotEmpty() && selectedCurrency != null &&
+        (skipsAccount || (validEmail && password.length >= 6))
 
     Column(
         modifier = Modifier
@@ -99,7 +106,7 @@ fun OnboardingScreen(
                 Icon(
                     imageVector = Icons.Outlined.AccountBalanceWallet,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = OnEmerald,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -111,7 +118,7 @@ fun OnboardingScreen(
                     color = SlateInk,
                 )
                 Text(
-                    text = "Create your profile and lock your currency",
+                    text = "Set up your profile and choose your currency",
                     fontSize = 13.sp,
                     color = MutedSlate,
                 )
@@ -130,12 +137,23 @@ fun OnboardingScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+            Text("CLOUD SYNC (OPTIONAL)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
+            Text(
+                text = if (isOnline) {
+                    "Add an email and password to sync across devices, or leave both empty."
+                } else {
+                    "You're offline, so no account can be created now. Leave these empty and sign in from Settings later."
+                },
+                fontSize = 12.sp,
+                color = MutedSlate,
+            )
+            Spacer(Modifier.height(6.dp))
 
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email Address") },
+                label = { Text("Email (optional)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -155,7 +173,7 @@ fun OnboardingScreen(
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Icon(
                             imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "Toggle password",
+                            contentDescription = if (showPassword) "Hide password" else "Show password",
                         )
                     }
                 },
@@ -187,7 +205,7 @@ fun OnboardingScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Your chosen currency will stay locked across all accounts, transactions, budgets, and reports. You can update it later in Settings.",
+                text = "Totals, budgets and reports are shown in this currency. Each account can use its own, and you can change this later in Settings.",
                 fontSize = 12.sp,
                 color = MutedSlate,
                 lineHeight = 17.sp,
@@ -222,11 +240,11 @@ fun OnboardingScreen(
 
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color.White,
+            color = SurfaceCard,
             border = BorderStroke(1.dp, BorderSubtle),
         ) {
             Text(
-                text = "Everything works offline on your device. Your credentials also register optional Supabase cloud sync when online.",
+                text = "Everything works offline. Your records stay on this phone unless you sign in to cloud sync.",
                 fontSize = 12.sp,
                 color = MutedSlate,
                 lineHeight = 17.sp,

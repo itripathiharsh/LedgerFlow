@@ -28,8 +28,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 21
-        versionName = "2.0.1"
+        versionCode = 22
+        versionName = "2.1.0"
 
         val supabaseUrl = propOrDefault("SUPABASE_URL", "https://rzlenoldloktswymuooz.supabase.co")
         val supabaseKey = propOrDefault("SUPABASE_PUBLISHABLE_KEY", "")
@@ -63,6 +63,11 @@ android {
                 "40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0",
             )
             buildConfigField("String", "EXPECTED_SIGNING_CERT_SHA256", "\"$releaseCert\"")
+            // Google's sample ad unit earns nothing, so a release without a real one shows no ads.
+            val releaseBanner = propOrDefault("ADMOB_BANNER_UNIT_ID", "")
+                .takeUnless { it.startsWith("ca-app-pub-3940256099942544") }
+                .orEmpty()
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$releaseBanner\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -80,9 +85,12 @@ android {
         create("direct") {
             dimension = "distribution"
             isDefault = true
+            buildConfigField("boolean", "SELF_UPDATE", "true")
         }
         create("playStore") {
             dimension = "distribution"
+            // Google Play delivers updates itself and restricts apps that install packages.
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 
@@ -145,6 +153,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.ads)
+    implementation(libs.user.messaging.platform)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

@@ -1,5 +1,7 @@
 package com.ledgerflow.app.widget
 
+import com.ledgerflow.app.security.VaultStore
+import com.ledgerflow.app.MainActivity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -57,6 +59,13 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
 
         val clipText = readClipboardTextSafely()
         val appCtx = applicationContext
+
+        // A locked app records nothing from here: the text is handed over to be confirmed after unlock.
+        if (VaultStore(appCtx).read().appLockEnabled) {
+            if (clipText.isNotBlank()) startActivity(MainActivity.sharedTextIntent(this, clipText))
+            finishWithoutAnimation()
+            return
+        }
 
         activityScope.launch {
             val outcome = withContext(Dispatchers.IO) {

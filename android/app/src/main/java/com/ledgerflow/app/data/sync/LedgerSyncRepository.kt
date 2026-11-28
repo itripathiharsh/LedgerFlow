@@ -28,6 +28,7 @@ import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.ImportParser
 import com.ledgerflow.app.domain.MagicRuleEngine
+import com.ledgerflow.app.domain.CsvSafety
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ParsedImportResult
 import com.ledgerflow.app.security.VaultStore
@@ -38,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -48,6 +50,9 @@ sealed class SyncOutcome {
     data class Success(val pushedCount: Int, val pulledCount: Int) : SyncOutcome()
     data class LocalOnly(val reason: String, val pendingCount: Int) : SyncOutcome()
     data class Error(val message: String) : SyncOutcome()
+
+    /** Signing in to another account would replace this device's data; the user has to agree first. */
+    data object AccountSwitchRequired : SyncOutcome()
 }
 
 data class DataImportOutcome(
@@ -56,6 +61,8 @@ data class DataImportOutcome(
     val importedOtherItems: Int = 0,
     val formatLabel: String = "CSV",
     val message: String,
+    /** Nothing was changed: restoring would replace data, and the user has not agreed yet. */
+    val needsReplaceConfirmation: Boolean = false,
 )
 
 @Serializable
@@ -170,6 +177,14 @@ class LedgerSyncRepository(
     private val exportJson = Json { prettyPrint = true; encodeDefaults = true }
     private val importJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    private companion object {
+        /** Re-read a little before the last marker, to catch rows committed out of order. */
+        const val CURSOR_OVERLAP_MS = 5 * 60_000L
+        const val PUSH_BATCH = 500
+        const val DEVICE_BACKUP_DIR = "backups"
+        const val MAX_DEVICE_BACKUPS = 5
+    }
+
     suspend fun countPendingChanges(): Int =
         db.accountDao().getDirty().size +
             db.categoryDao().getDirty().size +
@@ -224,10 +239,10 @@ class LedgerSyncRepository(
         return true
     }
 
-    suspend fun syncNow(): SyncOutcome = syncMutex.withLock {
+    suspend fun syncNow(confirmAccountSwitch: Boolean = false): SyncOutcome = syncMutex.withLock {
         val pending = countPendingChanges()
         if (!NetworkMonitor.isOnline(context)) {
-            return SyncOutcome.LocalOnly("Offline — changes saved locally", pending)
+            return SyncOutcome.LocalOnly("Offline — changes saved on this device", pending)
         }
 
         // Refresh public ECB FX rates quietly in background if available.
@@ -237,18 +252,24 @@ class LedgerSyncRepository(
         var token = state.accessToken
         val userId = state.userId
         if (token.isNullOrBlank() || userId.isNullOrBlank()) {
-            return SyncOutcome.LocalOnly("Local-only vault (Sign in via Privacy & Vault for cloud sync)", pending)
+            return SyncOutcome.LocalOnly("Not signed in — changes stay on this device", pending)
         }
 
         try {
-            // Isolate local DB if user explicitly switched to a different cloud account.
+            // One device holds one account's data. Replacing it destroys anything that was never
+            // uploaded, so it only happens with the user's agreement and after saving a copy.
             if (!state.lastCloudUserId.isNullOrBlank() && state.lastCloudUserId != userId) {
+                if (db.hasUserData()) {
+                    if (!confirmAccountSwitch) return SyncOutcome.AccountSwitchRequired
+                    saveDeviceBackup("before-account-switch")
+                }
                 withContext(Dispatchers.IO) { db.clearAllTables() }
                 SeedData.ensureMinimalSetup(db, defaultCurrency = state.baseCurrency)
                 state = vault.update {
                     it.copy(
                         lastCloudUserId = userId,
                         lastSyncWatermarkIso = null,
+                        lastServerCursorIso = null,
                         lastSyncEpochMs = 0L,
                         cloudDetailColumnsMissing = false,
                     )
@@ -257,62 +278,62 @@ class LedgerSyncRepository(
 
             val ids = CloudIdMapper(userId)
             val watermark = state.lastSyncWatermarkIso
-            // Until a first pull has returned data, untouched starter rows are held back so that a
-            // fresh install can never overwrite the copy already in the cloud.
+            // Until a first pull has returned data, an untouched starter row gives way to the cloud copy.
             val firstSync = watermark.isNullOrBlank()
+            val since = state.lastServerCursorIso?.let { IsoTime.format(IsoTime.parseOr(it, 0L) - CURSOR_OVERLAP_MS) }
 
-            // Validate/refresh session on 401 automatically
-            var push = pushAllDirty(userId, token, ids, holdUntouchedStarters = firstSync)
-            if (push.code == 401) {
+            // Pull before push: anything newer in the cloud replaces the local copy first, so a stale
+            // device cannot overwrite it, and balances are re-derived from the merged history.
+            var pull = pullAll(since, token, ids, replaceUntouchedStarters = firstSync)
+            if (pull.statusCode == 401) {
                 token = refreshAccessTokenOrNull(state.refreshToken) ?: return SyncOutcome.Error("Session expired; sign in again")
-                push = pushAllDirty(userId, token, ids, holdUntouchedStarters = firstSync)
+                pull = pullAll(since, token, ids, replaceUntouchedStarters = firstSync)
+            }
+            if (pull.statusCode !in 200..299) {
+                return SyncOutcome.Error("Cloud pull failed (HTTP ${pull.statusCode})")
+            }
+
+            val columnsWereMissing = vault.read().cloudDetailColumnsMissing
+            var push = pushAllDirty(userId, token, ids)
+            if (push.code == 401) {
+                token = refreshAccessTokenOrNull(vault.read().refreshToken) ?: return SyncOutcome.Error("Session expired; sign in again")
+                push = pushAllDirty(userId, token, ids)
             }
             if (push.code !in 200..299) {
                 return SyncOutcome.Error("Cloud push failed (HTTP ${push.code})")
             }
 
-            var pullOutcome = pullAllDelta(watermark, token, ids, replaceUntouchedStarters = firstSync)
-            if (pullOutcome.statusCode == 401) {
-                token = refreshAccessTokenOrNull(vault.read().refreshToken) ?: return SyncOutcome.Error("Session expired; sign in again")
-                pullOutcome = pullAllDelta(watermark, token, ids, replaceUntouchedStarters = firstSync)
-            }
-            if (pullOutcome.statusCode !in 200..299) {
-                return SyncOutcome.Error("Cloud pull failed (HTTP ${pullOutcome.statusCode})")
-            }
-
-            // The cloud schema has gained the detail columns since an earlier upload had to omit them.
-            val backfill = push.sentDetail && !push.droppedDetail && vault.read().cloudDetailColumnsMissing
-            if (backfill) {
+            // The cloud schema has gained columns since an earlier upload had to leave them out.
+            if (columnsWereMissing && push.sentAllColumns && !push.droppedColumns) {
                 markRowsWithDetailDirty()
                 vault.update { it.copy(cloudDetailColumnsMissing = false) }
-            }
-            if (firstSync || backfill) {
-                // Sends starter rows the cloud turned out not to have, plus any backfilled rows.
-                val followUp = pushAllDirty(userId, token, ids, holdUntouchedStarters = false)
-                if (followUp.code !in 200..299) {
-                    if (backfill) vault.update { it.copy(cloudDetailColumnsMissing = true) }
-                    return SyncOutcome.Error("Cloud push failed (HTTP ${followUp.code})")
+                val backfill = pushAllDirty(userId, token, ids)
+                if (backfill.code !in 200..299) {
+                    vault.update { it.copy(cloudDetailColumnsMissing = true) }
+                    return SyncOutcome.Error("Cloud push failed (HTTP ${backfill.code})")
                 }
             }
 
             val nowMs = System.currentTimeMillis()
-            val nextWatermark = pullOutcome.maxServerUpdatedAtMs
-                ?.let { maxMs ->
-                    val existingMs = watermark?.let { IsoTime.parseOr(it, 0L) } ?: 0L
-                    IsoTime.format(maxOf(existingMs, maxMs))
-                }
-                ?: watermark
+            fun laterOf(previous: String?, candidate: Long?): String? = candidate
+                ?.let { IsoTime.format(maxOf(previous?.let { p -> IsoTime.parseOr(p, 0L) } ?: 0L, it)) }
+                ?: previous
 
             vault.update {
                 it.copy(
                     lastCloudUserId = userId,
                     lastSyncEpochMs = nowMs,
-                    lastSyncWatermarkIso = nextWatermark,
+                    lastSyncWatermarkIso = laterOf(watermark, pull.maxUpdatedAtMs),
+                    lastServerCursorIso = if (pull.tracksServerChanges) {
+                        laterOf(it.lastServerCursorIso, pull.maxServerCursorMs)
+                    } else {
+                        null
+                    },
                 )
             }
-            SyncOutcome.Success(pushedCount = pending, pulledCount = pullOutcome.pulledCount)
+            SyncOutcome.Success(pushedCount = pending, pulledCount = pull.pulledCount)
         } catch (e: Exception) {
-            SyncOutcome.LocalOnly(e.message ?: "Cloud unreachable — offline cache active", countPendingChanges())
+            SyncOutcome.LocalOnly(e.message ?: "Cloud unreachable — changes saved on this device", countPendingChanges())
         }
     }
 
@@ -329,19 +350,44 @@ class LedgerSyncRepository(
         return refreshed.accessToken
     }
 
+    /** Writes a full backup into app storage before something destructive; keeps the newest few. */
+    suspend fun saveDeviceBackup(label: String): File {
+        val directory = File(context.filesDir, DEVICE_BACKUP_DIR).apply { mkdirs() }
+        val file = File(directory, "$label-${System.currentTimeMillis()}.json")
+        file.writeText(exportVaultJson(), Charsets.UTF_8)
+        directory.listFiles().orEmpty()
+            .sortedByDescending { it.lastModified() }
+            .drop(MAX_DEVICE_BACKUPS)
+            .forEach { it.delete() }
+        return file
+    }
+
+    fun latestDeviceBackup(): File? =
+        File(context.filesDir, DEVICE_BACKUP_DIR).listFiles().orEmpty().maxByOrNull { it.lastModified() }
+
     private data class PullResult(
         val statusCode: Int,
-        val pulledCount: Int,
-        val maxServerUpdatedAtMs: Long?,
+        val pulledCount: Int = 0,
+        val maxUpdatedAtMs: Long? = null,
+        val maxServerCursorMs: Long? = null,
+        val tracksServerChanges: Boolean = false,
     )
 
-    /** Payload for a cloud schema that does not yet have a table's detail columns. */
-    private class CorePayload<E, D>(val toDto: (E) -> D, val omitKeys: Set<String>)
+    /** One way of writing a table, from the newest cloud schema down to the original one. */
+    private class SchemaLevel(val detailVersion: Int, val omitKeys: Set<String>)
 
     private class PushReport {
         var code = 200
-        var sentDetail = false
-        var droppedDetail = false
+        var sentAllColumns = false
+        var droppedColumns = false
+    }
+
+    private fun schemaLevels(table: String): List<SchemaLevel> {
+        val serverOnly = setOf("server_updated_at")
+        val versioned = serverOnly + "client_updated_at" + VERSIONED_KEYS[table].orEmpty()
+        val core = versioned + DETAIL_KEYS[table].orEmpty()
+        return listOf(SchemaLevel(2, serverOnly), SchemaLevel(1, versioned), SchemaLevel(0, core))
+            .distinctBy { it.omitKeys }
     }
 
     private suspend fun <E, D> pushDirtyTable(
@@ -351,34 +397,33 @@ class LedgerSyncRepository(
         serializer: kotlinx.serialization.KSerializer<D>,
         token: String,
         idOf: (E) -> String,
-        toDto: (E) -> D,
+        toDto: (E, Int) -> D,
         markSynced: suspend (List<String>) -> Unit,
-        core: CorePayload<E, D>? = null,
     ) {
-        if (dirty.isEmpty()) return
-        var result = remote.upsertTable(table, dirty.map(toDto), serializer, token)
-        if (result.missingColumn && core != null) {
-            result = remote.upsertTable(table, dirty.map(core.toDto), serializer, token, core.omitKeys)
-            if (result.code in 200..299) {
-                report.droppedDetail = true
+        val levels = schemaLevels(table)
+        for (batch in dirty.chunked(PUSH_BATCH)) {
+            var index = 0
+            var result: SupabaseSyncClient.UpsertResult
+            while (true) {
+                val level = levels[index]
+                result = remote.upsertTable(table, batch.map { toDto(it, level.detailVersion) }, serializer, token, level.omitKeys)
+                if (result.missingColumn && index < levels.lastIndex) index++ else break
+            }
+            if (result.code !in 200..299) {
+                if (report.code in 200..299) report.code = result.code
+                return
+            }
+            if (index == 0) {
+                report.sentAllColumns = true
+            } else {
+                report.droppedColumns = true
                 vault.update { it.copy(cloudDetailColumnsMissing = true) }
             }
-        } else if (result.code in 200..299 && core != null) {
-            report.sentDetail = true
+            markSynced(batch.map(idOf))
         }
-        if (result.code !in 200..299) {
-            if (report.code in 200..299) report.code = result.code
-            return
-        }
-        dirty.map(idOf).chunked(400).forEach { markSynced(it) }
     }
 
-    private suspend fun pushAllDirty(
-        userId: String,
-        token: String,
-        ids: CloudIdMapper,
-        holdUntouchedStarters: Boolean,
-    ): PushReport {
+    private suspend fun pushAllDirty(userId: String, token: String, ids: CloudIdMapper): PushReport {
         // Only confirmed, account-assigned transactions may leave device; raw notification metadata stays local.
         val allDirtyTx = db.transactionDao().getDirty()
         val deletedUnreviewed = allDirtyTx.filter {
@@ -390,36 +435,41 @@ class LedgerSyncRepository(
         val syncableTx = allDirtyTx.filter {
             it.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW && it.accountId.isNotBlank()
         }
-        var accounts = db.accountDao().getDirty()
-        var categories = db.categoryDao().getDirty()
-        if (holdUntouchedStarters) {
-            val usedAccountIds = accountIdsWithTransactions()
-            accounts = accounts.filterNot { SeedData.isUntouchedStarterWallet(it, it.id in usedAccountIds) }
-            categories = categories.filterNot(SeedData::isUntouchedStarterCategory)
-        }
+        db.ensureOpeningBalances()
 
         val report = PushReport()
-        val accountDto = { it: AccountEntity -> it.toRemoteDto(userId).withIds(ids::toCloud) }
         pushDirtyTable(
-            report, "accounts", accounts, SupabaseAccountDto.serializer(), token, { it.id },
-            accountDto, db.accountDao()::markSynced,
-            core = CorePayload(accountDto, ACCOUNT_DETAIL_KEYS),
+            report, "accounts", db.accountDao().getDirty(), SupabaseAccountDto.serializer(), token, { it.id },
+            { e, v -> e.toRemoteDto(userId).copy(detailVersion = v).withIds(ids::toCloud) }, db.accountDao()::markSynced,
         )
-        val categoryDto = { it: CategoryEntity -> it.toDto(userId).withIds(ids::toCloud) }
         pushDirtyTable(
-            report, "categories", categories, SupabaseCategoryDto.serializer(), token, { it.id },
-            categoryDto, db.categoryDao()::markSynced,
-            core = CorePayload(categoryDto, CATEGORY_DETAIL_KEYS),
+            report, "categories", db.categoryDao().getDirty(), SupabaseCategoryDto.serializer(), token, { it.id },
+            { e, v -> e.toDto(userId).copy(detailVersion = v).withIds(ids::toCloud) }, db.categoryDao()::markSynced,
         )
         pushDirtyTable(
             report, "transactions", syncableTx, SupabaseTransactionDto.serializer(), token, { it.id },
-            { it.toRemoteDto(userId).withIds(ids) }, db.transactionDao()::markSynced,
-            core = CorePayload({ it.toCoreRemoteDto(userId).withIds(ids) }, TRANSACTION_DETAIL_KEYS),
+            { e, v ->
+                val dto = if (v == 0) e.toCoreRemoteDto(userId) else e.toRemoteDto(userId)
+                dto.copy(detailVersion = v).withIds(ids)
+            },
+            db.transactionDao()::markSynced,
         )
-        pushDirtyTable(report, "budgets", db.budgetDao().getDirty(), SupabaseBudgetDto.serializer(), token, { it.id }, { it.toDto(userId).withIds(ids::toCloud) }, db.budgetDao()::markSynced)
-        pushDirtyTable(report, "planned_payments", db.plannedPaymentDao().getDirty(), SupabasePlannedDto.serializer(), token, { it.id }, { it.toDto(userId).withIds(ids::toCloud) }, db.plannedPaymentDao()::markSynced)
-        pushDirtyTable(report, "holdings", db.holdingDao().getDirty(), SupabaseHoldingDto.serializer(), token, { it.id }, { it.toDto(userId).withIds(ids::toCloud) }, db.holdingDao()::markSynced)
-        pushDirtyTable(report, "magic_rules", db.magicRuleDao().getDirty(), SupabaseMagicRuleDto.serializer(), token, { it.id }, { it.toDto(userId).withIds(ids::toCloud) }, db.magicRuleDao()::markSynced)
+        pushDirtyTable(
+            report, "budgets", db.budgetDao().getDirty(), SupabaseBudgetDto.serializer(), token, { it.id },
+            { e, _ -> e.toDto(userId).withIds(ids::toCloud) }, db.budgetDao()::markSynced,
+        )
+        pushDirtyTable(
+            report, "planned_payments", db.plannedPaymentDao().getDirty(), SupabasePlannedDto.serializer(), token, { it.id },
+            { e, _ -> e.toDto(userId).withIds(ids::toCloud) }, db.plannedPaymentDao()::markSynced,
+        )
+        pushDirtyTable(
+            report, "holdings", db.holdingDao().getDirty(), SupabaseHoldingDto.serializer(), token, { it.id },
+            { e, _ -> e.toDto(userId).withIds(ids::toCloud) }, db.holdingDao()::markSynced,
+        )
+        pushDirtyTable(
+            report, "magic_rules", db.magicRuleDao().getDirty(), SupabaseMagicRuleDto.serializer(), token, { it.id },
+            { e, _ -> e.toDto(userId).withIds(ids::toCloud) }, db.magicRuleDao()::markSynced,
+        )
         return report
     }
 
@@ -429,146 +479,173 @@ class LedgerSyncRepository(
             .toSet()
 
     /**
-     * Queues the rows that hold something in a detail column. Rows without any are left alone, so a
+     * Queues the rows that hold something in a newer column. Rows without any are left alone, so a
      * device that only ever saw the coarse cloud copy cannot overwrite fuller data from another one.
      */
     private suspend fun markRowsWithDetailDirty() {
         db.withTransaction {
-            val accounts = db.accountDao().getAllIncludingDeleted().filter {
-                it.creditLimitMinor != 0L || AccountTypeCatalog.toSupabaseSafeType(it.accountType) != it.accountType
-            }
+            val accounts = db.accountDao().getAllIncludingDeleted()
             db.accountDao().upsertAll(accounts.map { it.copy(pendingSync = true) })
             val categories = db.categoryDao().getAllIncludingDeleted().filter {
-                it.parentCategoryId != null || it.description.isNotBlank()
+                it.parentCategoryId != null || it.description.isNotBlank() || it.spendingPriority.isNotBlank()
             }
             db.categoryDao().upsertAll(categories.map { it.copy(pendingSync = true) })
             val transactions = db.transactionDao().getAllActive().filter {
                 it.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW &&
-                    (it.spendingPurpose.isNotBlank() || it.categoryIdsCsv.isNotBlank())
+                    (it.spendingPurpose.isNotBlank() || it.categoryIdsCsv.isNotBlank() ||
+                        it.linkType.isNotBlank() || it.convertedMinor != null)
             }
             transactions.map { it.id }.chunked(400).forEach { db.transactionDao().markDirty(it) }
+            val planned = db.plannedPaymentDao().getAllActive().filter { it.anchorDay > 0 }
+            db.plannedPaymentDao().upsertAll(planned.map { it.copy(pendingSync = true) })
         }
     }
 
-    private suspend fun pullAllDelta(
-        sinceIso: String?,
+    private suspend fun pullAll(
+        since: String?,
         token: String,
         ids: CloudIdMapper,
         replaceUntouchedStarters: Boolean,
     ): PullResult {
         val now = System.currentTimeMillis()
-        val (accCode, accDtos) = remote.pullTableSince("accounts", sinceIso, SupabaseAccountDto.serializer(), token)
-        if (accCode !in 200..299) return PullResult(accCode, 0, null)
-        val (catCode, catDtos) = remote.pullTableSince("categories", sinceIso, SupabaseCategoryDto.serializer(), token)
-        if (catCode !in 200..299) return PullResult(catCode, 0, null)
-        val (txCode, txDtos) = remote.pullTableSince("transactions", sinceIso, SupabaseTransactionDto.serializer(), token)
-        if (txCode !in 200..299) return PullResult(txCode, 0, null)
-        val (bdgCode, bdgDtos) = remote.pullTableSince("budgets", sinceIso, SupabaseBudgetDto.serializer(), token)
-        if (bdgCode !in 200..299) return PullResult(bdgCode, 0, null)
-        val (plnCode, plnDtos) = remote.pullTableSince("planned_payments", sinceIso, SupabasePlannedDto.serializer(), token)
-        if (plnCode !in 200..299) return PullResult(plnCode, 0, null)
-        val (hldCode, hldDtos) = remote.pullTableSince("holdings", sinceIso, SupabaseHoldingDto.serializer(), token)
-        if (hldCode !in 200..299) return PullResult(hldCode, 0, null)
-        val (rleCode, rleDtos) = remote.pullTableSince("magic_rules", sinceIso, SupabaseMagicRuleDto.serializer(), token)
-        if (rleCode !in 200..299) return PullResult(rleCode, 0, null)
+        val acc = remote.pullTable("accounts", since, SupabaseAccountDto.serializer(), token)
+        if (acc.code !in 200..299) return PullResult(acc.code)
+        val cat = remote.pullTable("categories", since, SupabaseCategoryDto.serializer(), token)
+        if (cat.code !in 200..299) return PullResult(cat.code)
+        val txs = remote.pullTable("transactions", since, SupabaseTransactionDto.serializer(), token)
+        if (txs.code !in 200..299) return PullResult(txs.code)
+        val bdg = remote.pullTable("budgets", since, SupabaseBudgetDto.serializer(), token)
+        if (bdg.code !in 200..299) return PullResult(bdg.code)
+        val pln = remote.pullTable("planned_payments", since, SupabasePlannedDto.serializer(), token)
+        if (pln.code !in 200..299) return PullResult(pln.code)
+        val hld = remote.pullTable("holdings", since, SupabaseHoldingDto.serializer(), token)
+        if (hld.code !in 200..299) return PullResult(hld.code)
+        val rle = remote.pullTable("magic_rules", since, SupabaseMagicRuleDto.serializer(), token)
+        if (rle.code !in 200..299) return PullResult(rle.code)
 
         var total = 0
         var maxUpdatedAtMs: Long? = null
-        fun noteServerTimestamp(ms: Long) {
-            maxUpdatedAtMs = maxOf(maxUpdatedAtMs ?: 0L, ms)
+        var maxServerMs: Long? = null
+        fun note(updatedAt: String, serverUpdatedAt: String?) {
+            maxUpdatedAtMs = maxOf(maxUpdatedAtMs ?: 0L, IsoTime.parseOr(updatedAt, 0L))
+            serverUpdatedAt?.let { maxServerMs = maxOf(maxServerMs ?: 0L, IsoTime.parseOr(it, 0L)) }
         }
+        // When the user last edited a row. updated_at is only a stand-in on schemas without the column.
+        fun editedAt(clientUpdatedAt: String?, updatedAt: String) = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now)
 
         db.withTransaction {
-            // Read before any pulled transaction lands, so it reflects only what was done on this device.
+            // Both are read before any pulled row lands, so they reflect only what was done on this device.
+            db.ensureOpeningBalances()
             val usedAccountIds = if (replaceUntouchedStarters) accountIdsWithTransactions() else emptySet()
+            val accountsWithoutOpening = mutableSetOf<String>()
+
+            acc.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = accDtos.map { it.withIds(ids::toLocal) },
+                remotes = acc.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.accountDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
-                toEntity = { dto, local -> dto.toEntity(now, local) },
+                toEntity = { dto, local ->
+                    if (dto.openingBalanceMinor == null) accountsWithoutOpening += dto.id
+                    dto.toEntity(now, local)
+                },
                 upsertAll = { db.accountDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
                 isReplaceable = { replaceUntouchedStarters && SeedData.isUntouchedStarterWallet(it, it.id in usedAccountIds) },
             )
+            cat.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = catDtos.map { it.withIds(ids::toLocal) },
+                remotes = cat.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.categoryDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, local -> dto.toEntity(now, local) },
                 upsertAll = { db.categoryDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
                 isReplaceable = { replaceUntouchedStarters && SeedData.isUntouchedStarterCategory(it) },
             )
+            txs.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = txDtos.map { it.withIds(ids, toLocal = true) },
+                remotes = txs.rows.map { it.withIds(ids, toLocal = true) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.transactionDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, local -> dto.toEntity(now, local) },
                 upsertAll = { db.transactionDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
             )
+            bdg.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = bdgDtos.map { it.withIds(ids::toLocal) },
+                remotes = bdg.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.budgetDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, _ -> dto.toEntity(now) },
                 upsertAll = { db.budgetDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
             )
+            pln.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = plnDtos.map { it.withIds(ids::toLocal) },
+                remotes = pln.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.plannedPaymentDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
-                toEntity = { dto, _ -> dto.toEntity(now) },
+                toEntity = { dto, local -> dto.toEntity(now, local) },
                 upsertAll = { db.plannedPaymentDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
             )
+            hld.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = hldDtos.map { it.withIds(ids::toLocal) },
+                remotes = hld.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.holdingDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, _ -> dto.toEntity(now) },
                 upsertAll = { db.holdingDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
             )
+            rle.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
-                remotes = rleDtos.map { it.withIds(ids::toLocal) },
+                remotes = rle.rows.map { it.withIds(ids::toLocal) },
                 idOf = { it.id },
-                remoteUpdatedAtOf = { IsoTime.parseOr(it.updatedAt, now) },
+                remoteEditedAtOf = { editedAt(it.clientUpdatedAt, it.updatedAt) },
                 fetchExistingChunk = { db.magicRuleDao().getByIds(it) },
                 localIdOf = { it.id },
                 localUpdatedAtOf = { it.updatedAtEpochMs },
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, _ -> dto.toEntity(now) },
                 upsertAll = { db.magicRuleDao().upsertAll(it) },
-                onServerTimestamp = ::noteServerTimestamp,
             )
+
+            // A cloud row without an opening balance, for an account with no transactions, is defined
+            // by its balance alone: derive the opening again from what arrived.
+            val busy = accountIdsWithTransactions()
+            val rebase = accountsWithoutOpening.filter { it !in busy }
+            if (rebase.isNotEmpty()) {
+                db.accountDao().upsertAll(db.accountDao().getByIds(rebase.toList()).map { it.copy(openingBalanceMinor = null) })
+            }
+            db.ensureOpeningBalances()
+            db.recomputeBalances()
         }
-        return PullResult(statusCode = 200, pulledCount = total, maxServerUpdatedAtMs = maxUpdatedAtMs)
+        return PullResult(
+            statusCode = 200,
+            pulledCount = total,
+            maxUpdatedAtMs = maxUpdatedAtMs,
+            maxServerCursorMs = maxServerMs,
+            tracksServerChanges = listOf(acc, cat, txs, bdg, pln, hld, rle).all { it.tracksServerChanges },
+        )
     }
 
     private fun shouldApplyRemote(
@@ -584,28 +661,27 @@ class LedgerSyncRepository(
     private suspend inline fun <D, E> mergePulledRows(
         remotes: List<D>,
         idOf: (D) -> String,
-        remoteUpdatedAtOf: (D) -> Long,
+        remoteEditedAtOf: (D) -> Long,
         fetchExistingChunk: suspend (List<String>) -> List<E>,
         localIdOf: (E) -> String,
         localUpdatedAtOf: (E) -> Long,
         localPendingOf: (E) -> Boolean,
         toEntity: (D, E?) -> E,
         upsertAll: suspend (List<E>) -> Unit,
-        onServerTimestamp: (Long) -> Unit,
         isReplaceable: (E) -> Boolean = { false },
     ): Int {
         if (remotes.isEmpty()) return 0
-        remotes.forEach { onServerTimestamp(remoteUpdatedAtOf(it)) }
-        val existing = remotes.map(idOf).distinct().chunked(400)
+        // Two cloud rows can map to one local row; the one edited last is the one that counts.
+        val latest = remotes.groupBy(idOf).values.map { rows -> rows.maxBy(remoteEditedAtOf) }
+        val existing = latest.map(idOf).chunked(400)
             .flatMap { fetchExistingChunk(it) }
             .associateBy(localIdOf)
-        // Remotes arrive oldest first, so when two map to one local row the newer one is written last.
-        val winners = remotes.mapNotNull { dto ->
+        val winners = latest.mapNotNull { dto ->
             val local = existing[idOf(dto)]
             val wins = local == null || isReplaceable(local) || shouldApplyRemote(
                 localPendingSync = localPendingOf(local),
                 localUpdatedAtMs = localUpdatedAtOf(local),
-                remoteUpdatedAtMs = remoteUpdatedAtOf(dto),
+                remoteUpdatedAtMs = remoteEditedAtOf(dto),
             )
             if (wins) toEntity(dto, local) else null
         }
@@ -620,10 +696,15 @@ class LedgerSyncRepository(
             defaultCurrency = defaultCurrency,
         ).importedTransactions
 
+    /**
+     * Imports a JSON backup or a transaction file. A backup replaces what is on this device, so when
+     * there is something to lose it only reports that and waits for [replaceExisting].
+     */
     suspend fun importExternalDataOffline(
         rawBytes: ByteArray,
         preferredAccountId: String? = null,
         defaultCurrency: String = "USD",
+        replaceExisting: Boolean = false,
     ): DataImportOutcome {
         ImportParser.detectBinaryFormatMessage(rawBytes)?.let { reason ->
             return DataImportOutcome(0, message = reason)
@@ -638,7 +719,18 @@ class LedgerSyncRepository(
         if (trimmed.startsWith("{") && trimmed.contains("\"transactions\"") && trimmed.contains("\"accounts\"")) {
             val backup = runCatching { importJson.decodeFromString(LedgerVaultBackup.serializer(), trimmed) }.getOrNull()
             if (backup != null && (backup.accounts.isNotEmpty() || backup.transactions.isNotEmpty())) {
-                return restoreVaultBackupOffline(backup, defaultCurrency, now)
+                val replacing = db.hasUserData()
+                if (replacing && !replaceExisting) {
+                    return DataImportOutcome(
+                        importedTransactions = 0,
+                        formatLabel = "JSON",
+                        message = "This backup has ${backup.transactions.size} transactions across " +
+                            "${backup.accounts.size} accounts, saved ${backup.exportedAt.take(10)}.",
+                        needsReplaceConfirmation = true,
+                    )
+                }
+                if (replacing) saveDeviceBackup("before-restore")
+                return restoreVaultBackupOffline(backup, defaultCurrency, now, replacing)
             }
         }
 
@@ -654,22 +746,59 @@ class LedgerSyncRepository(
                 val categories = db.categoryDao().getAllActive()
                 val rules = db.magicRuleDao().getAllActive()
                 var imported = 0
+                var duplicates = 0
+                var unmatchedTransfers = 0
 
                 db.withTransaction {
+                    // Rows already on the device. Each can absorb one identical row from the file, so
+                    // importing a file twice adds nothing, while repeats within one file all arrive.
+                    val alreadyHere = db.transactionDao().getAllActive()
+                        .groupingBy { importKey(it.accountId, it.amountMinor, it.currency, it.merchant, it.occurredAtEpochMs) }
+                        .eachCount()
+                        .toMutableMap()
                     for (draft in parsed.drafts) {
+                        val ownId = draft.externalId
+                        if (ownId != null && db.transactionDao().getById(ownId)?.let { it.deletedAtEpochMs == null } == true) {
+                            duplicates++
+                            continue
+                        }
                         val accountId = resolveAccountId(draft.accountHint, activeAccounts) ?: fallbackAccountId
+                        val destinationId = if (draft.txType == "TRANSFER") {
+                            resolveAccountId(draft.transferAccountHint, activeAccounts)?.takeIf { it != accountId }
+                        } else {
+                            null
+                        }
+                        // A transfer without its destination would only take money out.
+                        if (draft.txType == "TRANSFER" && destinationId == null) {
+                            unmatchedTransfers++
+                            continue
+                        }
+                        if (ownId == null) {
+                            val key = importKey(accountId, draft.amountMinor, draft.currency, draft.merchant, draft.occurredAtEpochMs)
+                            val left = alreadyHere[key] ?: 0
+                            if (left > 0) {
+                                alreadyHere[key] = left - 1
+                                duplicates++
+                                continue
+                            }
+                        }
                         val ruleMatch = MagicRuleEngine.apply(draft.merchant, draft.note, rules)
-                        val hintCatId = resolveCategoryId(draft.categoryHint, draft.txType, categories)
-                        val categoryId = ruleMatch.categoryId ?: hintCatId
+                        // The app's own export already names the category the user chose.
+                        val categoryId = when {
+                            draft.txType == "TRANSFER" -> null
+                            ownId != null -> resolveCategoryId(draft.categoryHint, draft.txType, categories)
+                            else -> ruleMatch.categoryId ?: resolveCategoryId(draft.categoryHint, draft.txType, categories)
+                        }
                         val labels = listOfNotNull(
                             draft.labelsCsv.takeIf { it.isNotBlank() },
-                            ruleMatch.label?.takeIf { it.isNotBlank() },
+                            ruleMatch.label?.takeIf { it.isNotBlank() && ownId == null },
                         ).distinct().joinToString(",")
 
                         db.recordTransactionAtomic(
                             TransactionEntity(
-                                id = UUID.randomUUID().toString(),
+                                id = ownId ?: UUID.randomUUID().toString(),
                                 accountId = accountId,
+                                transferAccountId = destinationId,
                                 categoryId = categoryId,
                                 txType = draft.txType,
                                 amountMinor = draft.amountMinor,
@@ -678,7 +807,12 @@ class LedgerSyncRepository(
                                 note = draft.note,
                                 labelsCsv = labels,
                                 sourceTag = "IMPORT",
-                                autoRuleApplied = ruleMatch.matched,
+                                reviewStatus = if (draft.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW) {
+                                    TransactionEntity.STATUS_PENDING_REVIEW
+                                } else {
+                                    TransactionEntity.STATUS_CONFIRMED
+                                },
+                                autoRuleApplied = ruleMatch.matched && ownId == null,
                                 occurredAtEpochMs = draft.occurredAtEpochMs,
                                 createdAtEpochMs = now,
                                 updatedAtEpochMs = now,
@@ -688,19 +822,32 @@ class LedgerSyncRepository(
                         imported++
                     }
                 }
+                val skipped = buildList {
+                    if (duplicates > 0) add("$duplicates already here")
+                    if (unmatchedTransfers > 0) add("$unmatchedTransfers transfers with no matching destination account")
+                    if (parsed.unreadableDates > 0) {
+                        add("${parsed.unreadableDates} with an unreadable date such as \"${parsed.unreadableExample}\"")
+                    }
+                }
+                val dated = if (parsed.undated > 0) ". ${parsed.undated} rows had no date and are dated today" else ""
                 DataImportOutcome(
                     importedTransactions = imported,
                     formatLabel = parsed.formatLabel,
-                    message = "Imported $imported transactions (${parsed.formatLabel})",
+                    message = "Imported $imported transactions (${parsed.formatLabel})" +
+                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + dated,
                 )
             }
         }
     }
 
+    private fun importKey(accountId: String, amountMinor: Long, currency: String, merchant: String, atMs: Long): String =
+        "$accountId|$amountMinor|$currency|${merchant.trim().lowercase()}|${atMs / 1000L}"
+
     private suspend fun restoreVaultBackupOffline(
         backup: LedgerVaultBackup,
         defaultCurrency: String,
         nowMs: Long,
+        replacing: Boolean,
     ): DataImportOutcome {
         // Older backups carry the hierarchy only in categoryHierarchy and have no transaction details.
         val catMeta = backup.categoryHierarchy.associateBy { it.id }
@@ -744,6 +891,22 @@ class LedgerSyncRepository(
         val items = backup.shoppingItems.map { it.toEntity(nowMs) }
 
         db.withTransaction {
+            if (replacing) {
+                removeRowsMissingFrom(backup, nowMs)
+            }
+            // A replacement has to win over the cloud copy, so it counts as edited now.
+            fun editedNow(original: Long) = if (replacing) nowMs else original
+            val cats = cats.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val accs = accs.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val txs = txs.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val budgets = budgets.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val planned = planned.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val holdings = holdings.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val rules = rules.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val debts = debts.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val goals = goals.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val lists = lists.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
+            val items = items.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) }
             if (cats.isNotEmpty()) db.categoryDao().upsertAll(cats)
             if (accs.isNotEmpty()) db.accountDao().upsertAll(accs)
             if (budgets.isNotEmpty()) db.budgetDao().upsertAll(budgets)
@@ -758,6 +921,8 @@ class LedgerSyncRepository(
             if (db.accountDao().getAllActive().isEmpty() || db.categoryDao().getAllActive().isEmpty()) {
                 SeedData.ensureMinimalSetup(db, defaultCurrency = backup.baseCurrency.ifBlank { defaultCurrency }, nowMs = nowMs)
             }
+            // Backups from older versions carry balances but no opening balances.
+            db.ensureOpeningBalances()
         }
 
         val activeTxCount = txs.count { it.deletedAtEpochMs == null }
@@ -777,6 +942,66 @@ class LedgerSyncRepository(
             importedOtherItems = otherCount,
             formatLabel = "JSON",
             message = "Imported $activeTxCount transactions across $activeAccCount accounts (JSON backup)",
+        )
+    }
+
+    /** Marks everything the backup does not contain as deleted, so the restore replaces the data. */
+    private suspend fun removeRowsMissingFrom(backup: LedgerVaultBackup, nowMs: Long) {
+        fun Set<String>.lacks(id: String) = id !in this
+        val txIds = backup.transactions.map { it.id }.toSet()
+        db.transactionDao().upsertAll(
+            db.transactionDao().getAllActive().filter { txIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val accountIds = backup.accounts.map { it.id }.toSet()
+        db.accountDao().upsertAll(
+            db.accountDao().getAllActive().filter { accountIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val categoryIds = backup.categories.map { it.id }.toSet()
+        db.categoryDao().upsertAll(
+            db.categoryDao().getAllActive().filter { categoryIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val budgetIds = backup.budgets.map { it.id }.toSet()
+        db.budgetDao().upsertAll(
+            db.budgetDao().getAllActive().filter { budgetIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val plannedIds = backup.plannedPayments.map { it.id }.toSet()
+        db.plannedPaymentDao().upsertAll(
+            db.plannedPaymentDao().getAllActive().filter { plannedIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val holdingIds = backup.holdings.map { it.id }.toSet()
+        db.holdingDao().upsertAll(
+            db.holdingDao().getAllActive().filter { holdingIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val ruleIds = backup.magicRules.map { it.id }.toSet()
+        db.magicRuleDao().upsertAll(
+            db.magicRuleDao().getAllActive().filter { ruleIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+        )
+        val debtIds = backup.debts.map { it.id }.toSet()
+        db.debtDao().upsertAll(
+            db.debtDao().getAllActive().filter { debtIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
+        )
+        val goalIds = backup.savingsGoals.map { it.id }.toSet()
+        db.savingsGoalDao().upsertAll(
+            db.savingsGoalDao().getAllActive().filter { goalIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
+        )
+        val listIds = backup.shoppingLists.map { it.id }.toSet()
+        db.shoppingListDao().upsertAll(
+            db.shoppingListDao().getAllActive().filter { listIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
+        )
+        val itemIds = backup.shoppingItems.map { it.id }.toSet()
+        db.shoppingItemDao().upsertAll(
+            db.shoppingItemDao().getAllActive().filter { itemIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
     }
 
@@ -826,46 +1051,65 @@ class LedgerSyncRepository(
 
     suspend fun exportLedgerCsv(): String {
         val txs = db.transactionDao().getAllActive()
-        val accounts = db.accountDao().getAllActive().associateBy { it.id }
-        val cats = db.categoryDao().getAllActive().associateBy { it.id }
-        val sb = StringBuilder("Date,Merchant,Type,Amount,Currency,Category,Account,Source,Note,Labels\n")
+        val accounts = db.accountDao().getAllIncludingDeleted().associateBy { it.id }
+        val cats = db.categoryDao().getAllIncludingDeleted().associateBy { it.id }
+        val sb = StringBuilder(
+            "Date,Merchant,Type,Amount,Currency,Category,Account,Source,Note,Labels,TransferAccount,Status,Id\n"
+        )
         for (tx in txs) {
-            val accName = accounts[tx.accountId]?.name ?: tx.accountId
-            val catName = cats[tx.categoryId]?.name ?: "General"
+            val accName = accounts[tx.accountId]?.name.orEmpty()
+            val transferName = tx.transferAccountId?.let { accounts[it]?.name }.orEmpty()
+            val catName = cats[tx.categoryId]?.name ?: if (tx.txType == "TRANSFER") "" else "General"
             val amountStr = BigDecimal.valueOf(tx.amountMinor)
                 .movePointLeft(MoneyFormatter.decimalPlaces(tx.currency))
                 .toPlainString()
-            sb.append(csvCell(IsoTime.format(tx.occurredAtEpochMs))).append(',')
-                .append(csvCell(tx.merchant)).append(',')
-                .append(csvCell(tx.txType)).append(',')
+            sb.append(CsvSafety.cell(IsoTime.format(tx.occurredAtEpochMs))).append(',')
+                .append(CsvSafety.cell(tx.merchant)).append(',')
+                .append(CsvSafety.cell(tx.txType)).append(',')
                 .append(amountStr).append(',')
-                .append(csvCell(tx.currency)).append(',')
-                .append(csvCell(catName)).append(',')
-                .append(csvCell(accName)).append(',')
-                .append(csvCell(tx.sourceTag)).append(',')
-                .append(csvCell(tx.note)).append(',')
-                .append(csvCell(tx.labelsCsv)).append('\n')
+                .append(CsvSafety.cell(tx.currency)).append(',')
+                .append(CsvSafety.cell(catName)).append(',')
+                .append(CsvSafety.cell(accName)).append(',')
+                .append(CsvSafety.cell(tx.sourceTag)).append(',')
+                .append(CsvSafety.cell(tx.note)).append(',')
+                .append(CsvSafety.cell(tx.labelsCsv)).append(',')
+                .append(CsvSafety.cell(transferName)).append(',')
+                .append(CsvSafety.cell(tx.reviewStatus)).append(',')
+                .append(CsvSafety.cell(tx.id)).append('\n')
         }
         return sb.toString()
     }
-
-    private fun csvCell(v: String): String = "\"${v.replace("\"", "\"\"")}\""
 }
 
 // Account types the core cloud schema reports when it cannot express the exact local one.
 private val COARSE_ACCOUNT_TYPES = setOf("CARD", "SHARED")
 
-private val ACCOUNT_DETAIL_KEYS = setOf("credit_limit_minor", "account_subtype", "detail_version")
-private val CATEGORY_DETAIL_KEYS = setOf("parent_category_id", "description", "detail_version")
-private val TRANSACTION_DETAIL_KEYS = setOf("category_ids_csv", "spending_purpose", "detail_version")
+/** Columns added by migration 0010. */
+private val DETAIL_KEYS = mapOf(
+    "accounts" to setOf("credit_limit_minor", "account_subtype", "detail_version"),
+    "categories" to setOf("parent_category_id", "description", "detail_version"),
+    "transactions" to setOf("category_ids_csv", "spending_purpose", "detail_version"),
+)
 
-/** Marks a row whose detail columns were actually written; rows without it leave local detail alone. */
+/** Columns added by migration 0011, besides client_updated_at which every synced table gains. */
+private val VERSIONED_KEYS = mapOf(
+    "accounts" to setOf("opening_balance_minor", "exclude_from_stats"),
+    "categories" to setOf("spending_priority"),
+    "transactions" to setOf("applied_minor", "applied_transfer_minor", "link_type", "link_id"),
+    "planned_payments" to setOf("anchor_day"),
+)
+
+// detail_version says which of those columns a row was written with; a reader keeps its own values
+// for anything newer than that.
 private const val DETAIL_VERSION = 1
+private const val VERSIONED_VERSION = 2
 
 private fun AccountEntity.toDto(userId: String) = SupabaseAccountDto(
     id = id, userId = userId, name = name, institution = institution, accountType = accountType,
     currency = currency, balanceMinor = balanceMinor, creditLimitMinor = creditLimitMinor,
-    accountSubtype = accountType, detailVersion = DETAIL_VERSION, lastFour = lastFour, sourceType = sourceType,
+    accountSubtype = accountType, detailVersion = VERSIONED_VERSION, lastFour = lastFour, sourceType = sourceType,
+    openingBalanceMinor = openingBalanceMinor, excludeFromStats = excludeFromStats,
+    clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     syncStatus = syncStatus, lastSyncedAt = lastSyncedAtEpochMs?.let(IsoTime::format),
     createdAt = IsoTime.format(createdAtEpochMs), updatedAt = IsoTime.format(updatedAtEpochMs),
     deletedAt = deletedAtEpochMs?.let(IsoTime::format),
@@ -891,8 +1135,15 @@ private fun SupabaseAccountDto.toEntity(now: Long, local: AccountEntity?): Accou
         creditLimitMinor = if (local == null || exactType != null) creditLimitMinor else local.creditLimitMinor,
         sourceType = sourceType, syncStatus = syncStatus,
         lastSyncedAtEpochMs = lastSyncedAt?.let { IsoTime.parseOr(it, now) },
-        createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+        createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+        updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
         deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
+        openingBalanceMinor = if (detailVersion >= VERSIONED_VERSION && openingBalanceMinor != null) {
+            openingBalanceMinor
+        } else {
+            local?.openingBalanceMinor
+        },
+        excludeFromStats = if (detailVersion >= VERSIONED_VERSION) excludeFromStats else local?.excludeFromStats ?: false,
     )
 }
 
@@ -900,7 +1151,9 @@ private fun SupabaseAccountDto.withIds(map: (String) -> String) = copy(id = map(
 
 private fun CategoryEntity.toDto(userId: String) = SupabaseCategoryDto(
     id = id, userId = userId, name = name, kind = kind, iconKey = iconKey, colorHex = colorHex,
-    parentCategoryId = parentCategoryId, description = description, detailVersion = DETAIL_VERSION,
+    parentCategoryId = parentCategoryId, description = description, spendingPriority = spendingPriority,
+    detailVersion = VERSIONED_VERSION,
+    clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     createdAt = IsoTime.format(createdAtEpochMs), updatedAt = IsoTime.format(updatedAtEpochMs),
     deletedAt = deletedAtEpochMs?.let(IsoTime::format),
 )
@@ -911,7 +1164,9 @@ private fun SupabaseCategoryDto.toEntity(now: Long, local: CategoryEntity?): Cat
         id = id, name = name, kind = kind, iconKey = iconKey, colorHex = colorHex,
         parentCategoryId = if (detailed || local == null) parentCategoryId else local.parentCategoryId,
         description = if (detailed || local == null) description else local.description,
-        createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+        spendingPriority = if (detailVersion >= VERSIONED_VERSION) spendingPriority else local?.spendingPriority.orEmpty(),
+        createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+        updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
         deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
     )
 }
@@ -921,7 +1176,9 @@ private fun SupabaseCategoryDto.withIds(map: (String) -> String) =
 
 private fun TransactionEntity.toDto(userId: String) = SupabaseTransactionDto(
     id = id, userId = userId, accountId = accountId, transferAccountId = transferAccountId, categoryId = categoryId,
-    categoryIdsCsv = categoryIdsCsv, spendingPurpose = spendingPurpose, detailVersion = DETAIL_VERSION,
+    categoryIdsCsv = categoryIdsCsv, spendingPurpose = spendingPurpose, detailVersion = VERSIONED_VERSION,
+    appliedMinor = appliedMinor, appliedTransferMinor = appliedTransferMinor, linkType = linkType, linkId = linkId,
+    clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     txType = txType, amountMinor = amountMinor, currency = currency, convertedMinor = convertedMinor,
     convertedCurrency = convertedCurrency, merchant = merchant, note = note, labelsCsv = labelsCsv,
     sourceTag = sourceTag, autoRuleApplied = autoRuleApplied, occurredAt = IsoTime.format(occurredAtEpochMs),
@@ -950,6 +1207,12 @@ private fun SupabaseTransactionDto.toEntity(now: Long, local: TransactionEntity?
     val detailed = detailVersion >= DETAIL_VERSION
     // Without detail columns, an unchanged combined note means the local split is still accurate.
     val localSplit = local?.takeIf { !detailed && combinedNote(it.spendingPurpose, it.note) == note }
+    val versioned = detailVersion >= VERSIONED_VERSION
+    // Locally applied amounts stay valid only while the row still moves the same money.
+    val sameMoney = local?.takeIf {
+        it.amountMinor == amountMinor && it.currency == currency && it.accountId == accountId &&
+            it.transferAccountId == transferAccountId && it.txType == txType
+    }
     return TransactionEntity(
         id = id, accountId = accountId, transferAccountId = transferAccountId, categoryId = categoryId,
         categoryIdsCsv = if (!detailed && local != null && local.categoryId == categoryId) {
@@ -964,9 +1227,14 @@ private fun SupabaseTransactionDto.toEntity(now: Long, local: TransactionEntity?
         labelsCsv = labelsCsv,
         sourceTag = local?.sourceTag?.takeIf { cloudSourceTag(it) == sourceTag } ?: sourceTag,
         autoRuleApplied = autoRuleApplied, occurredAtEpochMs = IsoTime.parseOr(occurredAt, now),
-        createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+        createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+        updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
         deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
         reviewStatus = TransactionEntity.STATUS_CONFIRMED,
+        appliedMinor = if (versioned && appliedMinor != null) appliedMinor else sameMoney?.appliedMinor,
+        appliedTransferMinor = if (versioned && appliedMinor != null) appliedTransferMinor else sameMoney?.appliedTransferMinor,
+        linkType = if (versioned) linkType else local?.linkType.orEmpty(),
+        linkId = if (versioned) linkId else local?.linkId.orEmpty(),
         // Payment capture metadata is never uploaded, so it can only come from this device.
         paymentAppName = local?.paymentAppName.orEmpty(),
         paymentAppPackage = local?.paymentAppPackage.orEmpty(),
@@ -1011,36 +1279,40 @@ private fun SupabaseMagicRuleDto.withIds(map: (String) -> String) =
 private fun BudgetEntity.toDto(userId: String) = SupabaseBudgetDto(
     id = id, userId = userId, categoryId = categoryId, name = name, limitMinor = limitMinor,
     currency = currency, period = period, createdAt = IsoTime.format(createdAtEpochMs),
+    clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     updatedAt = IsoTime.format(updatedAtEpochMs), deletedAt = deletedAtEpochMs?.let(IsoTime::format),
 )
 
 private fun SupabaseBudgetDto.toEntity(now: Long) = BudgetEntity(
     id = id, categoryId = categoryId, name = name, limitMinor = limitMinor, currency = currency,
     period = period, createdAtEpochMs = IsoTime.parseOr(createdAt, now),
-    updatedAtEpochMs = IsoTime.parseOr(updatedAt, now), deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) },
-    pendingSync = false,
+    updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
+    deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
 )
 
 private fun PlannedPaymentEntity.toDto(userId: String) = SupabasePlannedDto(
     id = id, userId = userId, accountId = accountId, categoryId = categoryId, title = title,
     amountMinor = amountMinor, currency = currency, txType = txType, cadence = cadence,
-    nextDueAt = IsoTime.format(nextDueAtEpochMs), autoPay = autoPay,
+    nextDueAt = IsoTime.format(nextDueAtEpochMs), autoPay = autoPay, anchorDay = anchorDay,
+    clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     createdAt = IsoTime.format(createdAtEpochMs), updatedAt = IsoTime.format(updatedAtEpochMs),
     deletedAt = deletedAtEpochMs?.let(IsoTime::format),
 )
 
-private fun SupabasePlannedDto.toEntity(now: Long) = PlannedPaymentEntity(
+private fun SupabasePlannedDto.toEntity(now: Long, local: PlannedPaymentEntity? = null) = PlannedPaymentEntity(
     id = id, accountId = accountId, categoryId = categoryId, title = title,
     amountMinor = amountMinor, currency = currency, txType = txType, cadence = cadence,
     nextDueAtEpochMs = IsoTime.parseOr(nextDueAt, now), autoPay = autoPay,
-    createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+    anchorDay = if (anchorDay > 0) anchorDay else local?.anchorDay ?: 0,
+    createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+    updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
     deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
 )
 
 private fun HoldingEntity.toDto(userId: String) = SupabaseHoldingDto(
     id = id, userId = userId, symbol = symbol, name = name, assetClass = assetClass,
     exchange = exchange, quantity = quantity, avgCostMinor = avgCostMinor, currentPriceMinor = currentPriceMinor,
-    currency = currency, dayChangeBps = dayChangeBps,
+    currency = currency, dayChangeBps = dayChangeBps, clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     createdAt = IsoTime.format(createdAtEpochMs), updatedAt = IsoTime.format(updatedAtEpochMs),
     deletedAt = deletedAtEpochMs?.let(IsoTime::format),
 )
@@ -1049,13 +1321,14 @@ private fun SupabaseHoldingDto.toEntity(now: Long) = HoldingEntity(
     id = id, symbol = symbol, name = name, assetClass = assetClass, exchange = exchange,
     quantity = quantity, avgCostMinor = avgCostMinor, currentPriceMinor = currentPriceMinor,
     currency = currency, dayChangeBps = dayChangeBps,
-    createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+    createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+    updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
     deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
 )
 
 private fun MagicRuleEntity.toDto(userId: String) = SupabaseMagicRuleDto(
     id = id, userId = userId, matchPattern = matchPattern, targetCategoryId = targetCategoryId,
-    targetLabel = targetLabel, enabled = enabled,
+    targetLabel = targetLabel, enabled = enabled, clientUpdatedAt = IsoTime.format(updatedAtEpochMs),
     createdAt = IsoTime.format(createdAtEpochMs), updatedAt = IsoTime.format(updatedAtEpochMs),
     deletedAt = deletedAtEpochMs?.let(IsoTime::format),
 )
@@ -1063,7 +1336,8 @@ private fun MagicRuleEntity.toDto(userId: String) = SupabaseMagicRuleDto(
 private fun SupabaseMagicRuleDto.toEntity(now: Long) = MagicRuleEntity(
     id = id, matchPattern = matchPattern, targetCategoryId = targetCategoryId,
     targetLabel = targetLabel, enabled = enabled,
-    createdAtEpochMs = IsoTime.parseOr(createdAt, now), updatedAtEpochMs = IsoTime.parseOr(updatedAt, now),
+    createdAtEpochMs = IsoTime.parseOr(createdAt, now),
+    updatedAtEpochMs = IsoTime.parseOr(clientUpdatedAt ?: updatedAt, now),
     deletedAtEpochMs = deletedAt?.let { IsoTime.parseOr(it, now) }, pendingSync = false,
 )
 

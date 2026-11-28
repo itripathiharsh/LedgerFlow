@@ -1,5 +1,16 @@
 package com.ledgerflow.app.ui.components
 
+import kotlin.math.roundToInt
+import com.ledgerflow.app.domain.countOf
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,6 +93,9 @@ fun CategoryDonutChart(
     emptyMessage: String = "No expense or allocation records yet.",
     modifier: Modifier = Modifier,
 ) {
+    val foldedColor = MutedSlate
+    val shown = remember(slices, foldedColor) { foldSmallSlices(slices, foldedColor) }
+
     if (slices.isEmpty() || totalMinor <= 0L) {
         Box(
             modifier = modifier
@@ -100,8 +114,8 @@ fun CategoryDonutChart(
         return
     }
 
-    var selectedIdx by remember(slices) { mutableIntStateOf(-1) }
-    val selected = slices.getOrNull(selectedIdx)
+    var selectedIdx by remember(shown) { mutableIntStateOf(-1) }
+    val selected = shown.getOrNull(selectedIdx)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -114,10 +128,10 @@ fun CategoryDonutChart(
                 val strokePx = 26.dp.toPx()
                 val arcSize = Size(size.width - strokePx, size.height - strokePx)
                 val topLeft = Offset(strokePx / 2f, strokePx / 2f)
-                val gapDegrees = if (slices.size > 1) 3f else 0f
+                val gapDegrees = if (shown.size > 1) 2f else 0f
                 var startAngle = -90f
 
-                slices.forEachIndexed { idx, slice ->
+                shown.forEachIndexed { idx, slice ->
                     val rawSweep = slice.ratio * 360f
                     val sweep = (rawSweep - gapDegrees).coerceAtLeast(if (rawSweep > 0f) 2f else 0f)
                     val isDimmed = selectedIdx >= 0 && selectedIdx != idx
@@ -167,8 +181,8 @@ fun CategoryDonutChart(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            slices.forEachIndexed { idx, slice ->
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            shown.forEachIndexed { idx, slice ->
                 val isSelected = selectedIdx == idx
                 Row(
                     modifier = Modifier
@@ -176,7 +190,7 @@ fun CategoryDonutChart(
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (isSelected) SlateTint else Color.Transparent)
                         .clickable { selectedIdx = if (isSelected) -1 else idx }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -223,6 +237,20 @@ fun CategoryDonutChart(
     }
 }
 
+/** A ring with many slivers cannot be read, so everything past the sixth largest becomes "Other". */
+private fun foldSmallSlices(slices: List<PieChartSlice>, color: Color): List<PieChartSlice> {
+    if (slices.size <= 7) return slices
+    val ordered = slices.sortedByDescending { it.valueMinor }
+    val rest = ordered.drop(6)
+    return ordered.take(6) + PieChartSlice(
+        id = "__other__",
+        label = "Other (${rest.size})",
+        valueMinor = rest.sumOf { it.valueMinor },
+        color = color,
+        ratio = rest.fold(0f) { sum, slice -> sum + slice.ratio },
+    )
+}
+
 @Composable
 fun SpendHeatmapCard(
     monthlyData: AnalyticsCalculator.MonthlyHeatmapData,
@@ -233,6 +261,8 @@ fun SpendHeatmapCard(
     modifier: Modifier = Modifier,
 ) {
     val heatmapPalette = LedgerThemeColors.heatmapLevels
+    // Only the strongest fill needs light-on-dark (or dark-on-light) day numbers.
+    val onStrongCell = LedgerThemeColors.onEmerald
     val futureCellBg = AlabasterBg
     var mode by remember { mutableIntStateOf(0) } // 0 = Monthly Calendar, 1 = 12-Week GitHub Grid
     var selectedCellDayStart by remember(monthlyData, rollingData, mode) {
@@ -259,12 +289,20 @@ fun SpendHeatmapCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Daily Spend Map", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text("Daily spending", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                val total = if (mode == 0) monthlyData.totalMonthMinor else rollingData.cells.sumOf { it.totalMinor }
+                Text(
+                    text = MoneyFormatter.formatMinor(total, currency, masked = masked),
+                    style = TabularStyle,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SlateInk,
+                )
                 Text(
                     text = if (mode == 0) {
-                        "${monthlyData.monthLabel} • $activeDays active spend days"
+                        "${monthlyData.monthLabel} • ${countOf(activeDays, "day")} with spending"
                     } else {
-                        "Last ${rollingData.weekCount} weeks • $activeDays active days"
+                        "Last ${rollingData.weekCount} weeks • ${countOf(activeDays, "day")} with spending"
                     },
                     fontSize = 12.sp,
                     color = MutedSlate,
@@ -273,7 +311,7 @@ fun SpendHeatmapCard(
             if (allowModeSwitch) {
                 Surface(shape = RoundedCornerShape(10.dp), color = SlateTint) {
                     Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        listOf("Month", "12W").forEachIndexed { idx, label ->
+                        listOf("Month", "12 weeks").forEachIndexed { idx, label ->
                             val active = mode == idx
                             Surface(
                                 onClick = { mode = idx },
@@ -352,7 +390,7 @@ fun SpendHeatmapCard(
                                         fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = when {
                                             cell.isFuture -> MutedSlate.copy(alpha = 0.45f)
-                                            cell.level >= 3 -> Color.White
+                                            cell.level >= 4 -> onStrongCell
                                             else -> SlateInk.copy(alpha = 0.78f)
                                         },
                                     )
@@ -428,7 +466,7 @@ fun SpendHeatmapCard(
                 ) {
                     Text(
                         text = if (inspected.txCount > 0) {
-                            "${inspected.label}: ${inspected.txCount} ${if (inspected.txCount == 1) "expense" else "expenses"}"
+                            "${inspected.label}: ${countOf(inspected.txCount, "expense")}"
                         } else {
                             "${inspected.label}: No expenses"
                         },
@@ -482,82 +520,234 @@ fun SpendHeatmapCard(
     }
 }
 
+/**
+ * A single-series line over time. With [formatValue] it labels the range, and touching or dragging
+ * across it reads out any point.
+ */
 @Composable
 fun BalanceTrendLineChart(
     points: List<TrendPoint>,
     lineColor: Color,
     modifier: Modifier = Modifier,
     chartHeight: Dp = 132.dp,
+    formatValue: ((Long) -> String)? = null,
 ) {
     if (points.size < 2) {
-        Text("Not enough points to plot chart.", fontSize = 12.sp, color = MutedSlate)
+        Text("Not enough history to draw a chart yet.", fontSize = 12.sp, color = MutedSlate)
         return
     }
     val gridColor = BorderSubtle
+    val surface = SurfaceCard
+    val crosshair = MutedSlate
+    var selected by remember(points) { mutableIntStateOf(-1) }
+    val minV = points.minOf { it.valueMinor }
+    val maxV = points.maxOf { it.valueMinor }
+    val shownIndex = if (selected in points.indices) selected else points.lastIndex
+
     Column(modifier = modifier.fillMaxWidth()) {
+        if (formatValue != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val point = points[shownIndex]
+                Text(
+                    "${point.label}: ${formatValue(point.valueMinor)}",
+                    style = TabularStyle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SlateInk,
+                )
+                Text("High ${formatValue(maxV)}", style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(chartHeight),
+                .height(chartHeight)
+                .semantics {
+                    contentDescription = "Line chart from ${points.first().label} to ${points.last().label}"
+                }
+                .pointerInput(points) {
+                    detectTapGestures { selected = nearestIndex(it.x, size.width.toFloat(), points.size) }
+                }
+                .pointerInput(points) {
+                    detectHorizontalDragGestures { change, _ ->
+                        selected = nearestIndex(change.position.x, size.width.toFloat(), points.size)
+                    }
+                },
         ) {
-            val minV = points.minOf { it.valueMinor }
-            val maxV = points.maxOf { it.valueMinor }
-            val span = (maxV - minV).coerceAtLeast(1L).toFloat()
-            val padTop = 10f
-            val padBottom = 10f
-            val chartH = (size.height - padTop - padBottom).coerceAtLeast(10f)
-            val stepX = size.width / (points.size - 1).coerceAtLeast(1).toFloat()
+            val pad = 6.dp.toPx()
+            val chartH = (size.height - pad * 2).coerceAtLeast(1f)
+            val span = (maxV - minV).toFloat()
+            val left = pad
+            val stepX = (size.width - pad * 2) / (points.size - 1)
+            fun yOf(value: Long): Float =
+                // A flat series sits in the middle rather than on the floor.
+                if (span <= 0f) pad + chartH / 2f else pad + chartH * (1f - (value - minV).toFloat() / span)
 
-            listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-                val y = padTop + chartH * frac
-                drawLine(color = gridColor, start = Offset(0f, y), end = Offset(size.width, y), strokeWidth = 1f)
+            listOf(0f, 0.5f, 1f).forEach { fraction ->
+                val y = pad + chartH * fraction
+                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            }
+            if (minV < 0L && maxV > 0L) {
+                val zero = yOf(0L)
+                drawLine(
+                    crosshair,
+                    Offset(0f, zero),
+                    Offset(size.width, zero),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                )
             }
 
-            val linePath = Path()
-            val fillPath = Path()
-            val coords = points.mapIndexed { idx, pt ->
-                val x = idx * stepX
-                val normY = ((pt.valueMinor - minV).toFloat() / span).coerceIn(0f, 1f)
-                val y = padTop + chartH * (1f - normY)
-                Offset(x, y)
+            val coords = points.mapIndexed { i, point -> Offset(left + i * stepX, yOf(point.valueMinor)) }
+            val line = Path()
+            coords.forEachIndexed { i, p -> if (i == 0) line.moveTo(p.x, p.y) else line.lineTo(p.x, p.y) }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(coords.last().x, size.height)
+                lineTo(coords.first().x, size.height)
+                close()
             }
+            drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.14f), Color.Transparent)))
+            drawPath(line, lineColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
-            coords.forEachIndexed { idx, pt ->
-                if (idx == 0) {
-                    linePath.moveTo(pt.x, pt.y)
-                    fillPath.moveTo(pt.x, size.height)
-                    fillPath.lineTo(pt.x, pt.y)
-                } else {
-                    linePath.lineTo(pt.x, pt.y)
-                    fillPath.lineTo(pt.x, pt.y)
+            val marked = coords[shownIndex]
+            if (selected in points.indices) {
+                drawLine(crosshair, Offset(marked.x, 0f), Offset(marked.x, size.height), strokeWidth = 1.dp.toPx())
+            }
+            drawCircle(surface, radius = 6.dp.toPx(), center = marked)
+            drawCircle(lineColor, radius = 4.dp.toPx(), center = marked)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().label, fontSize = 11.sp, color = MutedSlate)
+            if (points.size > 2) Text(points[points.size / 2].label, fontSize = 11.sp, color = MutedSlate)
+            Text(points.last().label, fontSize = 11.sp, color = MutedSlate)
+        }
+    }
+}
+
+private fun nearestIndex(x: Float, width: Float, count: Int): Int =
+    if (width <= 0f) 0 else ((x / width) * (count - 1)).roundToInt().coerceIn(0, count - 1)
+
+/** One time period with the two amounts compared in it. */
+data class BarGroup(val label: String, val first: Long, val second: Long)
+
+/**
+ * Pairs of bars over time on one shared scale. Tapping a period reads its two values; the readout
+ * doubles as the legend.
+ */
+@Composable
+fun GroupedBarChart(
+    groups: List<BarGroup>,
+    firstName: String,
+    secondName: String,
+    formatValue: (Long) -> String,
+    modifier: Modifier = Modifier,
+    chartHeight: Dp = 150.dp,
+) {
+    if (groups.isEmpty()) return
+    val firstColor = LedgerThemeColors.chartSeries[0]
+    val secondColor = LedgerThemeColors.chartSeries[1]
+    val gridColor = BorderSubtle
+    val highlight = SlateTint
+    var picked by remember(groups) { mutableIntStateOf(-1) }
+    val latestWithData = groups.indexOfLast { it.first != 0L || it.second != 0L }
+    val shown = when {
+        picked in groups.indices -> picked
+        latestWithData >= 0 -> latestWithData
+        else -> groups.lastIndex
+    }
+    val maxValue = groups.maxOf { maxOf(it.first, it.second) }.coerceAtLeast(1L)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(groups[shown].label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ChartKey(firstColor, firstName, formatValue(groups[shown].first))
+            ChartKey(secondColor, secondName, formatValue(groups[shown].second))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Top of scale ${formatValue(maxValue)}", style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
+        Spacer(Modifier.height(4.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(chartHeight)
+                .semantics {
+                    contentDescription = "Bar chart of $firstName and $secondName over ${groups.size} periods"
+                }
+                .pointerInput(groups) {
+                    detectTapGestures { tap ->
+                        picked = (tap.x / (size.width.toFloat() / groups.size)).toInt().coerceIn(0, groups.lastIndex)
+                    }
+                },
+        ) {
+            val slot = size.width / groups.size
+            val gap = 2.dp.toPx()
+            val barWidth = minOf(14.dp.toPx(), (slot - gap * 3) / 2f).coerceAtLeast(1f)
+            val corner = CornerRadius(minOf(4.dp.toPx(), barWidth / 2f))
+            val base = size.height - 1.dp.toPx()
+
+            drawRoundRect(highlight, Offset(shown * slot, 0f), Size(slot, size.height), CornerRadius(6.dp.toPx()))
+            listOf(0f, 0.5f).forEach { fraction ->
+                val y = base * fraction
+                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            }
+            groups.forEachIndexed { i, group ->
+                val center = i * slot + slot / 2f
+                listOf(
+                    Triple(group.first, firstColor, center - gap / 2f - barWidth),
+                    Triple(group.second, secondColor, center + gap / 2f),
+                ).forEach { (value, color, x) ->
+                    if (value > 0L) {
+                        val height = (value.toFloat() / maxValue * base).coerceAtLeast(2.dp.toPx())
+                        // Rounded at the data end, square where it meets the baseline.
+                        val bar = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    Rect(Offset(x, base - height), Size(barWidth, height)),
+                                    topLeft = corner,
+                                    topRight = corner,
+                                )
+                            )
+                        }
+                        drawPath(bar, color)
+                    }
                 }
             }
-            fillPath.lineTo(coords.last().x, size.height)
-            fillPath.close()
-
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(lineColor.copy(alpha = 0.24f), Color.Transparent),
-                ),
-            )
-            drawPath(
-                path = linePath,
-                color = lineColor,
-                style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-            coords.forEach { pt ->
-                drawCircle(color = lineColor, radius = 5f, center = pt)
+            drawLine(gridColor, Offset(0f, base), Offset(size.width, base), strokeWidth = 1.5.dp.toPx())
+        }
+        Spacer(Modifier.height(6.dp))
+        // With many periods only some are labelled, each under its own slot.
+        val every = (groups.size + 3) / 4
+        Row(modifier = Modifier.fillMaxWidth()) {
+            if (groups.size <= 5) {
+                groups.forEach {
+                    Text(it.label, fontSize = 10.sp, color = MutedSlate, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                }
+            } else {
+                groups.chunked(every).forEach { chunk ->
+                    Text(
+                        chunk.first().label,
+                        fontSize = 10.sp,
+                        color = MutedSlate,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.weight(chunk.size.toFloat()),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(points.first().label, fontSize = 10.sp, color = MutedSlate)
-            Text(points[points.size / 2].label, fontSize = 10.sp, color = MutedSlate)
-            Text(points.last().label, fontSize = 10.sp, color = MutedSlate)
-        }
+    }
+}
+
+/** A colour key with its name and value; the text stays in ink, the dot carries the identity. */
+@Composable
+fun ChartKey(color: Color, name: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(name, fontSize = 12.sp, color = MutedSlate)
+        Text(value, style = TabularStyle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
     }
 }

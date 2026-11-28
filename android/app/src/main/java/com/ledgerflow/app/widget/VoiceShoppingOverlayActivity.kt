@@ -1,5 +1,8 @@
 package com.ledgerflow.app.widget
 
+import com.ledgerflow.app.domain.countOf
+import com.ledgerflow.app.ui.components.LockGate
+import androidx.fragment.app.FragmentActivity
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -10,7 +13,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -96,7 +98,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Floating transparent overlay launched from the Shopping List widget for structured
  * Quick Item addition (Name, Qty, Unit, Est. Price) OR multi-item Voice List capture.
  */
-class VoiceShoppingOverlayActivity : ComponentActivity() {
+class VoiceShoppingOverlayActivity : FragmentActivity() {
     private val saveInFlight = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,34 +120,40 @@ class VoiceShoppingOverlayActivity : ComponentActivity() {
             )
 
             LedgerFlowTheme(palette = palette) {
-                ShoppingQuickOverlayCard(
-                    palette = palette,
-                    baseCurrency = vault.baseCurrency,
-                    preferredListId = targetListId,
-                    initialMode = initialMode,
-                    onDismiss = { finishWithoutAnimation() },
-                    onSaveVoiceItems = { parsedItems, resolvedListId ->
-                        if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
-                        VoiceSaveHelper.launchSaveVoice(
-                            appContext = appCtx,
-                            targetListId = resolvedListId,
-                            items = parsedItems,
-                            onComplete = { finishWithoutAnimation() },
-                        )
-                    },
-                    onSaveManualItem = { resolvedListId, name, qtyVal, qtyUnit, priceMinor ->
-                        if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
-                        VoiceSaveHelper.launchSaveManual(
-                            appContext = appCtx,
-                            targetListId = resolvedListId,
-                            name = name,
-                            qtyVal = qtyVal,
-                            qtyUnit = qtyUnit,
-                            priceMinor = priceMinor,
-                            onComplete = { finishWithoutAnimation() },
-                        )
-                    },
-                )
+                LockGate(
+                    activity = this@VoiceShoppingOverlayActivity,
+                    vault = remember { VaultStore(applicationContext) },
+                    onCancel = { finishWithoutAnimation() },
+                ) {
+                    ShoppingQuickOverlayCard(
+                        palette = palette,
+                        baseCurrency = vault.baseCurrency,
+                        preferredListId = targetListId,
+                        initialMode = initialMode,
+                        onDismiss = { finishWithoutAnimation() },
+                        onSaveVoiceItems = { parsedItems, resolvedListId ->
+                            if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
+                            VoiceSaveHelper.launchSaveVoice(
+                                appContext = appCtx,
+                                targetListId = resolvedListId,
+                                items = parsedItems,
+                                onComplete = { finishWithoutAnimation() },
+                            )
+                        },
+                        onSaveManualItem = { resolvedListId, name, qtyVal, qtyUnit, priceMinor ->
+                            if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
+                            VoiceSaveHelper.launchSaveManual(
+                                appContext = appCtx,
+                                targetListId = resolvedListId,
+                                name = name,
+                                qtyVal = qtyVal,
+                                qtyUnit = qtyUnit,
+                                priceMinor = priceMinor,
+                                onComplete = { finishWithoutAnimation() },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -194,7 +202,7 @@ private object VoiceSaveHelper {
                 saved
             }
             val msg = when {
-                outcome.addedCount > 0 -> "Added ${outcome.addedCount} item(s) to ${outcome.listTitle}"
+                outcome.addedCount > 0 -> "Added ${countOf(outcome.addedCount, "item")} to ${outcome.listTitle}"
                 outcome.skippedDuplicateCount > 0 -> "Items already exist in ${outcome.listTitle}"
                 else -> "No new items added"
             }
@@ -546,7 +554,7 @@ private fun ShoppingQuickOverlayCard(
                             colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Add Item", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Add Item", color = palette.onEmerald, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -576,7 +584,7 @@ private fun ShoppingQuickOverlayCard(
                                     Icon(
                                         imageVector = if (hasAudioPermission) Icons.Outlined.Mic else Icons.Outlined.MicOff,
                                         contentDescription = "Microphone",
-                                        tint = if (isListening) Color.White else palette.emeraldPrimary,
+                                        tint = if (isListening) palette.onEmerald else palette.emeraldPrimary,
                                     )
                                 }
                             }
@@ -645,7 +653,7 @@ private fun ShoppingQuickOverlayCard(
                             colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Add to List", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("Add to List", fontWeight = FontWeight.Bold, color = palette.onEmerald)
                         }
                     }
                 }

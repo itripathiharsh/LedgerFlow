@@ -10,12 +10,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 import kotlin.math.abs
 
@@ -34,10 +28,22 @@ data class ImportedTxDraft(
     val accountHint: String? = null,
     val labelsCsv: String = "",
     val occurredAtEpochMs: Long,
+    val transferAccountHint: String? = null,
+    val reviewStatus: String? = null,
+    /** The record's own id, present in files this app exported. */
+    val externalId: String? = null,
 )
 
 sealed class ParsedImportResult {
-    data class Transactions(val drafts: List<ImportedTxDraft>, val formatLabel: String) : ParsedImportResult()
+    data class Transactions(
+        val drafts: List<ImportedTxDraft>,
+        val formatLabel: String,
+        /** Rows left out because their date could not be read, with one such date. */
+        val unreadableDates: Int = 0,
+        val unreadableExample: String? = null,
+        /** Rows with no date at all, which were dated today. */
+        val undated: Int = 0,
+    ) : ParsedImportResult()
     data class Error(val message: String) : ParsedImportResult()
 }
 
@@ -55,44 +61,6 @@ object ImportParser {
     private val currencyWordRegex = Regex("""(?i)(?<![a-z])(rs\.?|inr|usd|eur|gbp|jpy|cad|aud|sgd|aed|chf)(?![a-z])""")
 
     private val maxSafeAmountMinor = Long.MAX_VALUE / 2L
-
-    private val dateTimeFormatters = listOf(
-        "yyyy-MM-dd HH:mm:ss",
-        "yyyy-MM-dd HH:mm",
-        "yyyy/MM/dd HH:mm:ss",
-        "yyyy/MM/dd HH:mm",
-        "dd/MM/yyyy HH:mm:ss",
-        "dd/MM/yyyy HH:mm",
-        "dd-MM-yyyy HH:mm:ss",
-        "dd-MM-yyyy HH:mm",
-        "MM/dd/yyyy HH:mm:ss",
-        "MM/dd/yyyy HH:mm",
-        "yyyy-MM-dd'T'HH:mm:ss",
-    ).map { pattern ->
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(Locale.US)
-    }
-
-    private val dateFormatters = listOf(
-        "yyyy-MM-dd",
-        "yyyy/MM/dd",
-        "dd/MM/yyyy",
-        "dd-MM-yyyy",
-        "d/M/yyyy",
-        "d-M-yyyy",
-        "MM/dd/yyyy",
-        "MM-dd-yyyy",
-        "M/d/yyyy",
-        "dd MMM yyyy",
-        "d MMM yyyy",
-        "dd-MMM-yyyy",
-        "d-MMM-yyyy",
-        "dd MMM yy",
-        "dd-MMM-yy",
-        "MMM dd, yyyy",
-        "MMM d, yyyy",
-    ).map { pattern ->
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(Locale.US)
-    }
 
     fun detectBinaryFormatMessage(bytes: ByteArray): String? {
         if (bytes.isEmpty()) return "Selected file is empty."
@@ -167,7 +135,9 @@ object ImportParser {
         }
 
         val delimiter = detectDelimiter(trimmed)
-        val rows = parseDelimitedRecords(trimmed, delimiter).filter { row -> row.any { it.isNotBlank() } }
+        val rows = parseDelimitedRecords(trimmed, delimiter)
+            .map { row -> row.map(CsvSafety::unescape) }
+            .filter { row -> row.any { it.isNotBlank() } }
         if (rows.size < 2) {
             return ParsedImportResult.Error("File does not contain enough rows to import.")
         }
@@ -179,6 +149,11 @@ object ImportParser {
 
         val (headerRowIndex, mapping) = headerResult
         val drafts = mutableListOf<ImportedTxDraft>()
+        val dateOrder = ImportDates.detectOrder(
+            rows.drop(headerRowIndex + 1).mapNotNull { row -> mapping.dateIdx?.let { row.getOrNull(it) } },
+            fallback = defaultDateOrder(cleanCur),
+        )
+        val dates = DateTally()
 
         for (i in (headerRowIndex + 1) until rows.size) {
             val cols = rows[i]
@@ -202,7 +177,7 @@ object ImportParser {
             val labelsCsv = mapping.labelsIdx?.let { cols.getOrNull(it)?.trim() }.orEmpty()
             val rawDate = mapping.dateIdx?.let { cols.getOrNull(it)?.trim() }.orEmpty()
             val fallbackTime = nowMs - (i - headerRowIndex) * 1000L
-            val occurredAt = parseDateEpochMs(rawDate, fallbackTime)
+            val occurredAt = dates.resolve(rawDate, dateOrder, fallbackTime) ?: continue
 
             drafts.add(
                 ImportedTxDraft(
@@ -219,15 +194,21 @@ object ImportParser {
                     accountHint = accountHint,
                     labelsCsv = labelsCsv.take(160),
                     occurredAtEpochMs = occurredAt,
+                    transferAccountHint = mapping.transferAccountIdx?.let { cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() } },
+                    reviewStatus = mapping.statusIdx?.let { cols.getOrNull(it)?.trim()?.uppercase(Locale.US)?.takeIf { s -> s.isNotEmpty() } },
+                    externalId = mapping.idIdx?.let { cols.getOrNull(it)?.trim()?.takeIf(::isRecordId) },
                 )
             )
         }
 
         val formatLabel = if (delimiter == '\t') "TSV" else "CSV"
         return if (drafts.isEmpty()) {
-            ParsedImportResult.Error("No valid transaction rows found inside $formatLabel file.")
+            ParsedImportResult.Error(
+                dates.unreadableExample?.let { "No rows had a readable date (for example \"$it\")." }
+                    ?: "No valid transaction rows found inside $formatLabel file."
+            )
         } else {
-            ParsedImportResult.Transactions(drafts, formatLabel)
+            ParsedImportResult.Transactions(drafts, formatLabel, dates.unreadable, dates.unreadableExample, dates.undated)
         }
     }
 
@@ -254,6 +235,12 @@ object ImportParser {
         }
 
         val drafts = mutableListOf<ImportedTxDraft>()
+        val dateKeys = arrayOf("occurredAt", "occurred_at", "occurredAtEpochMs", "date", "timestamp", "createdAt", "created_at", "time")
+        val dateOrder = ImportDates.detectOrder(
+            array.mapNotNull { (it as? JsonObject)?.let { obj -> firstString(obj, *dateKeys) } },
+            fallback = defaultDateOrder(defaultCurrency),
+        )
+        val dates = DateTally()
         array.forEachIndexed { idx, el ->
             val obj = el as? JsonObject ?: return@forEachIndexed
             val rowCurrency = normalizeCurrencyCode(firstString(obj, "currency", "ccy", "currencyCode"))
@@ -283,8 +270,8 @@ object ImportParser {
             val currency = rowCurrency
                 ?: amtCurrencyHint
                 ?: defaultCurrency
-            val rawDate = firstString(obj, "occurredAt", "occurred_at", "occurredAtEpochMs", "date", "timestamp", "createdAt", "created_at", "time").orEmpty()
-            val occurredAt = parseDateEpochMs(rawDate, nowMs - idx * 1000L)
+            val rawDate = firstString(obj, *dateKeys).orEmpty()
+            val occurredAt = dates.resolve(rawDate, dateOrder, nowMs - idx * 1000L) ?: return@forEachIndexed
 
             drafts.add(
                 ImportedTxDraft(
@@ -302,9 +289,32 @@ object ImportParser {
         }
 
         return if (drafts.isEmpty()) {
-            ParsedImportResult.Error("No valid transaction objects found inside JSON file.")
+            ParsedImportResult.Error(
+                dates.unreadableExample?.let { "No entries had a readable date (for example \"$it\")." }
+                    ?: "No valid transaction objects found inside JSON file."
+            )
         } else {
-            ParsedImportResult.Transactions(drafts, "JSON")
+            ParsedImportResult.Transactions(drafts, "JSON", dates.unreadable, dates.unreadableExample, dates.undated)
+        }
+    }
+
+    private class DateTally {
+        var unreadable = 0
+        var unreadableExample: String? = null
+        var undated = 0
+
+        /** The moment for a row, or null when it has a date that cannot be read. */
+        fun resolve(raw: String, order: ImportDates.Order, fallbackMs: Long): Long? {
+            if (raw.isBlank()) {
+                undated++
+                return fallbackMs
+            }
+            val parsed = ImportDates.parseOrNull(raw, order)
+            if (parsed == null) {
+                unreadable++
+                if (unreadableExample == null) unreadableExample = raw.take(30)
+            }
+            return parsed
         }
     }
 
@@ -439,38 +449,10 @@ object ImportParser {
         }
     }
 
-    fun parseDateEpochMs(raw: String, fallbackMs: Long): Long {
-        val s = raw.trim()
-        if (s.isEmpty()) return fallbackMs
-        val numeric = s.toLongOrNull()
-        if (numeric != null) {
-            return when {
-                numeric >= 1_000_000_000_000L -> numeric
-                numeric in 1_000_000_000L..9_999_999_999L -> numeric * 1000L
-                else -> fallbackMs
-            }
-        }
-        runCatching { return OffsetDateTime.parse(s).toInstant().toEpochMilli() }
-        runCatching { return Instant.parse(s).toEpochMilli() }
-        val zone = ZoneId.systemDefault()
-        for (fmt in dateTimeFormatters) {
-            runCatching {
-                return LocalDateTime.parse(s, fmt).atZone(zone).toInstant().toEpochMilli()
-            }
-        }
-        val dateOnly = s.substringBefore('T').substringBefore(' ').takeIf { it != s }
-        for (fmt in dateFormatters) {
-            runCatching {
-                return LocalDate.parse(s, fmt).atStartOfDay(zone).toInstant().toEpochMilli()
-            }
-            if (dateOnly != null) {
-                runCatching {
-                    return LocalDate.parse(dateOnly, fmt).atStartOfDay(zone).toInstant().toEpochMilli()
-                }
-            }
-        }
-        return fallbackMs
-    }
+    fun parseDateEpochMs(raw: String, fallbackMs: Long): Long = ImportDates.parseOrNull(raw) ?: fallbackMs
+
+    private fun defaultDateOrder(currency: String): ImportDates.Order =
+        if (currency == "USD") ImportDates.Order.MONTH_FIRST else ImportDates.Order.DAY_FIRST
 
     fun normalizeCurrencyCode(raw: String?): String? {
         val clean = raw?.trim().orEmpty()
@@ -555,7 +537,17 @@ object ImportParser {
         val accountIdx: Int?,
         val dateIdx: Int?,
         val labelsIdx: Int?,
+        val transferAccountIdx: Int?,
+        val statusIdx: Int?,
+        val idIdx: Int?,
     )
+
+    private val recordIdRegex = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
+
+    private fun isRecordId(value: String): Boolean = recordIdRegex.matches(value)
+
+    private fun exactCol(headers: List<String>, vararg aliases: String): Int? =
+        aliases.firstNotNullOfOrNull { alias -> headers.indexOf(alias).takeIf { it >= 0 } }
 
     private fun locateHeaderRow(rows: List<List<String>>): Pair<Int, CsvHeaderMapping>? {
         val limit = minOf(rows.size - 1, 15)
@@ -593,6 +585,9 @@ object ImportParser {
                 accountIdx = findCol(norm, "account", "wallet", "bank", "card", "payment mode", "mode"),
                 dateIdx = dateIdx,
                 labelsIdx = findCol(norm, "labels", "label", "tags", "tag"),
+                transferAccountIdx = exactCol(norm, "transferaccount", "transfer account", "to account"),
+                statusIdx = exactCol(norm, "status"),
+                idIdx = exactCol(norm, "id"),
             )
             return idx to mapping
         }

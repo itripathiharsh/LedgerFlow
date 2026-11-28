@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.components
 
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Shield
 import androidx.core.graphics.toColorInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -87,7 +89,7 @@ fun CleanCard(
         Surface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = containerColor,
             border = BorderStroke(1.dp, borderColor),
         ) {
@@ -96,7 +98,7 @@ fun CleanCard(
     } else {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = containerColor,
             border = BorderStroke(1.dp, borderColor),
         ) {
@@ -119,7 +121,7 @@ fun StatusPill(
         color = containerColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -168,7 +170,7 @@ fun SourceTagBadge(sourceTag: String, paymentAppName: String = "") {
         sourceTag == "BANK_SYNC" -> Triple("Bank Auto", EmeraldSoft, EmeraldDark)
         sourceTag == "PLANNED" -> Triple("Planned", palette.indigoSoft, palette.indigoStrong)
         sourceTag == "IMPORT" -> Triple("Imported", AmberSoft, AmberWarn)
-        else -> Triple("Manual", SlateTint, MutedSlate)
+        else -> return
     }
     StatusPill(text = label, containerColor = bg, contentColor = fg)
 }
@@ -201,6 +203,8 @@ fun categoryIcon(iconKey: String): ImageVector = when (iconKey) {
     "loan" -> Icons.AutoMirrored.Outlined.ReceiptLong
     "bank" -> Icons.Outlined.AccountBalance
     "savings" -> Icons.Outlined.Savings
+    "shield" -> Icons.Outlined.Shield
+    "trending" -> Icons.AutoMirrored.Outlined.TrendingUp
     "flag" -> Icons.Outlined.Flag
     "checklist", "shopping_list" -> Icons.Outlined.Checklist
     else -> Icons.Outlined.Category
@@ -249,7 +253,7 @@ fun SectionHeader(
         Text(
             text = title,
             color = SlateInk,
-            fontSize = 15.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
         )
         if (actionText != null && onActionClick != null) {

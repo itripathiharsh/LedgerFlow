@@ -46,7 +46,7 @@ object WidgetMetricsCalculator {
         val (startMs, endMs) = dayBoundsEpochMs(nowMs = nowMs, timeZone = timeZone)
         var total = 0L
         for (tx in transactions) {
-            if (tx.deletedAtEpochMs != null) continue
+            if (!CashFlow.counts(tx, nowMs, timeZone)) continue
             if (!tx.txType.equals("EXPENSE", ignoreCase = true)) continue
             if (tx.occurredAtEpochMs !in startMs..endMs) continue
             total += abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
@@ -66,7 +66,7 @@ object WidgetMetricsCalculator {
         for (acc in accounts) {
             if (acc.deletedAtEpochMs != null) continue
             if (AccountTypeCatalog.isLiability(acc.accountType)) continue
-            if (AccountTypeCatalog.normalize(acc.accountType) == "INVESTMENT") continue
+            if (AccountTypeCatalog.isLongTermAsset(acc.accountType)) continue
             total += FxConverter.convertMinor(acc.balanceMinor, acc.currency, baseCurrency).coerceAtLeast(0L)
         }
         return total

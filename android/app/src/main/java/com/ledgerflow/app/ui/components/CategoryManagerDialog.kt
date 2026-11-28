@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.domain.SpendingPriority
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,6 +63,8 @@ import androidx.core.graphics.toColorInt
 import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.domain.CategoryTree
+import com.ledgerflow.app.ui.theme.OnRose
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
 import com.ledgerflow.app.ui.theme.BorderSubtle
@@ -127,6 +131,7 @@ fun CategoryEditorBottomSheet(
         iconKey: String,
         colorHex: String,
         description: String,
+        spendingPriority: String,
     ) -> Unit,
     onDelete: ((CategoryEntity) -> Unit)? = null,
 ) {
@@ -158,6 +163,7 @@ fun CategoryEditorBottomSheet(
         mutableStateOf(editingCategory?.description.orEmpty())
     }
     var showAdvanced by remember(editingCategory) { mutableStateOf(false) }
+    var priority by remember(editingCategory) { mutableStateOf(editingCategory?.spendingPriority.orEmpty()) }
     var showParentPicker by remember { mutableStateOf(false) }
 
     val selectedParent = parentId?.let { catMap[it] }
@@ -213,8 +219,8 @@ fun CategoryEditorBottomSheet(
                         CategoryTree.breadcrumbPath(it.id, catMap)
                     }
                     Text(
-                        text = parentTrail?.let { "$effectiveKind • inside $it" }
-                            ?: "$effectiveKind • Top-Level Category",
+                        text = (if (effectiveKind == "INCOME") "Income" else "Expense") +
+                            (parentTrail?.let { " • inside $it" } ?: " • top level"),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -245,7 +251,7 @@ fun CategoryEditorBottomSheet(
 
             if (parentId == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tree", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text("Type", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("EXPENSE" to "Expense", "INCOME" to "Income").forEach { (k, label) ->
                             val selected = kind == k
@@ -262,6 +268,14 @@ fun CategoryEditorBottomSheet(
                         }
                     }
                 }
+            }
+
+            if (effectiveKind == "EXPENSE") {
+                SpendingPrioritySelector(
+                    selected = priority,
+                    inherited = SpendingPriority.chosenFor(parentId, catMap),
+                    onSelect = { priority = it },
+                )
             }
 
             // Collapsed-by-default Advanced Customization
@@ -365,6 +379,7 @@ fun CategoryEditorBottomSheet(
                                         val swatch = Color(hex.toColorInt())
                                         Box(
                                             modifier = Modifier
+                                                .minimumInteractiveComponentSize()
                                                 .size(30.dp)
                                                 .clip(CircleShape)
                                                 .background(swatch)
@@ -391,7 +406,10 @@ fun CategoryEditorBottomSheet(
             Button(
                 enabled = canSave,
                 onClick = {
-                    onSave(cleanName, effectiveKind, parentId, iconKey, colorHex, description.trim())
+                    onSave(
+                        cleanName, effectiveKind, parentId, iconKey, colorHex, description.trim(),
+                        if (effectiveKind == "EXPENSE") priority else "",
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -403,7 +421,7 @@ fun CategoryEditorBottomSheet(
                     text = if (editingCategory == null) "Create Category" else "Save Changes",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = OnEmerald,
                 )
             }
 
@@ -681,7 +699,7 @@ fun CategoryDeleteSafeguardSheet(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = OnRose, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -713,6 +731,45 @@ fun CategoryDeleteSafeguardSheet(
             multiSelect = false,
             onSelectSingle = { reassignTargetId = it.id },
             onDismiss = { pickingReassignTarget = false },
+        )
+    }
+}
+
+/** Must, Need or Want. Left on automatic, a subcategory follows its parent. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpendingPrioritySelector(
+    selected: String,
+    inherited: SpendingPriority?,
+    onSelect: (String) -> Unit,
+) {
+    val current = SpendingPriority.fromKey(selected)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("How essential is it?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = current == null,
+                onClick = { onSelect("") },
+                label = { Text("Automatic", fontSize = 13.sp) },
+            )
+            SpendingPriority.entries.forEach { option ->
+                FilterChip(
+                    selected = current == option,
+                    onClick = { onSelect(option.key) },
+                    label = { Text(option.label, fontSize = 13.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldSoft,
+                        selectedLabelColor = EmeraldDark,
+                    ),
+                )
+            }
+        }
+        Text(
+            text = current?.hint
+                ?: inherited?.let { "Follows its parent: ${it.label}" }
+                ?: "Essential categories count as needs and the rest as wants.",
+            fontSize = 12.sp,
+            color = MutedSlate,
         )
     }
 }

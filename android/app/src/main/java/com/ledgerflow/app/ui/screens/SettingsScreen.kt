@@ -1,5 +1,33 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.ui.components.SwitchRow
+import com.ledgerflow.app.ui.components.Spacing
+import com.ledgerflow.app.ui.components.SettingsGroup
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.RowDivider
+import com.ledgerflow.app.ui.components.ActionRow
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import android.os.Build
+import android.content.Context
+import com.ledgerflow.app.domain.countOf
+import com.ledgerflow.app.BuildConfig
+import com.ledgerflow.app.ui.ads.AdMobGate
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.BorderStroke
@@ -7,7 +35,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,12 +51,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Lock
@@ -45,14 +70,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,7 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,21 +102,18 @@ import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.service.PayAndTrackCapture
 import com.ledgerflow.app.ui.LedgerViewModel
-import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.NotificationAccessPrivacyDialog
 import com.ledgerflow.app.ui.components.StatusPill
 import com.ledgerflow.app.ui.components.rememberDataImportPicker
+import com.ledgerflow.app.ui.theme.OnRose
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
-import com.ledgerflow.app.ui.theme.AmberSoft
-import com.ledgerflow.app.ui.theme.AmberWarn
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
 import com.ledgerflow.app.ui.theme.EmeraldSoft
 import com.ledgerflow.app.ui.theme.MutedSlate
 import com.ledgerflow.app.ui.theme.RoseOutflow
-import com.ledgerflow.app.ui.theme.SkySoft
-import com.ledgerflow.app.ui.theme.SkySync
 import com.ledgerflow.app.ui.theme.SlateInk
 import com.ledgerflow.app.ui.theme.SlateTint
 import com.ledgerflow.app.ui.theme.SurfaceCard
@@ -105,26 +122,23 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class ThemeOptionMeta(
-    val key: String,
-    val label: String,
-    val subtitle: String,
-    val bgSwatch: Color,
-    val accentSwatch: Color,
+private val themeOptions = listOf(
+    Triple(ThemeModes.SYSTEM, "System", "Follows your phone"),
+    Triple(ThemeModes.LIGHT, "Light", "Bright background"),
+    Triple(ThemeModes.FLOW_DARK, "Flow Dark", "Dark with a green tint"),
+    Triple(ThemeModes.PREMIUM_DARK, "Premium Black", "True black for OLED screens"),
 )
 
-private val themeOptions = listOf(
-    ThemeOptionMeta(ThemeModes.SYSTEM, "System", "Auto device", Color(0xFF64748B), Color(0xFF059669)),
-    ThemeOptionMeta(ThemeModes.LIGHT, "Light", "Alabaster", Color(0xFFF6F7F4), Color(0xFF059669)),
-    ThemeOptionMeta(ThemeModes.FLOW_DARK, "Flow Dark", "Green dark", Color(0xFF0E1A15), Color(0xFF34D399)),
-    ThemeOptionMeta(ThemeModes.PREMIUM_DARK, "Premium Black", "Pure OLED", Color(0xFF000000), Color(0xFF10B981)),
-)
+private val autoLockOptions = listOf(0 to "Immediately", 10 to "After 10 seconds", 60 to "After 1 minute")
+
+private fun Context.open(intent: Intent, onFailure: () -> Unit) {
+    runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { onFailure() }
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: LedgerViewModel,
-    onOpenCategories: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -153,11 +167,14 @@ fun SettingsScreen(
 
     var showProfileDialog by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showAutoLockDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var showClearDataSheet by remember { mutableStateOf(false) }
     var selectedClearSections by remember { mutableStateOf<Set<ClearDataSection>>(emptySet()) }
     var zeroKeptAccountBalances by remember { mutableStateOf(false) }
+    var deleteFromCloud by remember { mutableStateOf(true) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
 
@@ -175,541 +192,269 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+    val fmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
     val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD")
     val normalizedTheme = ThemeModes.normalize(vault.themeMode)
-    val parentCatCount = remember(categories) { categories.count { it.parentCategoryId == null } }
-    val subCatCount = remember(categories) { categories.count { it.parentCategoryId != null } }
+    val signedIn = !vault.accessToken.isNullOrBlank()
+    val displayName = MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { "Personal profile" }
+
+    fun openNotificationSettings() {
+        context.open(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
+            vm.showMessage("Open Android Settings > Notification access > LedgerFlow")
+        }
+    }
+
+    fun export(asCsv: Boolean) {
+        vm.exportAndShare(asCsv = asCsv) { intent ->
+            context.open(intent) { vm.showMessage("No app found to share the file") }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenGroups),
     ) {
-        // Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SlateInk)
-                    }
-                    Text(
-                        text = "Settings",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Visible,
+            ScreenHeader(
+                title = "Settings",
+                onNavigate = onBack,
+                navigationIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                navigationLabel = "Back",
+            )
+        }
+
+        item {
+            SettingsGroup("Profile and sync") {
+                ActionRow(
+                    icon = Icons.Outlined.Person,
+                    title = displayName,
+                    subtitle = "Edit your name",
+                    onClick = { showProfileDialog = true },
+                )
+                RowDivider()
+                if (signedIn) {
+                    val lastSync = if (vault.lastSyncEpochMs > 0L) fmt.format(Date(vault.lastSyncEpochMs)) else "never"
+                    ActionRow(
+                        icon = Icons.Outlined.CloudSync,
+                        title = if (syncBusy) "Syncing…" else "Sync now",
+                        subtitle = listOfNotNull(
+                            "Last synced $lastSync",
+                            "$pending waiting".takeIf { pending > 0 },
+                            "offline".takeIf { !isOnline },
+                        ).joinToString(" • "),
+                        enabled = !syncBusy,
+                        onClick = { vm.syncNow() },
+                    )
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.AutoMirrored.Outlined.Logout,
+                        title = "Sign out",
+                        subtitle = vault.userEmail,
+                        onClick = { vm.signOutSupabase() },
+                    )
+                } else {
+                    ActionRow(
+                        icon = Icons.Outlined.CloudSync,
+                        title = "Sign in to cloud sync",
+                        subtitle = "Your records are only on this phone",
+                        onClick = { showAuthDialog = true },
                     )
                 }
-                StatusPill(
-                    text = if (vault.appLockEnabled) "Vault Locked" else "Local Vault",
-                    containerColor = if (vault.appLockEnabled) EmeraldSoft else SlateTint,
-                    contentColor = if (vault.appLockEnabled) EmeraldDark else MutedSlate,
-                    dotColor = if (vault.appLockEnabled) EmeraldPrimary else null,
+            }
+        }
+
+        item {
+            SettingsGroup("Preferences") {
+                ActionRow(
+                    icon = Icons.Outlined.Payments,
+                    title = "Currency",
+                    subtitle = "For totals, budgets and reports",
+                    value = vault.baseCurrency,
+                    onClick = { showCurrencyDialog = true },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.DarkMode,
+                    title = "Theme",
+                    value = ThemeModes.displayLabel(normalizedTheme),
+                    onClick = { showThemeDialog = true },
                 )
             }
         }
 
-        // 1. Account & Currency
         item {
-            SettingsGroupTitle("ACCOUNT & CURRENCY")
-            CleanCard(padding = 14.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.Person, contentDescription = null, tint = EmeraldDark)
-                        Column {
-                            Text(
-                                text = MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { "Personal Profile" },
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SlateInk,
-                            )
-                            Text(
-                                text = vault.userEmail?.takeIf { it.isNotBlank() } ?: "No email set",
-                                fontSize = 12.sp,
-                                color = MutedSlate,
-                            )
-                        }
-                    }
-                    TextButton(onClick = { showProfileDialog = true }) {
-                        Text("Edit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
-                    }
-                }
-                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Primary Currency", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                        Text("Locked across accounts, budgets & reports", fontSize = 12.sp, color = MutedSlate)
-                    }
-                    OutlinedButton(
-                        onClick = { showCurrencyDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        val sym = MoneyFormatter.currencySymbol(vault.baseCurrency).trim()
-                        Text("$sym ${vault.baseCurrency}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
-                    }
-                }
-            }
-        }
-
-        // 2. Appearance (System, Light, Flow Dark Green, Premium Black)
-        item {
-            SettingsGroupTitle("APPEARANCE")
-            CleanCard(padding = 14.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.DarkMode, contentDescription = null, tint = EmeraldDark)
-                        Column {
-                            Text("Theme Mode", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                            Text("Light, Flow Dark (Green), or Premium Black", fontSize = 12.sp, color = MutedSlate)
-                        }
-                    }
-                    StatusPill(
-                        text = ThemeModes.displayLabel(normalizedTheme),
-                        containerColor = EmeraldSoft,
-                        contentColor = EmeraldDark,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    themeOptions.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            pair.forEach { option ->
-                                val active = normalizedTheme == option.key
-                                Surface(
-                                    onClick = { vm.setThemeMode(option.key) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (active) EmeraldSoft else SlateTint,
-                                    border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) EmeraldPrimary else BorderSubtle),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .background(option.bgSwatch)
-                                                .border(2.dp, option.accentSwatch, CircleShape),
-                                        )
-                                        Column {
-                                            Text(
-                                                text = option.label,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (active) EmeraldDark else SlateInk,
-                                            )
-                                            Text(
-                                                text = option.subtitle,
-                                                fontSize = 10.sp,
-                                                color = if (active) EmeraldDark else MutedSlate,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Categories & Subcategories shortcut (opens full-screen Categories page)
-        item {
-            SettingsGroupTitle("CATEGORIES")
-            CleanCard(padding = 14.dp, onClick = onOpenCategories) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.Category, contentDescription = null, tint = EmeraldDark)
-                        Column {
-                            Text("Categories & Hierarchy", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                            Text(
-                                text = "$parentCatCount top-level • $subCatCount nested subcategories",
-                                fontSize = 12.sp,
-                                color = MutedSlate,
-                            )
-                        }
-                    }
-                    Text("Manage", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
-                }
-            }
-        }
-
-        // 3b. Opt-In Automatic Payment Detection
-        item {
-            SettingsGroupTitle("PAYMENT DETECTION")
-            CleanCard(padding = 14.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = EmeraldDark)
-                        Column {
-                            Text("Notification Access", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                            Text(
-                                text = "Detects GPay, PhonePe, Paytm, BHIM & bank alerts locally into Pending Review",
-                                fontSize = 12.sp,
-                                color = MutedSlate,
-                            )
-                        }
-                    }
-                    StatusPill(
-                        text = when {
-                            listenerEnabled && vault.payAndTrackEnabled -> "Active"
-                            listenerEnabled -> "Paused"
-                            else -> "Off"
-                        },
-                        containerColor = when {
-                            listenerEnabled && vault.payAndTrackEnabled -> EmeraldSoft
-                            listenerEnabled -> AmberSoft
-                            else -> SlateTint
-                        },
-                        contentColor = when {
-                            listenerEnabled && vault.payAndTrackEnabled -> EmeraldDark
-                            listenerEnabled -> AmberWarn
-                            else -> MutedSlate
-                        },
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Categories and spending purpose are never guessed automatically. Raw notification text stays strictly on-device and never syncs to Supabase or Render.",
-                    fontSize = 11.sp,
-                    color = MutedSlate,
+            SettingsGroup(
+                title = "Payment detection",
+                footnote = "Alerts from payment and bank apps are read on this phone, wait for your review, " +
+                    "and are never uploaded.",
+            ) {
+                ActionRow(
+                    icon = Icons.Outlined.Notifications,
+                    title = "Notification access",
+                    subtitle = if (supportsOsListener) null else "Not available in this version",
+                    value = when {
+                        listenerEnabled && vault.payAndTrackEnabled -> "On"
+                        listenerEnabled -> "Paused"
+                        else -> "Off"
+                    },
+                    enabled = supportsOsListener,
+                    onClick = { if (listenerEnabled) openNotificationSettings() else showNotificationDisclosure = true },
                 )
                 if (listenerEnabled) {
-                    HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Detect Payments", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                            Text("Pause or resume local notification logging", fontSize = 11.sp, color = MutedSlate)
-                        }
-                        Switch(
-                            checked = vault.payAndTrackEnabled,
-                            onCheckedChange = { vm.setPayAndTrackEnabled(it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
-                        )
-                    }
-                }
-                if (supportsOsListener) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            if (listenerEnabled) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                    )
-                                }
-                            } else {
-                                showNotificationDisclosure = true
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            text = if (listenerEnabled) "Disable Notification Access in Settings" else "Enable Notification Access",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (listenerEnabled) RoseOutflow else EmeraldPrimary,
-                        )
-                    }
+                    RowDivider()
+                    SwitchRow(
+                        icon = Icons.Outlined.Bolt,
+                        title = "Detect payments",
+                        checked = vault.payAndTrackEnabled,
+                        onCheckedChange = { vm.setPayAndTrackEnabled(it) },
+                    )
                 }
             }
         }
 
-        // 4. Privacy & Security
         item {
-            SettingsGroupTitle("PRIVACY & SECURITY")
-            CleanCard(padding = 14.dp) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Biometric & PIN Unlock", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                        Text(if (vault.appLockEnabled) "Lock active on background resume" else "Off — tap to set PIN", fontSize = 12.sp, color = MutedSlate)
-                    }
-                    Switch(
-                        checked = vault.appLockEnabled,
-                        onCheckedChange = { enable ->
-                            if (enable) showPinDialog = true else vm.disablePinLock()
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
-                    )
-                }
+            SettingsGroup("Privacy and security") {
+                SwitchRow(
+                    icon = Icons.Outlined.Lock,
+                    title = "App lock",
+                    subtitle = "PIN, fingerprint or screen lock",
+                    checked = vault.appLockEnabled,
+                    onCheckedChange = { enable -> if (enable) showPinDialog = true else vm.disablePinLock() },
+                )
                 if (vault.appLockEnabled) {
-                    HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                    Text("Auto-Lock Delay", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0 to "Immediate", 10 to "10s", 60 to "60s").forEach { (sec, label) ->
-                            FilterChip(
-                                selected = vault.autoLockSeconds == sec,
-                                onClick = { vm.setAutoLockSeconds(sec) },
-                                label = { Text(label, fontSize = 12.sp) },
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Hide in App Switcher", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                        Text("Applies FLAG_SECURE when App Lock is enabled", fontSize = 12.sp, color = MutedSlate)
-                    }
-                    Switch(
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.Outlined.Timer,
+                        title = "Lock",
+                        value = autoLockOptions.firstOrNull { it.first == vault.autoLockSeconds }?.second,
+                        onClick = { showAutoLockDialog = true },
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        icon = Icons.Outlined.VisibilityOff,
+                        title = "Hide in recent apps",
+                        subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            null
+                        } else {
+                            "This Android version also blocks screenshots"
+                        },
                         checked = vault.blurInSwitcher,
                         onCheckedChange = { vm.setBlurInSwitcher(it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
                     )
                 }
-                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Mask Balances", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                        Text("Hide monetary figures across dashboards", fontSize = 12.sp, color = MutedSlate)
-                    }
-                    Switch(
-                        checked = vault.hideBalances,
-                        onCheckedChange = { if (it != vault.hideBalances) vm.toggleHideBalances() },
-                        colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
-                    )
-                }
-                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Show Widget Balances on Lock Screen", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                        Text("When disabled, home screen widgets mask balances whenever the device is locked", fontSize = 12.sp, color = MutedSlate)
-                    }
-                    Switch(
-                        checked = vault.showWidgetsOnLockScreen,
-                        onCheckedChange = { vm.setShowWidgetsOnLockScreen(it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
-                    )
-                }
-            }
-        }
-
-        // 5. Cloud Sync & Data Backup
-        item {
-            SettingsGroupTitle("SYNC & BACKUP")
-            CleanCard(padding = 14.dp) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.CloudSync, contentDescription = null, tint = SkySync)
-                        Column {
-                            Text(
-                                text = if (!vault.accessToken.isNullOrBlank()) vault.userEmail ?: "Signed in" else "Local-Only Vault",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SlateInk,
-                            )
-                            val lastSyncTxt = if (vault.lastSyncEpochMs > 0L) fmt.format(Date(vault.lastSyncEpochMs)) else "Never"
-                            Text("Last sync: $lastSyncTxt • Pending: $pending", fontSize = 12.sp, color = MutedSlate)
-                        }
-                    }
-                    StatusPill(
-                        text = if (isOnline) "Online" else "Offline",
-                        containerColor = if (isOnline) SkySoft else SlateTint,
-                        contentColor = if (isOnline) SkySync else MutedSlate,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (vault.accessToken.isNullOrBlank()) {
-                        Button(
-                            onClick = { showAuthDialog = true },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                            shape = RoundedCornerShape(12.dp),
-                        ) { Text("Sign In / Sync Account", fontSize = 12.sp) }
-                    } else {
-                        Button(
-                            onClick = { vm.syncNow() },
-                            enabled = !syncBusy,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                            shape = RoundedCornerShape(12.dp),
-                        ) { Text(if (syncBusy) "Syncing..." else "Sync Now", fontSize = 12.sp) }
-                        OutlinedButton(
-                            onClick = { vm.signOutSupabase() },
-                            shape = RoundedCornerShape(12.dp),
-                        ) { Text("Sign Out", fontSize = 12.sp, color = SlateInk) }
-                    }
-                }
-
-                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            vm.exportAndShare(asCsv = true) { intent ->
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { context.startActivity(intent) }
-                                    .onFailure { vm.showMessage("No app found to share exported CSV") }
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Export CSV", fontSize = 12.sp, color = SlateInk) }
-                    OutlinedButton(
-                        onClick = {
-                            vm.exportAndShare(asCsv = false) { intent ->
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { context.startActivity(intent) }
-                                    .onFailure { vm.showMessage("No app found to share exported JSON") }
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Export JSON", fontSize = 12.sp, color = SlateInk) }
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { if (!importBusy) launchImportPicker() },
-                    enabled = !importBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        text = if (importBusy) "Importing Data..." else "Import Data (CSV / JSON)",
-                        fontSize = 12.sp,
-                        color = SlateInk,
-                    )
-                }
-            }
-        }
-
-        // 6. App Updates
-        item {
-            SettingsGroupTitle("UPDATES")
-            CleanCard(padding = 14.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = EmeraldDark)
-                        Column {
-                            Text(
-                                text = "LedgerFlow v${vm.installedVersionName()} (build ${vm.installedVersionCode()})",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SlateInk,
-                            )
-                            val checkedTxt = if (vault.lastUpdateCheckEpochMs > 0L) {
-                                "Checked ${fmt.format(Date(vault.lastUpdateCheckEpochMs))}"
-                            } else {
-                                "Checks on launch & every 12h online"
-                            }
-                            Text(checkedTxt, fontSize = 12.sp, color = MutedSlate)
-                        }
-                    }
-                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldDark)
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { vm.checkForUpdates(manual = true) },
-                    enabled = !updateChecking,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        text = if (updateChecking) "Checking for Updates..." else "Check for Updates",
-                        fontSize = 12.sp,
-                        color = SlateInk,
-                    )
-                }
-            }
-        }
-
-        // 7. Danger Zone (Separated at bottom)
-        item {
-            SettingsGroupTitle("DANGER ZONE", color = RoseOutflow)
-            CleanCard(
-                padding = 14.dp,
-                borderColor = RoseOutflow.copy(alpha = 0.35f),
-            ) {
-                Text(
-                    text = "Choose specific sections to clear (transactions, custom categories, rules, lists, goals) or wipe all app data cleanly.",
-                    fontSize = 12.sp,
-                    color = MutedSlate,
+                RowDivider()
+                SwitchRow(
+                    icon = Icons.Outlined.Widgets,
+                    title = "Widget balances when locked",
+                    subtitle = "Show amounts on widgets while the phone is locked",
+                    checked = vault.showWidgetsOnLockScreen,
+                    onCheckedChange = { vm.setShowWidgetsOnLockScreen(it) },
                 )
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
+                if (AdMobGate.offersPrivacyChoices(context)) {
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.Outlined.Campaign,
+                        title = "Ad privacy choices",
+                        onClick = { AdMobGate.showPrivacyChoices(context) },
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingsGroup("Your data") {
+                ActionRow(
+                    icon = Icons.Outlined.FileUpload,
+                    title = if (importBusy) "Importing…" else "Import",
+                    subtitle = "A CSV or JSON file, or a LedgerFlow backup",
+                    enabled = !importBusy,
+                    onClick = { launchImportPicker() },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.TableChart,
+                    title = "Export spreadsheet",
+                    subtitle = "Your transactions as CSV",
+                    onClick = { export(asCsv = true) },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.Save,
+                    title = "Back up everything",
+                    subtitle = "A file you can restore from",
+                    onClick = { export(asCsv = false) },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.History,
+                    title = "Share last automatic backup",
+                    subtitle = "Saved before a restore or an account switch",
+                    onClick = { vm.shareSavedBackup { context.startActivity(it) } },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    title = "Delete data",
+                    subtitle = "Choose what to remove",
+                    danger = true,
                     onClick = {
                         selectedClearSections = emptySet()
                         zeroKeptAccountBalances = false
                         showClearDataSheet = true
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, RoseOutflow.copy(alpha = 0.5f)),
-                ) {
-                    Text(
-                        text = "Clear Data (Choose What to Delete)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RoseOutflow,
-                    )
-                }
+                )
             }
         }
+
+        item {
+            val version = "LedgerFlow ${vm.installedVersionName()} (${vm.installedVersionCode()})"
+            if (BuildConfig.SELF_UPDATE) {
+                SettingsGroup("About") {
+                    ActionRow(
+                        icon = Icons.Outlined.SystemUpdate,
+                        title = if (updateChecking) "Checking…" else "Check for updates",
+                        subtitle = if (vault.lastUpdateCheckEpochMs > 0L) {
+                            "$version • checked ${fmt.format(Date(vault.lastUpdateCheckEpochMs))}"
+                        } else {
+                            version
+                        },
+                        enabled = !updateChecking,
+                        onClick = { vm.checkForUpdates(manual = true) },
+                    )
+                }
+            } else {
+                Text(version, fontSize = 12.sp, color = MutedSlate, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+
+    if (showThemeDialog) {
+        ChoiceDialog(
+            title = "Theme",
+            options = themeOptions,
+            selected = normalizedTheme,
+            onSelect = {
+                vm.setThemeMode(it)
+                showThemeDialog = false
+            },
+            onDismiss = { showThemeDialog = false },
+        )
+    }
+
+    if (showAutoLockDialog) {
+        ChoiceDialog(
+            title = "Lock the app",
+            options = autoLockOptions.map { Triple(it.first, it.second, null) },
+            selected = vault.autoLockSeconds,
+            onSelect = {
+                vm.setAutoLockSeconds(it)
+                showAutoLockDialog = false
+            },
+            onDismiss = { showAutoLockDialog = false },
+        )
     }
 
     if (showProfileDialog) {
@@ -784,20 +529,40 @@ fun SettingsScreen(
 
     if (showPinDialog) {
         var pin by remember { mutableStateOf("") }
+        var pinAgain by remember { mutableStateOf("") }
+        val pinsMatch = pin.length >= 4 && pin == pinAgain
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
             title = { Text("Set App Lock PIN") },
             text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
-                    label = { Text("4–6 digit PIN") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
+                        label = { Text("4–6 digit PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = pinAgain,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinAgain = it },
+                        label = { Text("Enter it again") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        isError = pinAgain.length >= pin.length && pinAgain.isNotEmpty() && pin != pinAgain,
+                        singleLine = true,
+                    )
+                    Text(
+                        "A forgotten PIN can only be reset by erasing the app's data, unless your phone's screen lock is available.",
+                        fontSize = 11.sp,
+                        color = MutedSlate,
+                    )
+                }
             },
             confirmButton = {
                 Button(
+                    enabled = pinsMatch,
                     onClick = {
                         vm.configurePinLock(pin)
                         showPinDialog = false
@@ -869,7 +634,7 @@ fun SettingsScreen(
                 ClearDataSection.MAGIC_RULES -> "${magicRules.size}"
                 ClearDataSection.DEBTS -> "${debts.size}"
                 ClearDataSection.SAVINGS_GOALS -> "${savingsGoals.size}"
-                ClearDataSection.SHOPPING_LISTS -> "${shoppingLists.size} (${shoppingItems.size} items)"
+                ClearDataSection.SHOPPING_LISTS -> "${shoppingLists.size} (${countOf(shoppingItems.size, "item")})"
             }
         }
 
@@ -941,7 +706,7 @@ fun SettingsScreen(
                             colors = CheckboxDefaults.colors(
                                 checkedColor = RoseOutflow,
                                 uncheckedColor = MutedSlate,
-                                checkmarkColor = Color.White,
+                                checkmarkColor = OnRose,
                             ),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -986,7 +751,7 @@ fun SettingsScreen(
                                     selectedClearSections = if (checked) {
                                         selectedClearSections - section
                                     } else {
-                                        selectedClearSections + section
+                                        ClearDataSection.withRequired(selectedClearSections + section)
                                     }
                                 },
                         ) {
@@ -1000,7 +765,7 @@ fun SettingsScreen(
                                     checked = checked,
                                     onCheckedChange = { isChecked ->
                                         selectedClearSections = if (isChecked) {
-                                            selectedClearSections + section
+                                            ClearDataSection.withRequired(selectedClearSections + section)
                                         } else {
                                             selectedClearSections - section
                                         }
@@ -1008,7 +773,7 @@ fun SettingsScreen(
                                     colors = CheckboxDefaults.colors(
                                         checkedColor = RoseOutflow,
                                         uncheckedColor = MutedSlate,
-                                        checkmarkColor = Color.White,
+                                        checkmarkColor = OnRose,
                                     ),
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -1063,7 +828,7 @@ fun SettingsScreen(
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = EmeraldPrimary,
                                             uncheckedColor = MutedSlate,
-                                            checkmarkColor = Color.White,
+                                            checkmarkColor = OnEmerald,
                                         ),
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -1104,12 +869,13 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RoseOutflow,
+                            contentColor = OnRose,
                             disabledContainerColor = SlateTint,
+                            disabledContentColor = MutedSlate,
                         ),
                     ) {
                         Text(
                             text = if (allSelected) "Delete Everything" else "Clear Selected (${selectedClearSections.size})",
-                            color = Color.White,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
@@ -1131,13 +897,33 @@ fun SettingsScreen(
                 )
             },
             text = {
+                val linked = !vault.userId.isNullOrBlank() || !vault.lastCloudUserId.isNullOrBlank()
                 val summary = if (allSelected) {
-                    "This clears all 11 data sections and disconnects cloud sync so your ledger starts cleanly at zero balance (${MoneyFormatter.formatMinor(0L, vault.baseCurrency)})."
+                    "This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (${MoneyFormatter.formatMinor(0L, vault.baseCurrency)})."
                 } else {
-                    "The following sections will be permanently removed from this device:\n\n" +
+                    "The following sections will be permanently removed from this device" +
+                        (if (linked) " and from your cloud copy" else "") + ":\n\n" +
                         selectedClearSections.joinToString("\n") { "• ${it.title}" }
                 }
-                Text(summary, fontSize = 13.sp, color = MutedSlate)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(summary, fontSize = 13.sp, color = MutedSlate)
+                    if (allSelected && linked) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { deleteFromCloud = !deleteFromCloud },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = deleteFromCloud, onCheckedChange = { deleteFromCloud = it })
+                            Column {
+                                Text("Also delete my cloud copy", fontSize = 13.sp, color = SlateInk, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (deleteFromCloud) "Nothing comes back when you sign in again." else "Signing in again will restore it.",
+                                    fontSize = 11.sp,
+                                    color = MutedSlate,
+                                )
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -1145,13 +931,14 @@ fun SettingsScreen(
                         vm.clearSelectedData(
                             sections = selectedClearSections,
                             zeroKeptAccountBalances = zeroKeptAccountBalances,
+                            deleteFromCloud = deleteFromCloud,
                         )
                         showResetConfirm = false
                         showClearDataSheet = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text(if (allSelected) "Delete Everything" else "Confirm Clear", color = Color.White)
+                    Text(if (allSelected) "Delete Everything" else "Confirm Clear", color = OnRose)
                 }
             },
             dismissButton = {
@@ -1181,16 +968,39 @@ fun SettingsScreen(
     }
 }
 
+/** A short list of mutually exclusive settings, applied as soon as one is tapped. */
 @Composable
-private fun SettingsGroupTitle(
+private fun <T> ChoiceDialog(
     title: String,
-    color: Color = MutedSlate,
+    options: List<Triple<T, String, String?>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Text(
-        text = title,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = color,
-        modifier = Modifier.padding(bottom = 6.dp),
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        title = { Text(title, color = SlateInk) },
+        text = {
+            Column {
+                options.forEach { (key, label, detail) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = key == selected, role = Role.RadioButton) { onSelect(key) }
+                            .heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = key == selected, onClick = null)
+                        Column {
+                            Text(label, fontSize = 15.sp, color = SlateInk)
+                            if (detail != null) Text(detail, fontSize = 12.sp, color = MutedSlate)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }

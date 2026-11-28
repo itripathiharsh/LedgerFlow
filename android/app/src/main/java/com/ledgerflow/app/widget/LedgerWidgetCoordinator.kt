@@ -16,6 +16,8 @@ import com.ledgerflow.app.R
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.ShoppingItemEntity
 import com.ledgerflow.app.data.local.TransactionEntity
+import com.ledgerflow.app.domain.CashFlow
+import com.ledgerflow.app.domain.StatsScope
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
@@ -268,9 +270,11 @@ object LedgerWidgetCoordinator {
             emptyList()
         }
 
+        // Spending summaries leave out accounts excluded from statistics.
+        val statsTransactions = StatsScope.transactions(transactions, db.accountDao().getAllIncludingDeleted())
         val metrics = WidgetMetricsCalculator.computeWidgetMetrics(
             accounts = accounts,
-            transactions = transactions,
+            transactions = statsTransactions,
             baseCurrency = vault.baseCurrency,
             nowMs = nowMs,
         )
@@ -286,11 +290,12 @@ object LedgerWidgetCoordinator {
 
         var monthlyInflow = 0L
         var monthlyOutflow = 0L
-        var pendingCount = 0
-        for (tx in transactions) {
-            if (tx.deletedAtEpochMs != null) continue
-            if (tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW) pendingCount++
-            if (tx.occurredAtEpochMs >= monthStartMs) {
+        val pendingCount: Int
+        pendingCount = transactions.count {
+            it.deletedAtEpochMs == null && it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+        }
+        for (tx in statsTransactions) {
+            if (CashFlow.counts(tx, nowMs) && tx.occurredAtEpochMs >= monthStartMs) {
                 val baseMag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, vault.baseCurrency))
                 when (tx.txType) {
                     "INCOME" -> monthlyInflow += baseMag

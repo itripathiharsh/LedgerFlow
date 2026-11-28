@@ -32,6 +32,8 @@ class SyncWorker(
         return when (repo.syncNow()) {
             is SyncOutcome.Success -> Result.success()
             is SyncOutcome.LocalOnly -> Result.success()
+            // Replacing another account's data needs the user; background sync never does it.
+            SyncOutcome.AccountSwitchRequired -> Result.success()
             is SyncOutcome.Error -> Result.retry()
         }
     }

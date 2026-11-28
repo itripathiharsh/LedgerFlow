@@ -17,6 +17,10 @@ interface AccountDao {
     @Query("SELECT * FROM accounts")
     suspend fun getAllIncludingDeleted(): List<AccountEntity>
 
+    /** For naming accounts on records that outlive them. */
+    @Query("SELECT * FROM accounts ORDER BY createdAtEpochMs ASC")
+    fun observeAllIncludingDeleted(): Flow<List<AccountEntity>>
+
     @Query("SELECT * FROM accounts WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<String>): List<AccountEntity>
 
@@ -32,8 +36,12 @@ interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(accounts: List<AccountEntity>)
 
-    @Query("UPDATE accounts SET balanceMinor = balanceMinor + :deltaMinor, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE id = :accountId")
-    suspend fun adjustBalance(accountId: String, deltaMinor: Long, nowMs: Long)
+    // The edit time is left alone: a balance follows from transactions and must not win an edit conflict.
+    @Query("UPDATE accounts SET balanceMinor = balanceMinor + :deltaMinor, pendingSync = 1 WHERE id = :accountId")
+    suspend fun adjustBalance(accountId: String, deltaMinor: Long)
+
+    @Query("UPDATE accounts SET deletedAtEpochMs = :nowMs, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE deletedAtEpochMs IS NULL")
+    suspend fun markAllDeleted(nowMs: Long)
 
     @Query("SELECT * FROM accounts WHERE pendingSync = 1")
     suspend fun getDirty(): List<AccountEntity>
@@ -195,6 +203,9 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()
+
+    @Query("UPDATE budgets SET deletedAtEpochMs = :nowMs, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE deletedAtEpochMs IS NULL")
+    suspend fun markAllDeleted(nowMs: Long)
 }
 
 @Dao
@@ -225,6 +236,9 @@ interface PlannedPaymentDao {
 
     @Query("DELETE FROM planned_payments")
     suspend fun deleteAll()
+
+    @Query("UPDATE planned_payments SET deletedAtEpochMs = :nowMs, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE deletedAtEpochMs IS NULL")
+    suspend fun markAllDeleted(nowMs: Long)
 }
 
 @Dao
@@ -252,6 +266,9 @@ interface HoldingDao {
 
     @Query("DELETE FROM holdings")
     suspend fun deleteAll()
+
+    @Query("UPDATE holdings SET deletedAtEpochMs = :nowMs, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE deletedAtEpochMs IS NULL")
+    suspend fun markAllDeleted(nowMs: Long)
 }
 
 @Dao
@@ -279,6 +296,9 @@ interface MagicRuleDao {
 
     @Query("DELETE FROM magic_rules")
     suspend fun deleteAll()
+
+    @Query("UPDATE magic_rules SET deletedAtEpochMs = :nowMs, updatedAtEpochMs = :nowMs, pendingSync = 1 WHERE deletedAtEpochMs IS NULL")
+    suspend fun markAllDeleted(nowMs: Long)
 }
 
 @Dao

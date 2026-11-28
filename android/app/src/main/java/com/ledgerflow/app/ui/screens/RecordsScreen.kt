@@ -1,6 +1,11 @@
 package com.ledgerflow.app.ui.screens
 
-import android.content.Intent
+import com.ledgerflow.app.ui.components.ScreenHeader
+import com.ledgerflow.app.ui.components.Spacing
+import com.ledgerflow.app.domain.countOf
+import com.ledgerflow.app.ui.components.PendingDelete
+import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
+import com.ledgerflow.app.domain.CashFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,17 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -55,12 +56,15 @@ import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.LedgerViewModel
+import com.ledgerflow.app.ui.components.accountLabel
+import com.ledgerflow.app.ui.components.removedAccountsOf
 import com.ledgerflow.app.ui.components.CategoryIconBadge
 import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.components.EmptyPlaceholder
 import com.ledgerflow.app.ui.components.ReviewTransactionBottomSheet
 import com.ledgerflow.app.ui.components.SourceTagBadge
 import com.ledgerflow.app.ui.components.StatusPill
+import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.AmberSoft
 import com.ledgerflow.app.ui.theme.AmberWarn
@@ -85,6 +89,7 @@ fun RecordsScreen(
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit,
 ) {
+    var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val context = LocalContext.current
     val transactions by vm.filteredTransactions.collectAsState()
     val pendingReview by vm.pendingReviewTransactions.collectAsState()
@@ -99,6 +104,7 @@ fun RecordsScreen(
     val baseCurrency = vault.baseCurrency
     val masked = vault.hideBalances
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val allAccounts by vm.accountsIncludingDeleted.collectAsState()
     val catMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
 
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -106,10 +112,10 @@ fun RecordsScreen(
     var showRulesDialog by remember { mutableStateOf(false) }
 
     val inflow = remember(transactions, baseCurrency) {
-        transactions.filter { it.txType == "INCOME" }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
+        transactions.filter { it.txType == "INCOME" && CashFlow.counts(it) }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
     }
     val outflow = remember(transactions, baseCurrency) {
-        transactions.filter { it.txType == "EXPENSE" }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
+        transactions.filter { it.txType == "EXPENSE" && CashFlow.counts(it) }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
     }
 
     val dayFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.US) }
@@ -122,49 +128,27 @@ fun RecordsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AlabasterBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            ScreenHeader(
+                title = "Records",
+                subtitle = countOf(transactions.size, "record"),
+                onNavigate = onOpenDrawer,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Outlined.Menu, contentDescription = "Open menu", tint = SlateInk)
-                    }
-                    Text("Records", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                    Spacer(Modifier.width(4.dp))
-                    StatusPill("${transactions.size}", EmeraldSoft, EmeraldDark)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showRulesDialog = true }) {
-                        Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Auto-Rules", tint = SlateInk)
-                    }
-                    IconButton(onClick = {
-                        vm.exportAndShare(asCsv = true) { intent ->
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(intent) }
-                                .onFailure { vm.showMessage("No app found to share exported CSV") }
-                        }
-                    }) {
-                        Icon(Icons.Outlined.FileDownload, contentDescription = "Export CSV", tint = SlateInk)
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = SlateInk)
-                    }
+                IconButton(onClick = { showRulesDialog = true }) {
+                    Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Auto-category rules", tint = SlateInk)
                 }
             }
         }
 
-        // Instant SQLite FTS4 Search Bar
+        // Search
         item {
             OutlinedTextField(
                 value = query,
                 onValueChange = { vm.setSearchQuery(it) },
-                placeholder = { Text("Search notes, merchants, #labels...", fontSize = 14.sp, color = MutedSlate) },
+                placeholder = { Text("Search merchants, notes, labels", fontSize = 14.sp, color = MutedSlate) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MutedSlate) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -203,7 +187,7 @@ fun RecordsScreen(
                         label = { Text(label, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = EmeraldPrimary,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = OnEmerald,
                         ),
                     )
                 }
@@ -217,9 +201,9 @@ fun RecordsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    KpiCol("INFLOW", MoneyFormatter.formatMinor(inflow, baseCurrency, showPlus = true, masked = masked), EmeraldDark)
-                    KpiCol("OUTFLOW", MoneyFormatter.formatMinor(-outflow, baseCurrency, masked = masked), RoseOutflow)
-                    KpiCol("NET FLOW", MoneyFormatter.formatMinor(inflow - outflow, baseCurrency, showPlus = true, masked = masked), SlateInk)
+                    KpiCol("Income", MoneyFormatter.formatMinor(inflow, baseCurrency, showPlus = true, masked = masked), EmeraldDark)
+                    KpiCol("Spending", MoneyFormatter.formatMinor(-outflow, baseCurrency, masked = masked), RoseOutflow)
+                    KpiCol("Net", MoneyFormatter.formatMinor(inflow - outflow, baseCurrency, showPlus = true, masked = masked), SlateInk)
                 }
             }
         }
@@ -264,7 +248,7 @@ fun RecordsScreen(
                                 with(CategoryHierarchy) { tx.allAssignedCategoryIds() }.mapNotNull { catMap[it] }
                             }
                             val cat = assignedCats.firstOrNull() ?: catMap[tx.categoryId]
-                            val accLabel = if (tx.accountId.isBlank()) "Unassigned Account" else (accMap[tx.accountId]?.name ?: "Account")
+                            val accLabel = allAccounts.accountLabel(tx.accountId)
                             val catLabel = if (isPending) {
                                 "Needs category"
                             } else {
@@ -286,7 +270,7 @@ fun RecordsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = tx.merchant.ifBlank { "Merchant not provided" },
+                                            text = tx.merchant.ifBlank { cat?.name ?: "No description" },
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = SlateInk,
@@ -350,7 +334,7 @@ fun RecordsScreen(
     editingTx?.let { target ->
         ReviewTransactionBottomSheet(
             tx = target,
-            accounts = accounts,
+            accounts = accounts + allAccounts.removedAccountsOf(target),
             categories = categories,
             baseCurrency = baseCurrency,
             onDismiss = { editingTx = null },
@@ -358,7 +342,7 @@ fun RecordsScreen(
                 editingTx = null
                 pendingDelete = del
             },
-            onSave = { txType, magMinor, accountId, transferTargetId, categoryId, categoryIdsCsv, spendingPurpose, merchant, note, labelsCsv ->
+            onSave = { txType, magMinor, accountId, transferTargetId, categoryId, categoryIdsCsv, spendingPurpose, merchant, note, labelsCsv, occurredAt ->
                 vm.confirmOrUpdateTransaction(
                     txId = target.id,
                     txType = txType,
@@ -373,6 +357,7 @@ fun RecordsScreen(
                     note = note,
                     labelsCsv = labelsCsv,
                     markConfirmed = true,
+                    occurredAtEpochMs = occurredAt,
                 )
                 editingTx = null
             },
@@ -384,7 +369,7 @@ fun RecordsScreen(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow) },
             title = { Text("Delete \"${tx.merchant}\"?") },
-            text = { Text("This soft-deletes the record offline and immediately adjusts the linked account balance.") },
+            text = { Text("The record is removed and the account balance is adjusted.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTransaction(tx.id)
@@ -402,7 +387,7 @@ fun RecordsScreen(
     if (showRulesDialog) {
         var newPattern by remember { mutableStateOf("") }
         var newLabel by remember { mutableStateOf("") }
-        var selectedCatId by remember { mutableStateOf(categories.firstOrNull()?.id) }
+        var selectedCatId by remember { mutableStateOf<String?>(null) }
         var showRuleCatPicker by remember { mutableStateOf(false) }
 
         AlertDialog(
@@ -431,7 +416,12 @@ fun RecordsScreen(
                                         color = SlateInk,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    IconButton(onClick = { vm.deleteMagicRule(r.id) }) {
+                                    IconButton(onClick = {
+                                        pendingDeleteConfirm = PendingDelete(
+                                            title = "Delete this rule?",
+                                            message = "New entries matching \"${r.matchPattern}\" are no longer categorised automatically.",
+                                        ) { vm.deleteMagicRule(r.id) }
+                                    }) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
                                             contentDescription = "Delete rule",
@@ -465,7 +455,7 @@ fun RecordsScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = newPattern.isNotBlank(),
+                    enabled = newPattern.isNotBlank() && (selectedCatId != null || newLabel.isNotBlank()),
                     onClick = {
                         vm.addMagicRule(newPattern, selectedCatId, newLabel)
                         showRulesDialog = false
@@ -489,6 +479,7 @@ fun RecordsScreen(
             )
         }
     }
+    ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
 }
 
 @Composable

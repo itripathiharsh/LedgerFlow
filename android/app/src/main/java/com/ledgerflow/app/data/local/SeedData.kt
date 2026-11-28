@@ -217,21 +217,22 @@ object SeedData {
                 db.categoryDao().upsertAll(missingCats)
             }
             if (db.accountDao().countAll() == 0) {
-                db.accountDao().upsert(
-                    AccountEntity(
-                        id = ACC_CASH_CLEAN,
-                        name = "Cash Wallet",
-                        institution = "Primary Wallet",
-                        accountType = "CASH",
-                        currency = defaultCurrency.uppercase(),
-                        balanceMinor = 0L,
-                        sourceType = "MANUAL",
-                        syncStatus = "OK",
-                        createdAtEpochMs = nowMs,
-                        updatedAtEpochMs = nowMs,
-                    )
-                )
+                db.accountDao().upsert(freshWallet(defaultCurrency, nowMs))
             }
         }
     }
+
+    /** The empty first-launch Cash Wallet. */
+    fun freshWallet(currency: String, nowMs: Long) = AccountEntity(
+        id = ACC_CASH_CLEAN,
+        name = "Cash Wallet",
+        institution = "Primary Wallet",
+        accountType = "CASH",
+        currency = currency.uppercase(),
+        balanceMinor = 0L,
+        sourceType = "MANUAL",
+        syncStatus = "OK",
+        createdAtEpochMs = nowMs,
+        updatedAtEpochMs = nowMs,
+    )
 }

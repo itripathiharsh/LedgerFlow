@@ -263,7 +263,7 @@ class LedgerDatabaseRobolectricTest {
     }
 
     @Test
-    fun autoPayAndSkipPlannedPayments_handleCatchUpIdempotentlyAndFallBackWhenAccountDeleted() = runTest {
+    fun autoPayAndSkipPlannedPayments_handleCatchUpIdempotentlyAndPauseWhenAccountDeleted() = runTest {
         SeedData.ensureMinimalSetup(db, defaultCurrency = "INR", nowMs = 1_700_000_000_000L)
         val wallet = db.accountDao().getAllActive().single()
         val debitCardId = UUID.randomUUID().toString()
@@ -325,14 +325,17 @@ class LedgerDatabaseRobolectricTest {
         assertEquals(LedgerDatabase.advanceDueDateEpochMs(beforeSkipDue, "MONTHLY"), afterSkip.nextDueAtEpochMs)
         assertEquals(2, db.transactionDao().getAllActive().size)
 
-        // If target account is soft-deleted, manual execute falls back safely to active Cash Wallet
+        // A bill whose account was removed charges nothing else, and Auto-Pay waits for the user.
         db.accountDao().upsert(db.accountDao().getById(debitCardId)!!.copy(deletedAtEpochMs = nov20, updatedAtEpochMs = nov20))
-        assertTrue(db.executePlannedPaymentAtomic(plannedId, wallet.id, nowMs = nov20 + 1_000L))
-        assertEquals(-50_000L, db.accountDao().getById(wallet.id)!!.balanceMinor)
+        assertFalse(db.executePlannedPaymentAtomic(plannedId, wallet.id, nowMs = nov20 + 1_000L))
+        assertEquals(0, db.processDueAutoPayPlannedPayments(nowMs = afterSkip.nextDueAtEpochMs + 1_000L))
+        assertFalse(db.plannedPaymentDao().getById(plannedId)!!.autoPay)
+        assertEquals(0L, db.accountDao().getById(wallet.id)!!.balanceMinor)
 
-        // If all accounts are soft-deleted, execute returns false instead of lying
-        db.accountDao().upsert(db.accountDao().getById(wallet.id)!!.copy(deletedAtEpochMs = nov20 + 2_000L, updatedAtEpochMs = nov20 + 2_000L))
-        assertFalse(db.executePlannedPaymentAtomic(plannedId, null, nowMs = nov20 + 3_000L))
+        // Once the user picks another account, recording works again.
+        db.plannedPaymentDao().upsert(db.plannedPaymentDao().getById(plannedId)!!.copy(accountId = wallet.id))
+        assertTrue(db.executePlannedPaymentAtomic(plannedId, null, nowMs = nov20 + 2_000L))
+        assertEquals(-50_000L, db.accountDao().getById(wallet.id)!!.balanceMinor)
     }
 
     @Test
@@ -397,6 +400,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_3_4,
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
+                LedgerDatabase.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -489,6 +493,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_3_4,
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
+                LedgerDatabase.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -658,6 +663,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_3_4,
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
+                LedgerDatabase.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -906,6 +912,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_3_4,
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
+                LedgerDatabase.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -981,6 +988,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_3_4,
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
+                LedgerDatabase.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()

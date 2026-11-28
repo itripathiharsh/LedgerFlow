@@ -25,6 +25,10 @@ data class AccountEntity(
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
     val pendingSync: Boolean = true,
+    // balanceMinor is always openingBalanceMinor plus the account's transactions. Null until first derived.
+    val openingBalanceMinor: Long? = null,
+    /** Left out of analytics, reports and spending summaries. */
+    val excludeFromStats: Boolean = false,
 )
 
 @Entity(
@@ -43,6 +47,8 @@ data class CategoryEntity(
     val deletedAtEpochMs: Long? = null,
     val pendingSync: Boolean = true,
     val description: String = "",
+    /** MUST, NEED or WANT as chosen by the user; blank to follow the parent or be guessed. */
+    val spendingPriority: String = "",
 )
 
 @Entity(
@@ -90,11 +96,20 @@ data class TransactionEntity(
     val notificationFingerprint: String = "",
     val originalParsedAmountMinor: Long? = null,
     val isRefundOrReversal: Boolean = false,
+    // Signed change this row made to each account, in that account's currency, fixed when recorded.
+    val appliedMinor: Long? = null,
+    val appliedTransferMinor: Long? = null,
+    // Ties a money movement to the debt or savings goal that produced it.
+    val linkType: String = "",
+    val linkId: String = "",
 ) {
     companion object {
         const val UNASSIGNED_ACCOUNT_ID = ""
         const val STATUS_PENDING_REVIEW = "PENDING_REVIEW"
         const val STATUS_CONFIRMED = "CONFIRMED"
+        const val LINK_DEBT_OPEN = "DEBT_OPEN"
+        const val LINK_DEBT_REPAYMENT = "DEBT_REPAYMENT"
+        const val LINK_GOAL = "GOAL"
     }
 }
 
@@ -142,6 +157,8 @@ data class PlannedPaymentEntity(
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
     val pendingSync: Boolean = true,
+    // Day of month the bill is meant to fall on, so short months do not move it for good. 0 = unknown.
+    val anchorDay: Int = 0,
 )
 
 @Entity(

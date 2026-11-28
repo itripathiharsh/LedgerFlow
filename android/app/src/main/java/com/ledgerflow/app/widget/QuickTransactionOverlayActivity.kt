@@ -1,5 +1,8 @@
 package com.ledgerflow.app.widget
 
+import com.ledgerflow.app.domain.SpokenAmountParser
+import com.ledgerflow.app.ui.components.LockGate
+import androidx.fragment.app.FragmentActivity
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -10,7 +13,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -104,7 +106,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Floating transparent overlay activity launched from LedgerFlow widgets for
  * instant Expense/Income logging, optional Voice Expense parsing, and full hierarchical category selection.
  */
-class QuickTransactionOverlayActivity : ComponentActivity() {
+class QuickTransactionOverlayActivity : FragmentActivity() {
     private val saveInFlight = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,67 +135,73 @@ class QuickTransactionOverlayActivity : ComponentActivity() {
             )
 
             LedgerFlowTheme(palette = palette) {
-                QuickTransactionOverlayCard(
-                    palette = palette,
-                    initialType = initialType,
-                    baseCurrency = vault.baseCurrency,
-                    entryCurrency = baseCurrency,
-                    prefillMinor = prefillMinor,
-                    prefillMerchant = prefillMerchant,
-                    prefillNote = prefillNote,
-                    startVoiceOnOpen = startVoice,
-                    onDismiss = { finishWithoutAnimation() },
-                    onSave = { selectedType, account, category, amountMinor, noteInput ->
-                        if (!saveInFlight.compareAndSet(false, true)) return@QuickTransactionOverlayCard
-                        val now = System.currentTimeMillis()
-                        val signedMinor = if (selectedType == "INCOME") amountMinor else -amountMinor
-                        val convertedMinor = if (!account.currency.equals(vault.baseCurrency, ignoreCase = true)) {
-                            FxConverter.convertMinor(signedMinor, account.currency, vault.baseCurrency)
-                        } else null
-
-                        val cleanNote = noteInput.trim()
-                        val merchantVal = prefillMerchant.trim().ifBlank { cleanNote }
-                        val noteVal = if (prefillMerchant.isNotBlank()) cleanNote else ""
-                        val reviewStatus = if (category != null) {
-                            TransactionEntity.STATUS_CONFIRMED
-                        } else {
-                            TransactionEntity.STATUS_PENDING_REVIEW
-                        }
-
-                        val tx = TransactionEntity(
-                            id = UUID.randomUUID().toString(),
-                            accountId = account.id,
-                            categoryId = category?.id,
-                            categoryIdsCsv = category?.id.orEmpty(),
-                            txType = selectedType,
-                            amountMinor = signedMinor,
-                            currency = account.currency,
-                            convertedMinor = convertedMinor,
-                            convertedCurrency = if (convertedMinor != null) vault.baseCurrency else null,
-                            merchant = merchantVal,
-                            note = noteVal,
-                            sourceTag = prefillSourceTag,
-                            occurredAtEpochMs = now,
-                            createdAtEpochMs = now,
-                            updatedAtEpochMs = now,
-                            pendingSync = true,
-                            reviewStatus = reviewStatus,
-                        )
-
-                        val db = LedgerDatabase.getInstance(appCtx)
-                        CoroutineScopeSaveHelper.launchSave(
-                            db = db,
-                            appContext = appCtx,
-                            tx = tx,
-                            toastMessage = buildSavedToast(
-                                amountMinor = amountMinor,
+                LockGate(
+                    activity = this@QuickTransactionOverlayActivity,
+                    vault = remember { VaultStore(applicationContext) },
+                    onCancel = { finishWithoutAnimation() },
+                ) {
+                    QuickTransactionOverlayCard(
+                        palette = palette,
+                        initialType = initialType,
+                        baseCurrency = vault.baseCurrency,
+                        entryCurrency = baseCurrency,
+                        prefillMinor = prefillMinor,
+                        prefillMerchant = prefillMerchant,
+                        prefillNote = prefillNote,
+                        startVoiceOnOpen = startVoice,
+                        onDismiss = { finishWithoutAnimation() },
+                        onSave = { selectedType, account, category, amountMinor, noteInput ->
+                            if (!saveInFlight.compareAndSet(false, true)) return@QuickTransactionOverlayCard
+                            val now = System.currentTimeMillis()
+                            val signedMinor = if (selectedType == "INCOME") amountMinor else -amountMinor
+                            val convertedMinor = if (!account.currency.equals(vault.baseCurrency, ignoreCase = true)) {
+                                FxConverter.convertMinor(signedMinor, account.currency, vault.baseCurrency)
+                            } else null
+    
+                            val cleanNote = noteInput.trim()
+                            val merchantVal = prefillMerchant.trim().ifBlank { cleanNote }
+                            val noteVal = if (prefillMerchant.isNotBlank()) cleanNote else ""
+                            val reviewStatus = if (category != null) {
+                                TransactionEntity.STATUS_CONFIRMED
+                            } else {
+                                TransactionEntity.STATUS_PENDING_REVIEW
+                            }
+    
+                            val tx = TransactionEntity(
+                                id = UUID.randomUUID().toString(),
+                                accountId = account.id,
+                                categoryId = category?.id,
+                                categoryIdsCsv = category?.id.orEmpty(),
+                                txType = selectedType,
+                                amountMinor = signedMinor,
                                 currency = account.currency,
-                                categoryName = category?.name,
-                            ),
-                            onComplete = { finishWithoutAnimation() },
-                        )
-                    },
-                )
+                                convertedMinor = convertedMinor,
+                                convertedCurrency = if (convertedMinor != null) vault.baseCurrency else null,
+                                merchant = merchantVal,
+                                note = noteVal,
+                                sourceTag = prefillSourceTag,
+                                occurredAtEpochMs = now,
+                                createdAtEpochMs = now,
+                                updatedAtEpochMs = now,
+                                pendingSync = true,
+                                reviewStatus = reviewStatus,
+                            )
+    
+                            val db = LedgerDatabase.getInstance(appCtx)
+                            CoroutineScopeSaveHelper.launchSave(
+                                db = db,
+                                appContext = appCtx,
+                                tx = tx,
+                                toastMessage = buildSavedToast(
+                                    amountMinor = amountMinor,
+                                    currency = account.currency,
+                                    categoryName = category?.name,
+                                ),
+                                onComplete = { finishWithoutAnimation() },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -264,21 +272,6 @@ private object CoroutineScopeSaveHelper {
     }
 }
 
-private fun parseSpokenTransaction(spoken: String): Pair<String, String> {
-    val clean = spoken.trim()
-    if (clean.isBlank()) return "" to ""
-    val numMatch = Regex("""(?:₹|rs\.?|inr|\$)?\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE).find(clean)
-    val amountStr = numMatch?.groupValues?.getOrNull(1)?.replace(",", "").orEmpty()
-    val noteStr = if (numMatch != null) {
-        clean.removeRange(numMatch.range)
-            .replace(Regex("""^(?:for|on|at|to|spent|paid|got|received)\s+""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s+(?:rupees?|bucks?|inr)\b""", RegexOption.IGNORE_CASE), "")
-            .trim()
-            .trim(',', '-', ' ')
-    } else clean
-    return amountStr to noteStr
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickTransactionOverlayCard(
@@ -308,6 +301,8 @@ private fun QuickTransactionOverlayCard(
             if (prefillMinor > 0L) MoneyFormatter.formatEditableDecimal(prefillMinor, entryCurrency) else ""
         )
     }
+    // Until the user types or speaks an amount, the prefill follows the chosen account's currency.
+    var amountTouched by remember { mutableStateOf(false) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var noteInput by remember {
@@ -401,8 +396,11 @@ private fun QuickTransactionOverlayCard(
                 override fun onResults(results: Bundle?) {
                     isListeningVoice = false
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    val (amt, note) = parseSpokenTransaction(spoken)
-                    if (amt.isNotBlank()) amountInput = amt
+                    val (amt, note) = SpokenAmountParser.parse(spoken)
+                    if (amt.isNotBlank()) {
+                        amountInput = amt
+                        amountTouched = true
+                    }
                     if (note.isNotBlank()) noteInput = note
                     voiceStatus = if (spoken.isNotBlank()) "Heard: \"$spoken\"" else null
                 }
@@ -436,6 +434,13 @@ private fun QuickTransactionOverlayCard(
 
     val selectedAccount = accounts.firstOrNull { it.id == selectedAccountId } ?: accounts.firstOrNull()
     val effectiveCurrency = selectedAccount?.currency ?: entryCurrency
+    val prefillConverted = prefillMinor > 0L && !effectiveCurrency.equals(entryCurrency, ignoreCase = true)
+    LaunchedEffect(isLoadingData, effectiveCurrency) {
+        if (!isLoadingData && prefillMinor > 0L && !amountTouched) {
+            val inAccount = FxConverter.convertMinor(prefillMinor, entryCurrency, effectiveCurrency)
+            amountInput = MoneyFormatter.formatEditableDecimal(inAccount, effectiveCurrency)
+        }
+    }
     val topCategories = remember(allCategories, allTransactions, txType) {
         WidgetMetricsCalculator.rankTopCategories(
             categories = allCategories,
@@ -544,7 +549,7 @@ private fun QuickTransactionOverlayCard(
                                 Icon(
                                     imageVector = Icons.Outlined.Mic,
                                     contentDescription = "Voice Expense",
-                                    tint = if (isListeningVoice) Color.White else palette.emeraldPrimary,
+                                    tint = if (isListeningVoice) palette.onEmerald else palette.emeraldPrimary,
                                     modifier = Modifier.size(17.dp),
                                 )
                             }
@@ -568,7 +573,13 @@ private fun QuickTransactionOverlayCard(
                     value = amountInput,
                     onValueChange = { raw ->
                         amountInput = MoneyFormatter.sanitizeDecimalInput(raw, effectiveCurrency, allowNegative = false)
+                        amountTouched = true
                         errorMsg = null
+                    },
+                    supportingText = if (prefillConverted && !amountTouched) {
+                        { Text("Converted from ${MoneyFormatter.formatMinor(prefillMinor, entryCurrency)}") }
+                    } else {
+                        null
                     },
                     label = { Text("Amount (${MoneyFormatter.currencySymbol(effectiveCurrency)})") },
                     placeholder = { Text("0.00") },
@@ -721,7 +732,7 @@ private fun QuickTransactionOverlayCard(
                         colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text(text = if (saving) "Saving..." else "Save", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(text = if (saving) "Saving..." else "Save", fontWeight = FontWeight.SemiBold, color = palette.onEmerald)
                     }
                 }
             }

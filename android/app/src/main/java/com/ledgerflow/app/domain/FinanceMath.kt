@@ -120,11 +120,14 @@ object MoneyFormatter {
         return sb.toString()
     }
 
+    /** Capitalises names typed all in one case. A name with its own capitals, such as "McKay", is kept. */
     fun toTitleCaseName(raw: String): String = raw
         .trim()
         .split(Regex("\\s+"))
         .filter { it.isNotEmpty() }
         .joinToString(" ") { word ->
+            val uniform = word == word.lowercase(Locale.US) || word == word.uppercase(Locale.US)
+            if (!uniform) return@joinToString word
             word.lowercase(Locale.US).replaceFirstChar { ch ->
                 if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
             }
@@ -303,28 +306,44 @@ object MagicRuleEngine {
 }
 
 object NotificationParser {
+    // Balances and card limits quoted in an alert are not the amount that moved.
     private val balanceClausePattern = Regex(
-        """(?i)\b(?:avl\.?\s*bal(?:ance)?|available\s*bal(?:ance)?|closing\s*bal(?:ance)?|total\s*bal(?:ance)?|cur\.?\s*bal(?:ance)?|updated\s*bal(?:ance)?)\b(?:\s*is)?\s*[:\-]?\s*(?:Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*[0-9,]+(?:\.[0-9]{1,2})?"""
+        """(?i)\b(?:avl\.?\s*(?:bal(?:ance)?|lmt|limit)|avail(?:able)?\.?\s*(?:credit\s*)?(?:bal(?:ance)?|lmt|limit)|(?:total\s+)?credit\s+(?:lmt|limit)|closing\s*bal(?:ance)?|total\s*bal(?:ance)?|cur\.?\s*bal(?:ance)?|updated\s*bal(?:ance)?)\b(?:\s*is)?\s*[:\-]?\s*(?:Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*[0-9,]+(?:\.[0-9]{1,2})?"""
+    )
+
+    // Safety and helpline wording banks append to real alerts.
+    private val safetyFooterPatterns = listOf(
+        Regex("""(?i)\b(?:please\s+)?(?:do\s*not|don'?t|never)\s+(?:share|disclose)\b[^.!?\n]*[.!?]?"""),
+        Regex("""(?i)(?:\bif\s+)?\bnot\s+(?:done\s+by\s+)?(?:you|u)\b\s*\?.*$"""),
+        Regex("""(?i)\bif\s+not\s+(?:done\s+by\s+)?(?:you|u)\b.*$"""),
+        Regex("""(?i)\bSMS\s+BLOCK.*$"""),
     )
 
     private val failurePattern = Regex(
-        """(?i)\b(failed|declined|unsuccessful|could\s+not\s+(?:be\s+)?complete(?:d)?|couldn't\s+complete|not\s+completed|rejected|cancelled|canceled|timed\s*out|expired|insufficient\s+(?:balance|funds)|wrong\s+pin|incorrect\s+pin|invalid\s+pin|unable\s+to\s+process|is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|do\s+not\s+share|scratch\s+card|weekly\s+summary|monthly\s+statement|credit\s+limit\s+is)\b"""
+        """(?i)\b(failed|declined|unsuccessful|could\s+not\s+(?:be\s+)?complete(?:d)?|couldn't\s+complete|not\s+completed|rejected|cancelled|canceled|timed\s*out|expired|insufficient\s+(?:balance|funds)|wrong\s+pin|incorrect\s+pin|invalid\s+pin|unable\s+to\s+process|is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|scratch\s+card|weekly\s+summary|monthly\s+statement)\b"""
+    )
+
+    // Reminders, future debits and advertising mention money that has not moved.
+    private val notYetAPaymentPattern = Regex(
+        """(?i)(\bis\s+due\b|\bdue\s+(?:on|by|date)\b|\bwill\s+be\s+(?:auto[-\s]?)?(?:debited|credited|deducted|charged|paid)\b|\bscheduled\s+(?:for|on)\b|\breminder\b|\bto\s+avoid\s+(?:late\s+)?(?:charges|fees?|penalty)\b|\bget\b[^.!?]{0,40}\b(?:cashback|discount|reward|off)\b|\bwin\b[^.!?]{0,30}\b(?:cashback|rewards?|up\s*to)\b|\bup\s*to\s*(?:rs\.?|inr|₹|\$)|\bon\s+your\s+next\b|\boffer\s+(?:valid|on|ends)\b|\bapply\s+now\b|\bpre-?approved\b|\beligible\s+for\b|\buse\s+code\b)"""
     )
 
     private val refundReversalPattern = Regex(
-        """(?i)\b(refund(?:ed)?|reversal|reversed\s+(?:to|back|into)|cashback\s+(?:credited|received)|chargeback)\b"""
+        """(?i)\b(refund(?:ed)?|reversal|reversed\s+(?:to|back|into)|cashback\s+(?:of\s+[^.!?]{0,20}\s+)?(?:credited|received)|chargeback)\b"""
     )
 
+    // An alert can use both kinds of word ("debited ... ; RAHUL credited"). Whichever appears first
+    // describes the account holder's side, so both patterns are searched for their first position.
     private val creditPattern = Regex(
-        """(?i)\b(received|credited|deposited|paid\s+you|sent\s+you|money\s+received|added\s+to\s+(?:your\s+)?(?:a/c|acct?|account|wallet))\b"""
+        """(?i)\b(received|credited|deposited|paid\s+(?:to\s+)?you|sent\s+(?:to\s+)?you|added\s+to\s+(?:your\s+)?(?:a/c|acct?|account|wallet)|refund(?:ed)?|reversal|reversed|chargeback|cashback)\b"""
     )
 
     private val debitPattern = Regex(
-        """(?i)\b(paid|spent|charged|purchase(?:d)?|debited|auto-?debited|sent|transferred|withdrawn|deducted|used\s+for|payment\s+(?:of|to|for|at))\b"""
+        """(?i)\b(paid(?!\s+(?:to\s+)?you\b)|sent(?!\s+(?:to\s+)?you\b)|spent|charged|purchase(?:d)?|debited|auto-?debited|debit\s+(?:of|for|by)|transferred|withdrawn|deducted|used\s+for|payment\s+(?:of|to|for|at))\b"""
     )
 
     private val paidVerbAmountPattern = Regex(
-        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)"""
+        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|debit|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)"""
     )
 
     private val amountBeforeVerbPattern = Regex(
@@ -348,7 +367,7 @@ object NotificationParser {
     )
 
     private val merchantAtOrToPattern = Regex(
-        """(?i)\b(?:at|to|towards)\s+([A-Za-z0-9][A-Za-z0-9 &'.\-]{1,64}?)(?=\s+(?:via|with|on|from|using|for|checking|card|a/c|acct|account|ref|upi|utr|rrn|txn|order|avl)\b|\.\s|\s*[•|(\[\n]|$)"""
+        """(?i)\b(?:at|to|towards)\s+([A-Za-z0-9][A-Za-z0-9 &'.\-]{1,64}?)(?=\s+(?:via|with|on|from|using|for|checking|card|a/c|acct|account|ref|refno|upi|utr|rrn|txn|order|avl|was|is|has)\b|\.\s|\s*[•|(\[\n;]|$)"""
     )
 
     private val referenceIdPattern = Regex(
@@ -409,27 +428,34 @@ object NotificationParser {
         if (fullCombined.isBlank()) return ParseInspection(NotificationParseKind.IGNORED)
 
         val refId = extractReferenceId(fullCombined)
+        val statement = listOf(cleanTitle, cleanText, cleanSub)
+            .map(::withoutSafetyFooter)
+            .filter { it.isNotEmpty() }
+            .joinToString(" . ")
 
-        if (failurePattern.containsMatchIn(fullCombined)) {
+        if (failurePattern.containsMatchIn(statement)) {
             return ParseInspection(
                 kind = NotificationParseKind.FAILURE_OR_DECLINED,
                 referenceId = refId,
             )
         }
-
-        val isRefund = refundReversalPattern.containsMatchIn(fullCombined)
-        val isCredit = isRefund || creditPattern.containsMatchIn(fullCombined)
-        val isDebit = debitPattern.containsMatchIn(fullCombined)
-        if (!isCredit && !isDebit) {
+        if (notYetAPaymentPattern.containsMatchIn(statement)) {
             return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
         }
-        // Refund / credit indicators take priority over words like "paid" in "Rohan paid you"
+
+        val firstCredit = creditPattern.find(statement)?.range?.first
+        val firstDebit = debitPattern.find(statement)?.range?.first
+        if (firstCredit == null && firstDebit == null) {
+            return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
+        }
+        val isCredit = firstCredit != null && (firstDebit == null || firstCredit < firstDebit)
+        val isRefund = isCredit && refundReversalPattern.containsMatchIn(statement)
         val txType = if (isCredit) "INCOME" else "EXPENSE"
 
-        // Strip trailing Available Balance so we parse transaction amount rather than account balance
-        val titleNoBal = balanceClausePattern.replace(cleanTitle, " ")
-        val textNoBal = balanceClausePattern.replace(cleanText, " ")
-        val subNoBal = balanceClausePattern.replace(cleanSub, " ")
+        // Strip balances so we parse the transaction amount rather than an account balance
+        val titleNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanTitle), " ")
+        val textNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanText), " ")
+        val subNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanSub), " ")
         val amountSearchText = listOf(titleNoBal, textNoBal, subNoBal).filter { it.isNotBlank() }.joinToString(" ")
 
         val amountMatch = amountBeforeVerbPattern.find(amountSearchText)
@@ -508,6 +534,9 @@ object NotificationParser {
 
     fun parseGooglePayNotification(title: String, text: String, defaultCurrency: String = "USD"): ParsedPayment? =
         parsePaymentNotification(title = title, text = text, defaultCurrency = defaultCurrency, sourceApp = "Google Pay")
+
+    private fun withoutSafetyFooter(text: String): String =
+        safetyFooterPatterns.fold(text) { current, pattern -> pattern.replace(current, " ") }.trim()
 
     private fun extractReferenceId(text: String): String? {
         val m = referenceIdPattern.find(text) ?: return null
@@ -687,7 +716,7 @@ object AnalyticsCalculator {
             .filter { it.deletedAtEpochMs == null }
             .sumOf { FxConverter.convertMinor(it.balanceMinor, it.currency, baseCurrency) }
 
-        val monthTx = transactions.filter { it.deletedAtEpochMs == null && it.occurredAtEpochMs >= monthStartEpochMs }
+        val monthTx = transactions.filter { CashFlow.counts(it) && it.occurredAtEpochMs >= monthStartEpochMs }
         var inflow = 0L
         var outflow = 0L
         val weekIn = LongArray(4)
@@ -732,7 +761,7 @@ object AnalyticsCalculator {
     ): List<BudgetProgress> {
         val catMap = categories.associateBy { it.id }
         val monthExpenses = transactions.filter {
-            it.deletedAtEpochMs == null && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs
+            CashFlow.counts(it) && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs
         }
         return budgets.filter { it.deletedAtEpochMs == null }.map { budget ->
             val spent = monthExpenses.sumOf { tx ->
@@ -780,7 +809,7 @@ object AnalyticsCalculator {
         val budgetedCatIds = activeBudgets.mapNotNull { it.categoryId }.toSet()
         return transactions
             .asSequence()
-            .filter { it.deletedAtEpochMs == null && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs }
+            .filter { CashFlow.counts(it) && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs }
             .sumOf { tx ->
                 val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
                 if (hasOverall) {
@@ -867,7 +896,7 @@ object AnalyticsCalculator {
         val rawCounts = HashMap<String?, Int>()
 
         for (tx in transactions) {
-            if (tx.deletedAtEpochMs != null || tx.txType != "EXPENSE" || tx.occurredAtEpochMs < monthStartEpochMs) continue
+            if (!CashFlow.counts(tx) || tx.txType != "EXPENSE" || tx.occurredAtEpochMs < monthStartEpochMs) continue
             val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
             if (mag <= 0L) continue
             val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }
@@ -934,7 +963,7 @@ object AnalyticsCalculator {
         val cursor = Calendar.getInstance()
 
         for (tx in transactions) {
-            if (tx.deletedAtEpochMs != null || tx.txType != "EXPENSE") continue
+            if (!CashFlow.counts(tx, nowMs) || tx.txType != "EXPENSE") continue
             if (tx.occurredAtEpochMs < monthStartMs || tx.occurredAtEpochMs >= monthEndMs) continue
             cursor.timeInMillis = tx.occurredAtEpochMs
             val idx = (cursor.get(Calendar.DAY_OF_MONTH) - 1).coerceIn(0, daysInMonth - 1)
@@ -1028,7 +1057,7 @@ object AnalyticsCalculator {
 
         val txCal = Calendar.getInstance()
         for (tx in transactions) {
-            if (tx.deletedAtEpochMs != null || tx.txType != "EXPENSE") continue
+            if (!CashFlow.counts(tx, nowMs) || tx.txType != "EXPENSE") continue
             if (tx.occurredAtEpochMs < gridStartMs || tx.occurredAtEpochMs >= gridEndMs) continue
             txCal.timeInMillis = tx.occurredAtEpochMs
             val idx = dayIndexByKey[dayKey(txCal)] ?: continue
@@ -1102,13 +1131,20 @@ object AnalyticsCalculator {
         )
     }
 
-    fun advanceDueDate(currentDueMs: Long, cadence: String): Long {
+    /**
+     * The next due date. A monthly or yearly bill returns to [anchorDay] after a shorter month, so a
+     * bill due on the 31st does not move to the 28th for good. Zero keeps the current day.
+     */
+    fun advanceDueDate(currentDueMs: Long, cadence: String, anchorDay: Int = 0): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = currentDueMs }
         when (cadence.uppercase(Locale.US)) {
             "DAILY" -> cal.add(Calendar.DAY_OF_YEAR, 1)
             "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7)
             "YEARLY" -> cal.add(Calendar.YEAR, 1)
             else -> cal.add(Calendar.MONTH, 1)
+        }
+        if (anchorDay > 0 && cadence.uppercase(Locale.US) !in setOf("DAILY", "WEEKLY")) {
+            cal.set(Calendar.DAY_OF_MONTH, minOf(anchorDay, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
         }
         return cal.timeInMillis
     }
@@ -1118,6 +1154,13 @@ object AnalyticsCalculator {
      * [monthStartEpochMs .. monthEndEpochMs], preventing yearly bills due months away
      * or already-paid bills (advanced into next month) from distorting Monthly Safe-to-Spend.
      */
+    fun dayOfMonth(epochMs: Long): Int =
+        Calendar.getInstance().apply { timeInMillis = epochMs }.get(Calendar.DAY_OF_MONTH)
+
+    /** The day a bill is meant to fall on: its stored anchor, else its current due day. */
+    fun anchorDayOf(item: PlannedPaymentEntity): Int =
+        if (item.anchorDay > 0) item.anchorDay else dayOfMonth(item.nextDueAtEpochMs)
+
     fun computeMonthlyPlannedExpenseMinor(
         planned: List<PlannedPaymentEntity>,
         baseCurrency: String,
@@ -1138,7 +1181,7 @@ object AnalyticsCalculator {
                 var guard = 0
                 while (due <= monthEndEpochMs && guard < 32) {
                     total += perOccurrence
-                    val next = advanceDueDate(due, p.cadence)
+                    val next = advanceDueDate(due, p.cadence, anchorDayOf(p))
                     if (next <= due) break
                     due = next
                     guard++
@@ -1293,6 +1336,9 @@ object AccountTypeCatalog {
         "LOAN",
         "CHECKING",
         "SAVINGS",
+        "OVERDRAFT",
+        "INVESTMENT",
+        "INSURANCE",
     )
 
     fun normalize(raw: String): String = when (raw.trim().uppercase(Locale.US)) {
@@ -1304,14 +1350,32 @@ object AccountTypeCatalog {
         "SAVINGS" -> "SAVINGS"
         "CARD" -> "CARD"
         "INVESTMENT" -> "INVESTMENT"
+        "INSURANCE" -> "INSURANCE"
+        "OVERDRAFT", "OVER_DRAFT", "OD" -> "OVERDRAFT"
         "SHARED" -> "SHARED"
         else -> "CHECKING"
+    }
+
+    /** Money held for the long term: part of net worth, not available to spend. */
+    fun isLongTermAsset(accountType: String): Boolean {
+        val norm = normalize(accountType)
+        return norm == "INVESTMENT" || norm == "INSURANCE"
+    }
+
+    /** Types with an agreed amount of credit: a card limit or an overdraft limit. */
+    fun hasCreditLimit(accountType: String): Boolean {
+        val norm = normalize(accountType)
+        return norm == "CREDIT_CARD" || norm == "CARD" || norm == "OVERDRAFT"
     }
 
     fun isLiability(accountType: String): Boolean {
         val norm = normalize(accountType)
         return norm == "CREDIT_CARD" || norm == "LOAN"
     }
+
+    /** Only credit is "owed"; any other account that dips below zero shows a negative balance. */
+    fun showsAsOwed(accountType: String, balanceMinor: Long): Boolean =
+        balanceMinor < 0L && (isLiability(accountType) || normalize(accountType) == "OVERDRAFT")
 
     fun supportsLastFour(accountType: String): Boolean {
         val norm = normalize(accountType)
@@ -1321,7 +1385,7 @@ object AccountTypeCatalog {
     fun normalizeOpeningBalanceMinor(accountType: String, enteredMinor: Long): Long =
         when (normalize(accountType)) {
             "CREDIT_CARD", "LOAN" -> if (enteredMinor == 0L) 0L else -abs(enteredMinor)
-            "CASH", "CHECKING", "SAVINGS", "DEBIT_CARD" -> abs(enteredMinor)
+            "CASH", "CHECKING", "SAVINGS", "DEBIT_CARD", "INVESTMENT", "INSURANCE" -> abs(enteredMinor)
             else -> enteredMinor
         }
 
@@ -1334,6 +1398,8 @@ object AccountTypeCatalog {
         "SAVINGS" -> "Savings"
         "CARD" -> "Card"
         "INVESTMENT" -> "Investment"
+        "INSURANCE" -> "Insurance"
+        "OVERDRAFT" -> "Overdraft"
         "SHARED" -> "Shared"
         else -> accountType
     }
@@ -1342,13 +1408,15 @@ object AccountTypeCatalog {
         "CASH" -> "payments"
         "DEBIT_CARD", "CREDIT_CARD", "CARD" -> "credit_card"
         "LOAN" -> "loan"
+        "INSURANCE" -> "shield"
+        "INVESTMENT" -> "trending"
         else -> "bank"
     }
 
     fun toSupabaseSafeType(accountType: String): String = when (normalize(accountType)) {
         "CASH" -> "CASH"
         "SAVINGS" -> "SAVINGS"
-        "INVESTMENT" -> "INVESTMENT"
+        "INVESTMENT", "INSURANCE" -> "INVESTMENT"
         "DEBIT_CARD", "CREDIT_CARD", "CARD" -> "CARD"
         "LOAN", "SHARED" -> "SHARED"
         else -> "CHECKING"

@@ -1,5 +1,12 @@
 package com.ledgerflow.app.ui.ads
 
+import com.google.android.ump.UserMessagingPlatform
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.ads.mediation.admob.AdMobAdapter
+import android.os.Bundle
+import android.content.ContextWrapper
+import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
@@ -55,8 +62,49 @@ object AdMobGate {
         return true
     }
 
+    /** Shows the consent form where the law requires one. Returns whether ads may be requested. */
+    private suspend fun gatherConsent(context: Context): Boolean {
+        val activity = context.findActivity() ?: return false
+        return withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { cont ->
+                val information = UserMessagingPlatform.getConsentInformation(activity)
+                fun finish() {
+                    if (cont.isActive) cont.resume(information.canRequestAds())
+                }
+                information.requestConsentInfoUpdate(
+                    activity,
+                    ConsentRequestParameters.Builder().build(),
+                    { UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { finish() } },
+                    { finish() },
+                )
+            }
+        }
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
+    /** Whether the user must be offered a way to change the ad consent they gave. */
+    fun offersPrivacyChoices(context: Context): Boolean =
+        isConfiguredAdUnit() &&
+            UserMessagingPlatform.getConsentInformation(context).privacyOptionsRequirementStatus ==
+            ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+
+    fun showPrivacyChoices(context: Context) {
+        context.findActivity()?.let { UserMessagingPlatform.showPrivacyOptionsForm(it) { _ -> } }
+    }
+
+    /** Ads are never personalised. */
+    fun adRequest(): AdRequest = AdRequest.Builder()
+        .addNetworkExtrasBundle(AdMobAdapter::class.java, Bundle().apply { putString("npa", "1") })
+        .build()
+
     suspend fun ensureInitializedWhenOnline(context: Context): Boolean {
         if (!NetworkMonitor.isOnline(context)) return false
+        if (!initialized && !gatherConsent(context)) return false
         if (initialized) return true
         return initMutex.withLock {
             if (!NetworkMonitor.isOnline(context)) return@withLock false
@@ -127,7 +175,7 @@ fun OnlineOnlyAdBanner(
                         adLoaded = false
                     }
                 }
-                loadAd(AdRequest.Builder().build())
+                loadAd(AdMobGate.adRequest())
             }
         }.getOrNull()
     } ?: return
