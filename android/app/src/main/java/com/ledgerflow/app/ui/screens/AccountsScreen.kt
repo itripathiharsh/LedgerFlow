@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
 import androidx.compose.material.icons.outlined.Add
@@ -136,26 +138,26 @@ private fun DeleteAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
-        title = { Text("Remove \"${account.name}\"?", color = SlateInk) },
+        title = { Text(tr("Remove \"%s\"?", account.name), color = SlateInk) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (current == null) {
-                    Text("Checking this account…", fontSize = 13.sp, color = MutedSlate)
+                    Text(tr("Checking this account…"), fontSize = 13.sp, color = MutedSlate)
                 } else if (!hasSomething) {
-                    Text("This account has no balance, records or bills.", fontSize = 13.sp, color = MutedSlate)
+                    Text(tr("This account has no balance, records or bills."), fontSize = 13.sp, color = MutedSlate)
                 } else {
                     val balance = MoneyFormatter.formatMinor(current.account.balanceMinor, current.account.currency, masked = masked)
-                    val records = if (current.transactionCount == 1) "1 record" else "${current.transactionCount} records"
-                    val bills = if (current.plannedCount == 1) "1 planned bill" else "${current.plannedCount} planned bills"
-                    Text("Balance $balance, $records, $bills.", fontSize = 13.sp, color = SlateInk)
+                    val records = if (current.transactionCount == 1) tr("1 record") else tr("%s records", current.transactionCount)
+                    val bills = if (current.plannedCount == 1) tr("1 planned bill") else tr("%s planned bills", current.plannedCount)
+                    Text(tr("Balance %s, %s, %s.", balance, records, bills), fontSize = 13.sp, color = SlateInk)
                     if (others.isNotEmpty()) {
                         DeleteChoiceRow(
                             selected = move == true,
-                            title = "Move everything to another account",
-                            detail = "The balance, records and bills carry over.",
+                            title = tr("Move everything to another account"),
+                            detail = tr("The balance, records and bills carry over."),
                             onClick = { move = true },
                         )
                         if (move == true) {
@@ -175,8 +177,8 @@ private fun DeleteAccountDialog(
                     }
                     DeleteChoiceRow(
                         selected = move == false,
-                        title = "Remove it and keep the history",
-                        detail = "The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying.",
+                        title = tr("Remove it and keep the history"),
+                        detail = tr("The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying."),
                         onClick = { move = false },
                     )
                 }
@@ -187,9 +189,9 @@ private fun DeleteAccountDialog(
                 enabled = ready,
                 onClick = { onConfirm(if (move == true) targetId else null) },
                 colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow, contentColor = OnRose),
-            ) { Text("Remove") }
+            ) { Text(tr("Remove")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -273,7 +275,7 @@ fun AccountsScreen(
     val assetAccounts = remember(accounts) {
         accounts.filter { !AccountTypeCatalog.isLiability(it.accountType) }
     }
-    val dateFmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("MMM d, h:mm a", I18n.dateLocale()) }
 
     val launchImportPicker = rememberDataImportPicker(
         onUriSelected = { vm.importCsvUri(it) },
@@ -289,14 +291,14 @@ fun AccountsScreen(
     ) {
         item {
             ScreenHeader(
-                title = "Accounts",
+                title = tr("Accounts"),
                 subtitle = "${countOf(accounts.size, "account")} • $baseCurrency",
                 onNavigate = onOpenDrawer,
             ) {
                 TextButton(onClick = { showAddAccount = true }) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add account", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Add account"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -304,7 +306,7 @@ fun AccountsScreen(
         if (accounts.isNotEmpty()) {
             item {
                 CleanCard(padding = 16.dp) {
-                    Text("Net worth", fontSize = 12.sp, color = MutedSlate)
+                    Text(tr("Net worth"), fontSize = 12.sp, color = MutedSlate)
                     FitText(
                         MoneyFormatter.formatMinor(accountSummary.netWorthMinor, baseCurrency, masked = masked),
                         style = TabularStyle,
@@ -315,8 +317,8 @@ fun AccountsScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         listOf(
-                            "Assets" to accountSummary.assetsMinor,
-                            "Debt" to accountSummary.liabilitiesMinor,
+                            tr("Assets") to accountSummary.assetsMinor,
+                            tr("Debt") to accountSummary.liabilitiesMinor,
                         ).forEach { (label, minor) ->
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(label, fontSize = 12.sp, color = MutedSlate)
@@ -336,7 +338,7 @@ fun AccountsScreen(
 
         if (accounts.isEmpty()) {
             item {
-                EmptyPlaceholder("No active accounts", "Tap Add account above to create a wallet, card, loan or bank account.")
+                EmptyPlaceholder(tr("No active accounts"), tr("Tap Add account above to create a wallet, card, loan or bank account."))
             }
         } else {
             accountGroups.forEach { (groupTitle, types) ->
@@ -344,7 +346,7 @@ fun AccountsScreen(
             if (members.isEmpty()) return@forEach
             item(key = "group_$groupTitle") {
                 Text(
-                    groupTitle,
+                    tr(groupTitle),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MutedSlate,
@@ -390,7 +392,7 @@ fun AccountsScreen(
                                 ).joinToString(" • ")
                                 Text(sub, fontSize = 12.sp, color = MutedSlate)
                                 if (acc.excludeFromStats) {
-                                    StatusPill("Not in statistics", SlateTint, MutedSlate)
+                                    StatusPill(tr("Not in statistics"), SlateTint, MutedSlate)
                                 }
                             }
                         }
@@ -398,7 +400,7 @@ fun AccountsScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = if (AccountTypeCatalog.showsAsOwed(normType, acc.balanceMinor)) {
-                                        "Owed ${MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked)}"
+                                        tr("Owed %s", MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked))
                                     } else {
                                         MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked)
                                     },
@@ -408,7 +410,7 @@ fun AccountsScreen(
                                     color = if (acc.balanceMinor < 0L) RoseOutflow else SlateInk,
                                 )
                                 if (isDebtType && acc.balanceMinor == 0L) {
-                                    Text("Settled", fontSize = 11.sp, color = EmeraldDark)
+                                    Text(tr("Settled"), fontSize = 11.sp, color = EmeraldDark)
                                 } else if (acc.currency != baseCurrency) {
                                     val fx = FxConverter.convertMinor(acc.balanceMinor, acc.currency, baseCurrency)
                                     Text(
@@ -421,7 +423,7 @@ fun AccountsScreen(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = "View details",
+                                contentDescription = tr("View details"),
                                 tint = MutedSlate,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -443,13 +445,13 @@ fun AccountsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Credit Used: ${MoneyFormatter.formatMinor(usedMinor, acc.currency, masked = masked)} / ${MoneyFormatter.formatMinor(acc.creditLimitMinor, acc.currency, masked = masked)}",
+                                text = tr("Credit Used: %s / %s", MoneyFormatter.formatMinor(usedMinor, acc.currency, masked = masked), MoneyFormatter.formatMinor(acc.creditLimitMinor, acc.currency, masked = masked)),
                                 style = TabularStyle,
                                 fontSize = 11.sp,
                                 color = MutedSlate,
                             )
                             Text(
-                                text = "$utilPct% used",
+                                text = tr("%s%% used", utilPct),
                                 style = TabularStyle,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -476,9 +478,9 @@ fun AccountsScreen(
         // Opt-in Privacy-First Payment Detection Card
         item {
             val statusLabel = when {
-                enabledListeners && vault.payAndTrackEnabled -> "Notification Access Active ($gpayCapturedCount)"
-                enabledListeners -> "Detection Paused"
-                else -> "Notification Access Off"
+                enabledListeners && vault.payAndTrackEnabled -> tr("Notification Access Active (%s)", gpayCapturedCount)
+                enabledListeners -> tr("Detection Paused")
+                else -> tr("Notification Access Off")
             }
             val pillBg = when {
                 enabledListeners && vault.payAndTrackEnabled -> SurfaceCard
@@ -513,7 +515,7 @@ fun AccountsScreen(
                     ) {
                         CategoryIconBadge("payments", "#059669", size = 38.dp)
                         Column {
-                            Text("Automatic Payment Detection", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                            Text(tr("Automatic Payment Detection"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                             Spacer(Modifier.height(2.dp))
                             StatusPill(
                                 text = statusLabel,
@@ -534,9 +536,9 @@ fun AccountsScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = if (enabledListeners) {
-                        "Detects supported payment & bank notifications locally into Pending Review — you always choose category and purpose."
+                        tr("Detects supported payment & bank notifications locally into Pending Review — you always choose category and purpose.")
                     } else {
-                        "Optionally enable Notification Access (GPay, PhonePe, Paytm, BHIM, Banks) or use Share-to-Track & Smart Paste privately."
+                        tr("Optionally enable Notification Access (GPay, PhonePe, Paytm, BHIM, Banks) or use Share-to-Track & Smart Paste privately.")
                     },
                     fontSize = 12.sp,
                     color = SlateInk,
@@ -563,7 +565,7 @@ fun AccountsScreen(
                             border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
                         ) {
                             Text(
-                                text = if (enabledListeners) "Disable / Manage Access" else "Enable Access",
+                                text = if (enabledListeners) tr("Disable / Manage Access") else tr("Enable Access"),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = SlateInk,
@@ -578,7 +580,7 @@ fun AccountsScreen(
                     ) {
                         Icon(Icons.Outlined.Contactless, contentDescription = null, tint = OnEmerald, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Smart Paste", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OnEmerald)
+                        Text(tr("Smart Paste"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OnEmerald)
                     }
                 }
             }
@@ -596,10 +598,10 @@ fun AccountsScreen(
                 ) {
                     Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = EmeraldPrimary)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Import Data (CSV / JSON)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
-                        Text("Import transactions from other apps or bank statements", fontSize = 12.sp, color = MutedSlate)
+                        Text(tr("Import Data (CSV / JSON)"), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SlateInk)
+                        Text(tr("Import transactions from other apps or bank statements"), fontSize = 12.sp, color = MutedSlate)
                     }
-                    StatusPill(if (importBusy) "Importing..." else "Browse", SlateTint, SlateInk)
+                    StatusPill(if (importBusy) tr("Importing...") else tr("Browse"), SlateTint, SlateInk)
                 }
             }
         }
@@ -660,7 +662,7 @@ fun AccountsScreen(
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = if (AccountTypeCatalog.showsAsOwed(normType, detailAccount.balanceMinor)) {
-                                "Owed ${MoneyFormatter.formatMinor(abs(detailAccount.balanceMinor), detailAccount.currency, masked = masked)}"
+                                tr("Owed %s", MoneyFormatter.formatMinor(abs(detailAccount.balanceMinor), detailAccount.currency, masked = masked))
                             } else {
                                 MoneyFormatter.formatMinor(detailAccount.balanceMinor, detailAccount.currency, masked = masked)
                             },
@@ -671,7 +673,7 @@ fun AccountsScreen(
                         )
                         if (isCreditCard && detailAccount.creditLimitMinor > 0L) {
                             Text(
-                                text = "Limit ${MoneyFormatter.formatMinor(detailAccount.creditLimitMinor, detailAccount.currency, masked = masked)}",
+                                text = tr("Limit %s", MoneyFormatter.formatMinor(detailAccount.creditLimitMinor, detailAccount.currency, masked = masked)),
                                 fontSize = 11.sp,
                                 color = MutedSlate,
                             )
@@ -686,7 +688,7 @@ fun AccountsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("30-Day Balance Trend", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                        Text(tr("30-Day Balance Trend"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                         StatusPill(
                             text = MoneyFormatter.formatMinor(trend.changeMinor, detailAccount.currency, showPlus = true, masked = masked),
                             containerColor = if (positiveChange) EmeraldSoft else RoseSoft,
@@ -704,8 +706,8 @@ fun AccountsScreen(
                 CheckRow(
                     checked = detailAccount.excludeFromStats,
                     onCheckedChange = { vm.setAccountExcludedFromStats(detailAccount.id, it) },
-                    title = "Exclude from statistics and analytics",
-                    subtitle = "Leaves this account out of Analytics, reports and spending summaries.",
+                    title = tr("Exclude from statistics and analytics"),
+                    subtitle = tr("Leaves this account out of Analytics, reports and spending summaries."),
                 )
 
                 // Actions inside Detail Sheet: Edit / Repay / Limit / Delete
@@ -720,7 +722,7 @@ fun AccountsScreen(
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldPrimary)
                         Spacer(Modifier.width(5.dp))
-                        Text("Edit", fontSize = 12.sp, color = SlateInk)
+                        Text(tr("Edit"), fontSize = 12.sp, color = SlateInk)
                     }
                     if (isCreditCard) {
                         OutlinedButton(
@@ -728,7 +730,7 @@ fun AccountsScreen(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Limit", fontSize = 12.sp, color = EmeraldDark, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Limit"), fontSize = 12.sp, color = EmeraldDark, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (isDebtType && detailAccount.balanceMinor < 0L && assetAccounts.isNotEmpty()) {
@@ -738,7 +740,7 @@ fun AccountsScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                         ) {
-                            Text("Repay", fontSize = 12.sp)
+                            Text(tr("Repay"), fontSize = 12.sp)
                         }
                     }
                     OutlinedButton(
@@ -746,14 +748,14 @@ fun AccountsScreen(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, RoseOutflow.copy(alpha = 0.4f)),
                     ) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete account", tint = RoseOutflow, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = tr("Delete account"), tint = RoseOutflow, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 // Account-specific transactions
-                Text("Recent Activity (${accountTxs.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text(tr("Recent Activity (%s)", accountTxs.size), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                 if (accountTxs.isEmpty()) {
-                    Text("No transactions recorded on this account yet.", fontSize = 12.sp, color = MutedSlate)
+                    Text(tr("No transactions recorded on this account yet."), fontSize = 12.sp, color = MutedSlate)
                 } else {
                     CleanCard(containerColor = SlateTint, padding = 4.dp) {
                         accountTxs.forEachIndexed { idx, tx ->
@@ -842,15 +844,15 @@ fun AccountsScreen(
 
         AlertDialog(
             onDismissRequest = { pendingRepayAccount = null },
-            title = { Text("Repay ${debtAcc.name}") },
+            title = { Text(tr("Repay %s", debtAcc.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatusPill(
-                        text = "Owed: ${MoneyFormatter.formatMinor(initialOwed, debtAcc.currency)}",
+                        text = tr("Owed: %s", MoneyFormatter.formatMinor(initialOwed, debtAcc.currency)),
                         containerColor = RoseSoft,
                         contentColor = RoseOutflow,
                     )
-                    Text("Pay From", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Pay From"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -868,7 +870,7 @@ fun AccountsScreen(
                     OutlinedTextField(
                         value = repayAmountText,
                         onValueChange = { repayAmountText = MoneyFormatter.sanitizeDecimalInput(it, payCurrency, allowNegative = false) },
-                        label = { Text("Repayment Amount ($payCurrency)") },
+                        label = { Text(tr("Repayment Amount (%s)", payCurrency)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
@@ -882,9 +884,9 @@ fun AccountsScreen(
                         pendingRepayAccount = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Record Payment") }
+                ) { Text(tr("Record Payment")) }
             },
-            dismissButton = { TextButton(onClick = { pendingRepayAccount = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingRepayAccount = null }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -903,18 +905,18 @@ fun AccountsScreen(
 
         AlertDialog(
             onDismissRequest = { pendingEditLimitAccount = null },
-            title = { Text("Credit Limit • ${cardAcc.name}") },
+            title = { Text(tr("Credit Limit • %s", cardAcc.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Enter the card's total credit limit in ${cardAcc.currency} (or leave blank to clear).",
+                        text = tr("Enter the card's total credit limit in %s (or leave blank to clear).", cardAcc.currency),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
                     OutlinedTextField(
                         value = limitText,
                         onValueChange = { limitText = MoneyFormatter.sanitizeDecimalInput(it, cardAcc.currency, allowNegative = false) },
-                        label = { Text("Credit Limit (${cardAcc.currency})") },
+                        label = { Text(tr("Credit Limit (%s)", cardAcc.currency)) },
                         placeholder = { Text(if (isJpy) "100000" else "50000.00") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -929,9 +931,9 @@ fun AccountsScreen(
                         pendingEditLimitAccount = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save Limit") }
+                ) { Text(tr("Save Limit")) }
             },
-            dismissButton = { TextButton(onClick = { pendingEditLimitAccount = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingEditLimitAccount = null }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -961,19 +963,19 @@ fun AccountsScreen(
 
         AlertDialog(
             onDismissRequest = { showSmartPaste = false },
-            title = { Text("Smart Paste Payment Alert") },
+            title = { Text(tr("Smart Paste Payment Alert")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Paste a payment SMS or notification alert (or use Android Share → LedgerFlow directly from any app).",
+                        text = tr("Paste a payment SMS or notification alert (or use Android Share → LedgerFlow directly from any app)."),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
                     OutlinedTextField(
                         value = pasteText,
                         onValueChange = { pasteText = it },
-                        label = { Text("Payment notification or SMS") },
-                        placeholder = { Text("Paste text containing amount & merchant") },
+                        label = { Text(tr("Payment notification or SMS")) },
+                        placeholder = { Text(tr("Paste text containing amount & merchant")) },
                         minLines = 2,
                         maxLines = 4,
                     )
@@ -987,9 +989,9 @@ fun AccountsScreen(
                         showSmartPaste = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Extract & Save") }
+                ) { Text(tr("Extract & Save")) }
             },
-            dismissButton = { TextButton(onClick = { showSmartPaste = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showSmartPaste = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -1007,7 +1009,7 @@ fun AccountsScreen(
                         }
                     )
                 }.onFailure {
-                    vm.showMessage("Open Android Settings > Notification Access > LedgerFlow")
+                    vm.showMessage(tr("Open Android Settings > Notification Access > LedgerFlow"))
                 }
             },
         )

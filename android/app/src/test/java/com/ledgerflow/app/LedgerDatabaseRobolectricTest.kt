@@ -401,6 +401,8 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
                 LedgerDatabase.MIGRATION_6_7,
+                LedgerDatabase.MIGRATION_7_8,
+                LedgerDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()
@@ -494,6 +496,8 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
                 LedgerDatabase.MIGRATION_6_7,
+                LedgerDatabase.MIGRATION_7_8,
+                LedgerDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()
@@ -664,6 +668,8 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
                 LedgerDatabase.MIGRATION_6_7,
+                LedgerDatabase.MIGRATION_7_8,
+                LedgerDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()
@@ -913,6 +919,8 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
                 LedgerDatabase.MIGRATION_6_7,
+                LedgerDatabase.MIGRATION_7_8,
+                LedgerDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()
@@ -989,6 +997,8 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_4_5,
                 LedgerDatabase.MIGRATION_5_6,
                 LedgerDatabase.MIGRATION_6_7,
+                LedgerDatabase.MIGRATION_7_8,
+                LedgerDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()

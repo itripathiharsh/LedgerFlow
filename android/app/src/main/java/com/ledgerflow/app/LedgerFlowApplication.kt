@@ -1,5 +1,6 @@
 package com.ledgerflow.app
 
+import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.util.ExportCache
 import android.app.Application
 import android.content.BroadcastReceiver
@@ -19,6 +20,9 @@ import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.widget.LedgerWidgetCoordinator
 import com.ledgerflow.app.work.SyncWorker
 import com.ledgerflow.app.work.UpdateCheckWorker
+import com.ledgerflow.app.backup.BackupWorker
+import com.ledgerflow.app.notify.Notifier
+import com.ledgerflow.app.notify.NudgeWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +51,7 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         super.onCreate()
         database = LedgerDatabase.getInstance(this)
         vaultStore = VaultStore(this)
+        I18n.apply(this, vaultStore.read().appLanguage)
         remoteClient = SupabaseSyncClient()
         syncRepository = LedgerSyncRepository(this, database, vaultStore, remoteClient)
         updateManager = AppUpdateManager(this, vaultStore)
@@ -54,13 +59,20 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             // Shared reports and backups are plain text, so copies do not stay around.
             ExportCache.purge(this@LedgerFlowApplication)
-            SeedData.ensureMinimalSetup(database, defaultCurrency = vaultStore.read().baseCurrency)
-            database.processDueAutoPayPlannedPayments()
-            syncRepository.restoreCachedFxRates()
+            // Cleared first, before any slower database work, so it cannot remove a newer download.
             if (!vaultStore.read().pendingUpdateRelaunch) {
                 AppUpdateManager.cleanupUpdateCache(this@LedgerFlowApplication)
             }
+            SeedData.ensureMinimalSetup(database, defaultCurrency = vaultStore.read().baseCurrency)
+            database.restoreMissingAccounts()
+            database.refreshLinkedRecords()
+            // Rates first: payments recorded automatically are converted with them.
+            syncRepository.restoreCachedFxRates()
+            database.processDueAutoPayPlannedPayments()
             LedgerWidgetCoordinator.refreshAllWidgetsNow(this@LedgerFlowApplication)
+            // Watching starts after start-up tidying, so opening the app alone does not ask for a copy.
+            BackupWorker.watch(this@LedgerFlowApplication, database, vaultStore)
+            if (vaultStore.read().autoBackupFolder.isNotBlank()) BackupWorker.scheduleDaily(this@LedgerFlowApplication)
         }
         database.invalidationTracker.addObserver(
             object : InvalidationTracker.Observer(
@@ -73,6 +85,8 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         )
         registerLockScreenPrivacyReceiver()
         SyncWorker.schedulePeriodic(this)
+        Notifier.ensureChannels(this)
+        NudgeWorker.schedule(this)
         UpdateCheckWorker.schedulePeriodic(this)
     }
 

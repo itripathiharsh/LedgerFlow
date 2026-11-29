@@ -2,6 +2,7 @@ package com.ledgerflow.app.widget
 
 import android.content.Context
 import com.ledgerflow.app.data.local.LedgerDatabase
+import com.ledgerflow.app.domain.AmountText
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.NotificationParser
 import com.ledgerflow.app.security.VaultStore
@@ -35,7 +36,7 @@ sealed interface SmartPasteOutcome {
  */
 object SmartPasteProcessor {
     private val partialAmountRegex = Regex(
-        """(?i)(?:₹|rs\.?|inr|usd|eur|gbp|\$|€|£)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:inr|rs\.?|usd|eur|gbp)\b"""
+        """(?i)(?:₹|rs\.?|inr|usd|eur|gbp|\$|€|£)\s*(${AmountText.ALERT_NUMBER})|\b(${AmountText.ALERT_NUMBER})\s*(?:inr|rs\.?|usd|eur|gbp)\b"""
     )
 
     private val partialCreditKeywordRegex = Regex(
@@ -110,7 +111,7 @@ object SmartPasteProcessor {
         val rawNum = amountMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }.orEmpty()
         val detectedCurrency = detectPartialCurrency(cleaned, vault.baseCurrency)
         val parsedMinor = if (rawNum.isNotBlank()) {
-            MoneyFormatter.parseDecimalToMinor(rawNum.replace(",", ""), detectedCurrency)
+            MoneyFormatter.parseDecimalToMinor(AmountText.fromAlert(rawNum), detectedCurrency, decimalComma = false)
         } else null
 
         if (parsedMinor != null && parsedMinor > 0L) {

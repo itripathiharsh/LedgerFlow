@@ -1,6 +1,12 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.ui.components.ScreenHeader
+import androidx.compose.foundation.layout.heightIn
+import com.ledgerflow.app.ui.components.PayWithUpiDialog
+import com.ledgerflow.app.ui.components.AskToPayDialog
+import com.ledgerflow.app.i18n.tr
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.ui.components.DatePickerModal
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -104,7 +110,7 @@ fun DebtsScreen(
     val baseCurrency = vault.baseCurrency
     val masked = vault.hideBalances
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
-    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Closed
     var searchVisible by remember { mutableStateOf(false) }
@@ -113,6 +119,9 @@ fun DebtsScreen(
     var showEditorSheet by remember { mutableStateOf(false) }
     var editingDebt by remember { mutableStateOf<DebtEntity?>(null) }
     var repaymentTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    var splitting by rememberSaveable { mutableStateOf(false) }
+    var payTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var askTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(addTrigger) {
         if (addTrigger > 0) {
@@ -147,7 +156,7 @@ fun DebtsScreen(
         verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            ScreenHeader(title = "Debts", onNavigate = onOpenDrawer) {
+            ScreenHeader(title = tr("Debts"), onNavigate = onOpenDrawer) {
                 IconButton(
                     onClick = {
                         searchVisible = !searchVisible
@@ -156,10 +165,21 @@ fun DebtsScreen(
                 ) {
                     Icon(
                         imageVector = if (searchVisible) Icons.Outlined.Close else Icons.Outlined.Search,
-                        contentDescription = "Search debts",
+                        contentDescription = tr("Search debts"),
                         tint = SlateInk,
                     )
                 }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = { splitting = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+            ) {
+                Text(tr("Split a bill with friends"), color = EmeraldDark, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -169,12 +189,12 @@ fun DebtsScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search person or note...") },
+                    placeholder = { Text(tr("Search person or note...")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MutedSlate) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
+                                Icon(Icons.Outlined.Clear, contentDescription = tr("Clear search"))
                             }
                         }
                     },
@@ -190,8 +210,8 @@ fun DebtsScreen(
                 Row(modifier = Modifier.padding(4.dp)) {
                     val activeCount = summary.activeLentCount + summary.activeBorrowedCount
                     listOf(
-                        "Active ($activeCount)",
-                        "Closed (${summary.closedCount})",
+                        tr("Active (%s)", activeCount),
+                        tr("Closed (%s)", summary.closedCount),
                     ).forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Surface(
@@ -229,7 +249,7 @@ fun DebtsScreen(
                     color = EmeraldSoft,
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Text("TO RECEIVE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
+                        Text(tr("TO RECEIVE"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = MoneyFormatter.formatMinor(summary.toReceiveMinor, baseCurrency, masked = masked),
@@ -241,7 +261,7 @@ fun DebtsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${summary.activeLentCount} active lent",
+                            text = tr("%s active lent", summary.activeLentCount),
                             fontSize = 11.sp,
                             color = MutedSlate,
                         )
@@ -253,7 +273,7 @@ fun DebtsScreen(
                     color = RoseSoft,
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Text("TO PAY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = RoseOutflow)
+                        Text(tr("TO PAY"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = RoseOutflow)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = MoneyFormatter.formatMinor(summary.toPayMinor, baseCurrency, masked = masked),
@@ -265,7 +285,7 @@ fun DebtsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${summary.activeBorrowedCount} active borrowed",
+                            text = tr("%s active borrowed", summary.activeBorrowedCount),
                             fontSize = 11.sp,
                             color = MutedSlate,
                         )
@@ -288,7 +308,7 @@ fun DebtsScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = if (selectedTab == 0) "Track what you lent and borrowed" else "No settled debts yet",
+                            text = if (selectedTab == 0) tr("Track what you lent and borrowed") else tr("No settled debts yet"),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = SlateInk,
@@ -296,9 +316,9 @@ fun DebtsScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = if (selectedTab == 0) {
-                                "Log friends, family, or shared tabs with optional account linking and partial repayments."
+                                tr("Log friends, family, or shared tabs with optional account linking and partial repayments.")
                             } else {
-                                "Debts settled in full automatically move here for your archive."
+                                tr("Debts settled in full automatically move here for your archive.")
                             },
                             fontSize = 13.sp,
                             color = MutedSlate,
@@ -313,7 +333,7 @@ fun DebtsScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("Add Debt Record", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Add Debt Record"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -361,9 +381,9 @@ fun DebtsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val subtitle = listOfNotNull(
-                                    if (isLent) "Lent" else "Borrowed",
+                                    if (isLent) tr("Lent") else tr("Borrowed"),
                                     accName,
-                                    debt.dueAtEpochMs?.let { "Due ${dateFmt.format(Date(it))}" },
+                                    debt.dueAtEpochMs?.let { tr("Due %s", dateFmt.format(Date(it))) },
                                 ).joinToString(" • ")
                                 Text(subtitle, fontSize = 11.sp, color = MutedSlate)
                                 if (debt.note.isNotBlank()) {
@@ -393,7 +413,7 @@ fun DebtsScreen(
                             )
                             if (!isClosed && paidMinor > 0L) {
                                 Text(
-                                    text = "of ${MoneyFormatter.formatMinor(debt.totalAmountMinor, debt.currency, masked = masked)}",
+                                    text = tr("of %s", MoneyFormatter.formatMinor(debt.totalAmountMinor, debt.currency, masked = masked)),
                                     style = TabularStyle,
                                     fontSize = 11.sp,
                                     color = MutedSlate,
@@ -424,9 +444,9 @@ fun DebtsScreen(
                     ) {
                         StatusPill(
                             text = when {
-                                isClosed -> "Settled"
-                                isLent -> "To Receive"
-                                else -> "To Pay"
+                                isClosed -> tr("Settled")
+                                isLent -> tr("To Receive")
+                                else -> tr("To Pay")
                             },
                             containerColor = when {
                                 isClosed -> SlateTint
@@ -449,12 +469,25 @@ fun DebtsScreen(
                                 modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
                             ) {
                                 Text(
-                                    text = "Record Repayment",
+                                    text = tr("Record Repayment"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = EmeraldPrimary,
                                 )
                             }
+                        }
+                    }
+                    // UPI handles rupees only.
+                    if (!isClosed && debt.currency == "INR") {
+                        TextButton(
+                            onClick = { if (isLent) askTarget = debt.id else payTarget = debt.id },
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Text(
+                                if (isLent) tr("Ask to pay with UPI") else tr("Pay with UPI"),
+                                fontSize = 13.sp,
+                                color = EmeraldDark,
+                            )
                         }
                     }
                 }
@@ -500,14 +533,37 @@ fun DebtsScreen(
             },
             onDelete = { id ->
                 pendingDeleteConfirm = PendingDelete(
-                    title = "Delete this debt?",
-                    message = "The debt is removed. Money movements already recorded stay in your records.",
+                    title = tr("Delete this debt?"),
+                    message = tr("The debt is removed. Money movements already recorded stay in your records."),
                 ) {
                     vm.deleteDebt(id)
                     showEditorSheet = false
                     editingDebt = null
                 }
             },
+        )
+    }
+
+    if (splitting) SplitBillSheet(vm = vm, onDismiss = { splitting = false })
+    debts.firstOrNull { it.id == payTarget }?.let { target ->
+        PayWithUpiDialog(
+            debt = target,
+            accounts = accounts.filter { it.currency == "INR" },
+            onSaveUpiId = { vm.saveDebtUpiId(target.id, it) },
+            onPaid = { amount, accountId ->
+                vm.recordDebtRepayment(target.id, amount, accountId, recordTransaction = accountId != null)
+            },
+            onNoApp = { vm.showMessage(tr("No UPI app was found on this phone")) },
+            onDismiss = { payTarget = null },
+        )
+    }
+    debts.firstOrNull { it.id == askTarget }?.let { target ->
+        AskToPayDialog(
+            debt = target,
+            myUpiId = vault.myUpiId,
+            myName = vault.userName,
+            onSaveMyUpiId = { vm.saveMyUpiId(it) },
+            onDismiss = { askTarget = null },
         )
     }
 
@@ -579,7 +635,7 @@ private fun DebtEditorBottomSheet(
     var showDuePicker by remember { mutableStateOf(false) }
     var note by remember(existing) { mutableStateOf(existing?.note ?: "") }
     val parsedAmount = MoneyFormatter.parseDecimalToMinor(amountText, baseCurrency) ?: 0L
-    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -596,7 +652,7 @@ private fun DebtEditorBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (isEdit) "Manage Debt" else "Add Debt",
+                text = if (isEdit) tr("Manage Debt") else tr("Add Debt"),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = SlateInk,
@@ -605,7 +661,7 @@ private fun DebtEditorBottomSheet(
             // Toggle: I Lent | I Borrowed
             Surface(shape = RoundedCornerShape(12.dp), color = SlateTint, modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(4.dp)) {
-                    listOf("LENT" to "I Lent", "BORROWED" to "I Borrowed").forEach { (key, label) ->
+                    listOf("LENT" to tr("I Lent"), "BORROWED" to tr("I Borrowed")).forEach { (key, label) ->
                         val active = direction == key
                         Surface(
                             onClick = { direction = key },
@@ -632,8 +688,8 @@ private fun DebtEditorBottomSheet(
             OutlinedTextField(
                 value = personName,
                 onValueChange = { personName = it },
-                label = { Text("Person / Entity Name") },
-                placeholder = { Text("e.g. Rohan, Roommate, Alex") },
+                label = { Text(tr("Person / Entity Name")) },
+                placeholder = { Text(tr("e.g. Rohan, Roommate, Alex")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -642,7 +698,7 @@ private fun DebtEditorBottomSheet(
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                label = { Text("Amount ($baseCurrency)") },
+                label = { Text(tr("Amount (%s)", baseCurrency)) },
                 placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -650,7 +706,7 @@ private fun DebtEditorBottomSheet(
                 shape = RoundedCornerShape(12.dp),
             )
 
-            Text("Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -661,7 +717,7 @@ private fun DebtEditorBottomSheet(
                         selectedAccountId = null
                         createInitialTx = false
                     },
-                    label = { Text("None / Don't affect balance", fontSize = 11.sp) },
+                    label = { Text(tr("None / Don't affect balance"), fontSize = 11.sp) },
                 )
                 accounts.forEach { acc ->
                     FilterChip(
@@ -682,12 +738,12 @@ private fun DebtEditorBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Create initial ledger transaction", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                        Text(tr("Create initial ledger transaction"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
                         Text(
                             text = if (direction == "LENT") {
-                                "Deducts from selected account balance"
+                                tr("Deducts from selected account balance")
                             } else {
-                                "Adds cash to selected account balance"
+                                tr("Adds cash to selected account balance")
                             },
                             fontSize = 11.sp,
                             color = MutedSlate,
@@ -701,7 +757,7 @@ private fun DebtEditorBottomSheet(
                 }
             }
 
-            Text("Due Date (Optional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Due Date (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -709,7 +765,7 @@ private fun DebtEditorBottomSheet(
                 FilterChip(
                     selected = dueMode == "NONE",
                     onClick = { dueMode = "NONE" },
-                    label = { Text("No due date", fontSize = 11.sp) },
+                    label = { Text(tr("No due date"), fontSize = 11.sp) },
                 )
                 if (existing?.dueAtEpochMs != null) {
                     FilterChip(
@@ -721,18 +777,18 @@ private fun DebtEditorBottomSheet(
                 FilterChip(
                     selected = dueMode == "PLUS_7",
                     onClick = { dueMode = "PLUS_7" },
-                    label = { Text("+7 Days", fontSize = 11.sp) },
+                    label = { Text(tr("+7 Days"), fontSize = 11.sp) },
                 )
                 FilterChip(
                     selected = dueMode == "PLUS_30",
                     onClick = { dueMode = "PLUS_30" },
-                    label = { Text("+30 Days", fontSize = 11.sp) },
+                    label = { Text(tr("+30 Days"), fontSize = 11.sp) },
                 )
                 FilterChip(
                     selected = dueMode == "CUSTOM",
                     onClick = { showDuePicker = true },
                     label = {
-                        Text(customDue?.let { dateFmt.format(Date(it)) } ?: "Pick date", fontSize = 11.sp)
+                        Text(customDue?.let { dateFmt.format(Date(it)) } ?: tr("Pick date"), fontSize = 11.sp)
                     },
                 )
             }
@@ -750,8 +806,8 @@ private fun DebtEditorBottomSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Note (Optional)") },
-                placeholder = { Text("Dinner split, trip tickets, short loan...") },
+                label = { Text(tr("Note (Optional)")) },
+                placeholder = { Text(tr("Dinner split, trip tickets, short loan...")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -766,10 +822,10 @@ private fun DebtEditorBottomSheet(
                     TextButton(onClick = { onDelete(existing.id) }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Delete", color = RoseOutflow)
+                        Text(tr("Delete"), color = RoseOutflow)
                     }
                 } else {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 }
 
                 Button(
@@ -788,7 +844,7 @@ private fun DebtEditorBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text(if (isEdit) "Save Changes" else "Save Debt", fontWeight = FontWeight.SemiBold)
+                    Text(if (isEdit) tr("Save Changes") else tr("Save Debt"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -834,13 +890,13 @@ private fun DebtRepaymentBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Record Repayment • ${debt.personName}",
+                text = tr("Record Repayment • %s", debt.personName),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = SlateInk,
             )
             Text(
-                text = "Remaining balance: ${MoneyFormatter.formatMinor(debt.remainingAmountMinor, debt.currency)}",
+                text = tr("Remaining balance: %s", MoneyFormatter.formatMinor(debt.remainingAmountMinor, debt.currency)),
                 style = TabularStyle,
                 fontSize = 13.sp,
                 color = MutedSlate,
@@ -849,7 +905,7 @@ private fun DebtRepaymentBottomSheet(
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, debt.currency, allowNegative = false) },
-                label = { Text("Repayment Amount (${debt.currency})") },
+                label = { Text(tr("Repayment Amount (%s)", debt.currency)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -875,11 +931,11 @@ private fun DebtRepaymentBottomSheet(
                     },
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("Full Amount", fontSize = 12.sp)
+                    Text(tr("Full Amount"), fontSize = 12.sp)
                 }
             }
 
-            Text("Settlement Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Settlement Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -890,7 +946,7 @@ private fun DebtRepaymentBottomSheet(
                         selectedAccountId = null
                         recordLedgerTx = false
                     },
-                    label = { Text("None (Vault only)", fontSize = 11.sp) },
+                    label = { Text(tr("None (Vault only)"), fontSize = 11.sp) },
                 )
                 accounts.forEach { acc ->
                     FilterChip(
@@ -911,12 +967,12 @@ private fun DebtRepaymentBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Update account balance", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                        Text(tr("Update account balance"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
                         Text(
                             text = if (debt.direction == "LENT") {
-                                "Records Income on selected account"
+                                tr("Records Income on selected account")
                             } else {
-                                "Records Expense on selected account"
+                                tr("Records Expense on selected account")
                             },
                             fontSize = 11.sp,
                             color = MutedSlate,
@@ -934,7 +990,7 @@ private fun DebtRepaymentBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 Spacer(Modifier.width(8.dp))
                 Button(
                     enabled = parsedAmount > 0L,
@@ -942,7 +998,7 @@ private fun DebtRepaymentBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Confirm Repayment", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Confirm Repayment"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

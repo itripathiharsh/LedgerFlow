@@ -1,0 +1,9 @@
+Reminders with a sense of humour: save last dates for card bills, EMIs, premiums and tax, and get budget and weekly alerts in Hinglish, Hindi or English, or plain. Turn them on in Settings.
+Category suggestions learned from your own records, with one tap to confirm a payment.
+Forecast stories on Home show where your money is heading, and can be shared with amounts hidden.
+Split a bill with friends, and pay or ask for money through your UPI app or a QR code.
+Import bank statement PDFs, including password-protected ones. Check the preview before saving.
+Automatic backup to a folder you choose, with older copies and an optional password.
+Hindi is now available in Settings. Widgets and some messages are still in English.
+Money fixes: debt and goal totals follow their records, amounts typed with a comma are read correctly, and auto-pay asks before recording several missed months.
+Backup, import and chart fixes: removed accounts are kept in backups, imports add the accounts they name, and monthly figures use whole months.

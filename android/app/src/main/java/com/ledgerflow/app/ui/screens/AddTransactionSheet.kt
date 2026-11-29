@@ -62,6 +62,7 @@ import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.CalculatorEngine
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.MagicRuleEngine
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.MoneyFormatter
 import kotlin.math.abs
 import com.ledgerflow.app.ui.LedgerViewModel
@@ -144,7 +145,14 @@ fun AddTransactionScreen(
         selectableCategories.firstOrNull { it.name.equals("General", ignoreCase = true) }?.id
             ?: selectableCategories.firstOrNull()?.id
     }
-    val effectivePrimaryId = selectedCategoryIds.firstOrNull() ?: autoMatch.categoryId ?: defaultCategoryId
+    // What the user chose last time for this payee; a saved rule still wins.
+    val suggester by vm.categorySuggester.collectAsState()
+    val suggestedId = remember(suggester, merchant, note, txType, selectableCategories) {
+        suggester?.suggest(merchant, txType, note)?.categoryId
+            ?.takeIf { id -> selectableCategories.any { it.id == id } }
+    }
+    val effectivePrimaryId = selectedCategoryIds.firstOrNull()
+        ?: autoMatch.categoryId ?: suggestedId ?: defaultCategoryId
     val effectiveCatIds = if (selectedCategoryIds.isNotEmpty()) selectedCategoryIds.toSet() else setOfNotNull(effectivePrimaryId)
 
     BoxWithConstraints(
@@ -172,12 +180,12 @@ fun AddTransactionScreen(
                     .clip(CircleShape)
                     .background(SlateTint),
             ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = SlateInk)
+                Icon(Icons.Outlined.Close, contentDescription = tr("Close"), tint = SlateInk)
             }
 
             Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(999.dp), color = SlateTint) {
                 Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf("EXPENSE" to "Expense", "INCOME" to "Income", "TRANSFER" to "Transfer").forEach { (key, title) ->
+                    listOf("EXPENSE" to tr("Expense"), "INCOME" to tr("Income"), "TRANSFER" to tr("Transfer")).forEach { (key, title) ->
                         val active = txType == key
                         Surface(
                             onClick = {
@@ -217,7 +225,7 @@ fun AddTransactionScreen(
 
             // Hero Amount Card
             CleanCard(padding = 16.dp) {
-                Text("Amount in $currency", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                Text(tr("Amount in %s", currency), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Spacer(Modifier.height(6.dp))
                 val signPrefix = when (txType) {
                     "EXPENSE" -> "-"
@@ -271,7 +279,7 @@ fun AddTransactionScreen(
                         shape = RoundedCornerShape(999.dp),
                         color = RoseSoft,
                     ) {
-                        Text("Clear", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                        Text(tr("Clear"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     }
                 }
             }
@@ -281,8 +289,8 @@ fun AddTransactionScreen(
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it },
-                    label = { Text("Merchant / Payee") },
-                    placeholder = { Text("Merchant or payee name") },
+                    label = { Text(tr("Merchant / Payee")) },
+                    placeholder = { Text(tr("Merchant or payee name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -291,11 +299,11 @@ fun AddTransactionScreen(
                 DateTimeField(epochMs = occurredAt, onChange = { occurredAt = it })
                 Spacer(Modifier.height(10.dp))
 
-                Text("Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                Text(tr("Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Spacer(Modifier.height(4.dp))
                 if (accounts.isEmpty()) {
                     Text(
-                        text = "No accounts available — add an account in the Hub tab.",
+                        text = tr("No accounts available — add an account in the Hub tab."),
                         fontSize = 12.sp,
                         color = RoseOutflow,
                     )
@@ -314,7 +322,7 @@ fun AddTransactionScreen(
                     accounts.firstOrNull { it.id == selectedAccountId }?.let { chosen ->
                         val owed = AccountTypeCatalog.showsAsOwed(chosen.accountType, chosen.balanceMinor)
                         Text(
-                            text = (if (owed) "Owed " else "Balance ") + MoneyFormatter.formatMinor(
+                            text = (if (owed) tr("Owed ") else tr("Balance ")) + MoneyFormatter.formatMinor(
                                 if (owed) abs(chosen.balanceMinor) else chosen.balanceMinor, chosen.currency,
                                 masked = vault.hideBalances,
                             ),
@@ -326,10 +334,10 @@ fun AddTransactionScreen(
 
                 if (txType == "TRANSFER") {
                     Spacer(Modifier.height(8.dp))
-                    Text("Transfer To", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Transfer To"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Spacer(Modifier.height(4.dp))
                     if (transferTargets.isEmpty()) {
-                        Text("Add a second account to transfer between.", fontSize = 12.sp, color = RoseOutflow)
+                        Text(tr("Add a second account to transfer between."), fontSize = 12.sp, color = RoseOutflow)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         transferTargets.forEach { acc ->
@@ -349,13 +357,15 @@ fun AddTransactionScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = if (selectedCategoryIds.size > 1) "Categories (${selectedCategoryIds.size})" else "Category",
+                                text = if (selectedCategoryIds.size > 1) tr("Categories (%s)", selectedCategoryIds.size) else tr("Category"),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MutedSlate,
                             )
                             if (selectedCategoryIds.isEmpty() && autoMatch.matched) {
-                                StatusPill("Auto-Rule", EmeraldSoft, EmeraldDark)
+                                StatusPill(tr("Auto-Rule"), EmeraldSoft, EmeraldDark)
+                            } else if (selectedCategoryIds.isEmpty() && suggestedId != null) {
+                                StatusPill(tr("Suggested"), EmeraldSoft, EmeraldDark)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -371,7 +381,7 @@ fun AddTransactionScreen(
                                 border = BorderStroke(1.dp, if (multiSelectMode) EmeraldPrimary else BorderSubtle),
                             ) {
                                 Text(
-                                    text = if (multiSelectMode) "Multi: ON" else "Multi",
+                                    text = if (multiSelectMode) tr("Multi: ON") else tr("Multi"),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (multiSelectMode) EmeraldDark else MutedSlate,
@@ -393,7 +403,7 @@ fun AddTransactionScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
                                     Icon(Icons.Outlined.Add, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(13.dp))
-                                    Text("New", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
+                                    Text(tr("New"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
                                 }
                             }
                         }
@@ -405,7 +415,7 @@ fun AddTransactionScreen(
                         label = "",
                         selectedCategoryId = displaySelectedId,
                         allCategories = selectableCategories,
-                        nullOptionLabel = "Tap to browse full category tree",
+                        nullOptionLabel = tr("Tap to browse full category tree"),
                         onClick = { showCategoryPicker = true },
                     )
                     Spacer(Modifier.height(6.dp))
@@ -440,7 +450,7 @@ fun AddTransactionScreen(
                         Spacer(Modifier.height(6.dp))
                         val parentTitle = branchParentId?.let { CategoryTree.breadcrumbPath(it, catById) }.orEmpty()
                         Text(
-                            text = if (parentTitle.isNotBlank()) "Subcategories • $parentTitle" else "Subcategories",
+                            text = if (parentTitle.isNotBlank()) tr("Subcategories • %s", parentTitle) else tr("Subcategories"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MutedSlate,
@@ -480,7 +490,7 @@ fun AddTransactionScreen(
                         Spacer(Modifier.height(4.dp))
                         val names = selectedCategoryIds.mapNotNull { CategoryTree.breadcrumbPath(it, catById).ifBlank { catById[it]?.name } }.joinToString(", ")
                         Text(
-                            text = "Split evenly: $names",
+                            text = tr("Split evenly: %s", names),
                             fontSize = 11.sp,
                             color = EmeraldDark,
                             fontWeight = FontWeight.Medium,
@@ -493,14 +503,14 @@ fun AddTransactionScreen(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("Note") },
+                        label = { Text(tr("Note")) },
                         singleLine = true,
                         modifier = Modifier.weight(1.3f),
                     )
                     OutlinedTextField(
                         value = label,
                         onValueChange = { label = it },
-                        label = { Text("#Label") },
+                        label = { Text(tr("#Label")) },
                         placeholder = { Text("optional") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -514,7 +524,7 @@ fun AddTransactionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Recurring monthly payment", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                        Text(tr("Recurring monthly payment"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
                         Switch(
                             checked = recurring,
                             onCheckedChange = { recurring = it },
@@ -567,7 +577,7 @@ fun AddTransactionScreen(
                     note = note,
                     labelsCsv = label,
                     recurringMonthly = recurring,
-                    fallbackCategoryId = if (txType == "TRANSFER") null else defaultCategoryId,
+                    fallbackCategoryId = if (txType == "TRANSFER") null else suggestedId ?: defaultCategoryId,
                     selectedCategoryIds = if (txType == "TRANSFER") emptyList() else selectedCategoryIds,
                     occurredAtEpochMs = occurredAt,
                 )
@@ -581,11 +591,11 @@ fun AddTransactionScreen(
         ) {
             val transferTarget = accounts.firstOrNull { it.id == transferTargetId }
             val actionLabel = when {
-                txType == "INCOME" -> "Save Income"
+                txType == "INCOME" -> tr("Save Income")
                 txType == "TRANSFER" && transferTarget != null && AccountTypeCatalog.isLiability(transferTarget.accountType) ->
-                    "Repay ${AccountTypeCatalog.displayLabel(transferTarget.accountType)}"
-                txType == "TRANSFER" -> "Save Transfer"
-                else -> "Save Expense"
+                    tr("Repay %s", AccountTypeCatalog.displayLabel(transferTarget.accountType))
+                txType == "TRANSFER" -> tr("Save Transfer")
+                else -> tr("Save Expense")
             }
             Text(
                 text = "$actionLabel (${MoneyFormatter.formatMinor(evaluatedMinor, currency)})",
@@ -598,7 +608,7 @@ fun AddTransactionScreen(
 
     if (showCategoryPicker && txType != "TRANSFER") {
         HierarchicalCategoryPickerSheet(
-            title = if (multiSelectMode) "Select Categories" else "Select Category",
+            title = if (multiSelectMode) tr("Select Categories") else tr("Select Category"),
             categories = categories,
             kindFilter = if (txType == "INCOME") "INCOME" else "EXPENSE",
             selectedIds = effectiveCatIds,
@@ -681,7 +691,7 @@ private fun CalculatorPad(onKey: (String) -> Unit) {
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (key == "DEL") {
-                                Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = "Backspace", tint = SlateInk, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = tr("Backspace"), tint = SlateInk, modifier = Modifier.size(18.dp))
                             } else {
                                 Text(key, style = TabularStyle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
                             }

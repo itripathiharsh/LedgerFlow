@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,7 +71,7 @@ fun DatePickerModal(
                 },
             ) { Text("OK") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (title == null) {
@@ -98,7 +99,7 @@ private fun TimePickerModal(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Time", color = SlateInk) },
+        title = { Text(tr("Time"), color = SlateInk) },
         text = { TimeInput(state = state) },
         confirmButton = {
             TextButton(onClick = {
@@ -106,7 +107,7 @@ private fun TimePickerModal(
                 onDismiss()
             }) { Text("OK") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -123,21 +124,21 @@ fun DateTimeField(
     val shown = epochMs ?: System.currentTimeMillis()
     val today = PickerDates.toPickerMillis(System.currentTimeMillis())
     val dateText = if (PickerDates.toPickerMillis(shown) == today) {
-        "Today"
+        tr("Today")
     } else {
         SimpleDateFormat("d MMM yyyy", LocalConfiguration.current.locales[0]).format(Date(shown))
     }
-    val timeText = if (epochMs == null) "Now" else DateFormat.getTimeFormat(context).format(Date(shown))
+    val timeText = if (epochMs == null) tr("Now") else DateFormat.getTimeFormat(context).format(Date(shown))
 
     Column(modifier = modifier) {
-        Text("Date & time", fontSize = 12.sp, color = MutedSlate)
+        Text(tr("Date & time"), fontSize = 12.sp, color = MutedSlate)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { showDate = true }, modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)) {
-                Icon(Icons.Outlined.CalendarMonth, contentDescription = "Change date", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.CalendarMonth, contentDescription = tr("Change date"), tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
                 Text(dateText, color = SlateInk, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
             }
             OutlinedButton(onClick = { showTime = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Icon(Icons.Outlined.Schedule, contentDescription = "Change time", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Schedule, contentDescription = tr("Change time"), tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
                 Text(timeText, color = SlateInk, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
             }
         }

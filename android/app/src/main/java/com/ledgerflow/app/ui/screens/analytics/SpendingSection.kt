@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,16 +60,16 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
 
     item(key = "spend_nature") {
         val nature = bundle.spendingNature
-        ChartCard(title = "Must, need, want and debt", caption = bundle.range.label) {
+        ChartCard(title = tr("Must, need, want and debt"), caption = tr(bundle.range.label)) {
             if (nature.totalClassifiedMinor <= 0L) {
-                EmptyNote("Record spending or repayments to see this mix.")
+                EmptyNote(tr("Record spending or repayments to see this mix."))
             } else {
                 val colors = LedgerThemeColors.chartSeries
                 val parts = listOf(
-                    Triple("Must", nature.mustMinor, nature.mustRatio) to colors[0],
-                    Triple("Need", nature.needsMinor, nature.needsRatio) to colors[2],
-                    Triple("Want", nature.wantsMinor, nature.wantsRatio) to colors[3],
-                    Triple("Savings and debt", nature.savingsAndDebtMinor, nature.savingsRatio) to colors[4],
+                    Triple(tr("Must"), nature.mustMinor, nature.mustRatio) to colors[0],
+                    Triple(tr("Need"), nature.needsMinor, nature.needsRatio) to colors[2],
+                    Triple(tr("Want"), nature.wantsMinor, nature.wantsRatio) to colors[3],
+                    Triple(tr("Savings and debt"), nature.savingsAndDebtMinor, nature.savingsRatio) to colors[4],
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(4.dp)),
@@ -83,7 +84,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
                     LegendRow(color, part.first, money.of(part.second), "${(part.third * 100f).toInt()}%")
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Set Must, Need or Want on each category in Categories.", fontSize = 11.sp, color = MutedSlate)
+                Text(tr("Set Must, Need or Want on each category in Categories."), fontSize = 11.sp, color = MutedSlate)
             }
         }
     }
@@ -102,28 +103,28 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
         val nature = bundle.spendingNature
         val health = bundle.financialHealth
         ChartCard(
-            title = "Daily average",
+            title = tr("Daily average"),
             headline = money.of(health.avgDailySpendMinor),
-            caption = bundle.range.label,
+            caption = tr(bundle.range.label),
         ) {
             val largest = maxOf(nature.weekdaySpendMinor, nature.weekendSpendMinor).coerceAtLeast(1L)
             BarRow(
-                "Weekdays", money.of(nature.weekdaySpendMinor),
+                tr("Weekdays"), money.of(nature.weekdaySpendMinor),
                 nature.weekdaySpendMinor.toFloat() / largest, LedgerThemeColors.chartSeries[2],
             )
             BarRow(
-                "Weekends", money.of(nature.weekendSpendMinor),
+                tr("Weekends"), money.of(nature.weekendSpendMinor),
                 nature.weekendSpendMinor.toFloat() / largest, LedgerThemeColors.chartSeries[2],
             )
             Spacer(Modifier.height(8.dp))
-            FigureRow(Figure("Scheduled bills per year", money.of(health.annualizedSubscriptionsMinor)))
+            FigureRow(Figure(tr("Scheduled bills per year"), money.of(health.annualizedSubscriptionsMinor)))
         }
     }
 
     val merchants = bundle.spendingNature.topMerchants
     if (merchants.isNotEmpty()) {
         item(key = "spend_merchants") {
-            ChartCard(title = "Top places", caption = bundle.range.label) {
+            ChartCard(title = tr("Top places"), caption = tr(bundle.range.label)) {
                 val largest = merchants.maxOf { it.amountMinor }.coerceAtLeast(1L)
                 ShortList(merchants, limit = 5) { merchant ->
                     BarRow(
@@ -171,12 +172,12 @@ private fun BreakdownCard(bundle: AnalyticsBundle, data: SpendingData, money: Mo
         }
     }
 
-    ChartCard(title = "Spending by category", caption = range.label) {
+    ChartCard(title = tr("Spending by category"), caption = tr(range.label)) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Categories", "Subcategories", "Labels").forEachIndexed { index, label ->
+            listOf(tr("Categories"), tr("Subcategories"), tr("Labels")).forEachIndexed { index, label ->
                 FilterChip(
                     selected = mode == index,
                     onClick = {
@@ -195,7 +196,7 @@ private fun BreakdownCard(bundle: AnalyticsBundle, data: SpendingData, money: Mo
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AssistChip(onClick = { drillParentId = null }, label = { Text("‹ All categories", fontSize = 12.sp) })
+                AssistChip(onClick = { drillParentId = null }, label = { Text(tr("‹ All categories"), fontSize = 12.sp) })
                 trail.forEach { crumb ->
                     FilterChip(
                         selected = crumb.id == parent,
@@ -212,8 +213,8 @@ private fun BreakdownCard(bundle: AnalyticsBundle, data: SpendingData, money: Mo
             totalMinor = total,
             currency = money.currency,
             masked = data.masked,
-            centerSubtitle = "Spent",
-            emptyMessage = "No spending recorded in this period.",
+            centerSubtitle = tr("Spent"),
+            emptyMessage = tr("No spending recorded in this period."),
         )
 
         if (mode == 0) {
@@ -226,7 +227,7 @@ private fun BreakdownCard(bundle: AnalyticsBundle, data: SpendingData, money: Mo
             }
             if (drillable.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Look inside", fontSize = 12.sp, color = MutedSlate)
+                Text(tr("Look inside"), fontSize = 12.sp, color = MutedSlate)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +272,7 @@ private fun breakdownWithin(
         val category = categoryById[id]
         BreakdownItem(
             id = id,
-            name = if (id == parentId) "${category?.name ?: "Other"} (not in a subcategory)" else category?.name ?: "Other",
+            name = if (id == parentId) tr("%s (not in a subcategory)", category?.name ?: "Other") else category?.name ?: tr("Other"),
             colorHex = category?.colorHex ?: "#059669",
             amountMinor = amount,
             txCount = counts[id] ?: 0,

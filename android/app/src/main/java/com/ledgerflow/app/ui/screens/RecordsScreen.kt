@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.domain.countOf
@@ -118,8 +120,8 @@ fun RecordsScreen(
         transactions.filter { it.txType == "EXPENSE" && CashFlow.counts(it) }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
     }
 
-    val dayFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.US) }
-    val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.US) }
+    val dayFormat = remember { SimpleDateFormat("EEE, MMM d", I18n.dateLocale()) }
+    val timeFormat = remember { SimpleDateFormat("h:mm a", I18n.dateLocale()) }
     val grouped = remember(transactions) {
         transactions.groupBy { dayFormat.format(Date(it.occurredAtEpochMs)) }
     }
@@ -133,12 +135,12 @@ fun RecordsScreen(
     ) {
         item {
             ScreenHeader(
-                title = "Records",
+                title = tr("Records"),
                 subtitle = countOf(transactions.size, "record"),
                 onNavigate = onOpenDrawer,
             ) {
                 IconButton(onClick = { showRulesDialog = true }) {
-                    Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Auto-category rules", tint = SlateInk)
+                    Icon(Icons.Outlined.AutoFixHigh, contentDescription = tr("Auto-category rules"), tint = SlateInk)
                 }
             }
         }
@@ -148,12 +150,12 @@ fun RecordsScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { vm.setSearchQuery(it) },
-                placeholder = { Text("Search merchants, notes, labels", fontSize = 14.sp, color = MutedSlate) },
+                placeholder = { Text(tr("Search merchants, notes, labels"), fontSize = 14.sp, color = MutedSlate) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MutedSlate) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { vm.setSearchQuery("") }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
+                            Icon(Icons.Outlined.Clear, contentDescription = tr("Clear search"))
                         }
                     }
                 },
@@ -165,14 +167,14 @@ fun RecordsScreen(
 
         // Filter Chips
         item {
-            val pendingLabel = if (pendingReview.isNotEmpty()) "Pending (${pendingReview.size})" else "Pending"
+            val pendingLabel = if (pendingReview.isNotEmpty()) tr("Pending (%s)", pendingReview.size) else tr("Pending")
             val filters = listOf(
-                "ALL" to "All",
+                "ALL" to tr("All"),
                 "PENDING_REVIEW" to pendingLabel,
-                "AUTO" to "Auto-Detected",
-                "MANUAL" to "Manual",
-                "PLANNED" to "Planned",
-                "IMPORT" to "Imported",
+                "AUTO" to tr("Auto-Detected"),
+                "MANUAL" to tr("Manual"),
+                "PLANNED" to tr("Planned"),
+                "IMPORT" to tr("Imported"),
             )
             Row(
                 modifier = Modifier
@@ -201,21 +203,22 @@ fun RecordsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    KpiCol("Income", MoneyFormatter.formatMinor(inflow, baseCurrency, showPlus = true, masked = masked), EmeraldDark)
-                    KpiCol("Spending", MoneyFormatter.formatMinor(-outflow, baseCurrency, masked = masked), RoseOutflow)
-                    KpiCol("Net", MoneyFormatter.formatMinor(inflow - outflow, baseCurrency, showPlus = true, masked = masked), SlateInk)
+                    KpiCol(tr("Income"), MoneyFormatter.formatMinor(inflow, baseCurrency, showPlus = true, masked = masked), EmeraldDark)
+                    KpiCol(tr("Spending"), MoneyFormatter.formatMinor(-outflow, baseCurrency, masked = masked), RoseOutflow)
+                    KpiCol(tr("Net"), MoneyFormatter.formatMinor(inflow - outflow, baseCurrency, showPlus = true, masked = masked), SlateInk)
                 }
             }
         }
 
         if (grouped.isEmpty()) {
             item {
-                EmptyPlaceholder("No matching records", "Try clearing filters or add a new transaction.")
+                EmptyPlaceholder(tr("No matching records"), tr("Try clearing filters or add a new transaction."))
             }
         } else {
             grouped.forEach { (dayLabel, itemsInDay) ->
                 item(key = "hdr_$dayLabel") {
-                    val dayNet = itemsInDay.sumOf {
+                    // Counted the same way as the totals above.
+                    val dayNet = itemsInDay.filter { CashFlow.counts(it) }.sumOf {
                         val signed = when (it.txType) {
                             "INCOME" -> abs(it.amountMinor)
                             "EXPENSE" -> -abs(it.amountMinor)
@@ -231,7 +234,7 @@ fun RecordsScreen(
                     ) {
                         Text(dayLabel.uppercase(Locale.US), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
                         Text(
-                            text = "Net ${MoneyFormatter.formatMinor(dayNet, baseCurrency, showPlus = true, masked = masked)}",
+                            text = tr("Net %s", MoneyFormatter.formatMinor(dayNet, baseCurrency, showPlus = true, masked = masked)),
                             style = TabularStyle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -250,9 +253,15 @@ fun RecordsScreen(
                             val cat = assignedCats.firstOrNull() ?: catMap[tx.categoryId]
                             val accLabel = allAccounts.accountLabel(tx.accountId)
                             val catLabel = if (isPending) {
-                                "Needs category"
+                                tr("Needs category")
                             } else {
-                                assignedCats.map { it.name }.distinct().joinToString(" + ").ifBlank { cat?.name ?: tx.txType }
+                                assignedCats.map { it.name }.distinct().joinToString(" + ").ifBlank {
+                                    cat?.name ?: when (tx.txType) {
+                                        "INCOME" -> tr("Income")
+                                        "TRANSFER" -> tr("Transfer")
+                                        else -> tr("Expense")
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier
@@ -270,7 +279,7 @@ fun RecordsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = tx.merchant.ifBlank { cat?.name ?: "No description" },
+                                            text = tx.merchant.ifBlank { cat?.name ?: tr("No description") },
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = SlateInk,
@@ -278,7 +287,7 @@ fun RecordsScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         if (tx.autoRuleApplied) {
-                                            StatusPill("Auto-Rule", EmeraldSoft, EmeraldDark)
+                                            StatusPill(tr("Auto-Rule"), EmeraldSoft, EmeraldDark)
                                         }
                                     }
                                     if (tx.spendingPurpose.isNotBlank()) {
@@ -297,7 +306,7 @@ fun RecordsScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         SourceTagBadge(tx.sourceTag, tx.paymentAppName)
                                         if (isPending) {
-                                            StatusPill("Pending Review", AmberSoft, AmberWarn)
+                                            StatusPill(tr("Pending Review"), AmberSoft, AmberWarn)
                                         }
                                         if (tx.labelsCsv.isNotBlank()) {
                                             StatusPill("#${tx.labelsCsv.split(',').first()}", SlateTint, MutedSlate)
@@ -331,8 +340,10 @@ fun RecordsScreen(
         }
     }
 
+    val suggester by vm.categorySuggester.collectAsState()
     editingTx?.let { target ->
         ReviewTransactionBottomSheet(
+            suggester = suggester,
             tx = target,
             accounts = accounts + allAccounts.removedAccountsOf(target),
             categories = categories,
@@ -368,18 +379,18 @@ fun RecordsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow) },
-            title = { Text("Delete \"${tx.merchant}\"?") },
-            text = { Text("The record is removed and the account balance is adjusted.") },
+            title = { Text(tr("Delete \"%s\"?", tx.merchant)) },
+            text = { Text(tr("The record is removed and the account balance is adjusted.")) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTransaction(tx.id)
                     pendingDelete = null
                 }) {
-                    Text("Delete", color = RoseOutflow, fontWeight = FontWeight.Bold)
+                    Text(tr("Delete"), color = RoseOutflow, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -392,12 +403,12 @@ fun RecordsScreen(
 
         AlertDialog(
             onDismissRequest = { showRulesDialog = false },
-            title = { Text("Auto-Category Rules") },
+            title = { Text(tr("Auto-Category Rules")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Automatically assign categories when merchant or note text matches keywords.", fontSize = 12.sp, color = MutedSlate)
+                    Text(tr("Automatically assign categories when merchant or note text matches keywords."), fontSize = 12.sp, color = MutedSlate)
                     if (magicRules.isEmpty()) {
-                        Text("No rules saved yet.", fontSize = 12.sp, color = MutedSlate)
+                        Text(tr("No rules saved yet."), fontSize = 12.sp, color = MutedSlate)
                     } else {
                         magicRules.take(5).forEach { r ->
                             Surface(shape = RoundedCornerShape(10.dp), color = SlateTint, modifier = Modifier.fillMaxWidth()) {
@@ -408,7 +419,7 @@ fun RecordsScreen(
                                 ) {
                                     val catTrail = r.targetCategoryId?.let {
                                         com.ledgerflow.app.domain.CategoryTree.breadcrumbPath(it, catMap).ifBlank { catMap[it]?.name }
-                                    } ?: "Rule"
+                                    } ?: tr("Rule")
                                     Text(
                                         text = "\"${r.matchPattern}\" → $catTrail",
                                         fontSize = 12.sp,
@@ -418,13 +429,13 @@ fun RecordsScreen(
                                     )
                                     IconButton(onClick = {
                                         pendingDeleteConfirm = PendingDelete(
-                                            title = "Delete this rule?",
-                                            message = "New entries matching \"${r.matchPattern}\" are no longer categorised automatically.",
+                                            title = tr("Delete this rule?"),
+                                            message = tr("New entries matching \"%s\" are no longer categorised automatically.", r.matchPattern),
                                         ) { vm.deleteMagicRule(r.id) }
                                     }) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Delete rule",
+                                            contentDescription = tr("Delete rule"),
                                             tint = RoseOutflow,
                                         )
                                     }
@@ -435,20 +446,20 @@ fun RecordsScreen(
                     OutlinedTextField(
                         value = newPattern,
                         onValueChange = { newPattern = it },
-                        label = { Text("Keyword match (pipe-separated)") },
+                        label = { Text(tr("Keyword match (pipe-separated)")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = newLabel,
                         onValueChange = { newLabel = it },
-                        label = { Text("Optional tag") },
+                        label = { Text(tr("Optional tag")) },
                         singleLine = true,
                     )
                     com.ledgerflow.app.ui.components.HierarchicalCategorySelectorField(
-                        label = "Target Category",
+                        label = tr("Target Category"),
                         selectedCategoryId = selectedCatId,
                         allCategories = categories,
-                        nullOptionLabel = "Select target category",
+                        nullOptionLabel = tr("Select target category"),
                         onClick = { showRuleCatPicker = true },
                     )
                 }
@@ -460,16 +471,16 @@ fun RecordsScreen(
                         vm.addMagicRule(newPattern, selectedCatId, newLabel)
                         showRulesDialog = false
                     },
-                ) { Text("Save Rule", color = EmeraldPrimary, fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Save Rule"), color = EmeraldPrimary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showRulesDialog = false }) { Text("Close") }
+                TextButton(onClick = { showRulesDialog = false }) { Text(tr("Close")) }
             },
         )
 
         if (showRuleCatPicker) {
             com.ledgerflow.app.ui.components.HierarchicalCategoryPickerSheet(
-                title = "Rule Target Category",
+                title = tr("Rule Target Category"),
                 categories = categories,
                 kindFilter = null,
                 selectedIds = listOfNotNull(selectedCatId).toSet(),

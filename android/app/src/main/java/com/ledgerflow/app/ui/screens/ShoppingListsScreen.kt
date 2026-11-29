@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.domain.countOf
@@ -193,7 +194,7 @@ fun ShoppingListsScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
         ) {
             item {
-                ScreenHeader(title = "Shopping lists", onNavigate = onOpenDrawer)
+                ScreenHeader(title = tr("Shopping lists"), onNavigate = onOpenDrawer)
             }
 
             if (lists.isEmpty()) {
@@ -206,14 +207,14 @@ fun ShoppingListsScreen(
                             CategoryIconBadge("checklist", "#059669", size = 54.dp)
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "Plan before you shop",
+                                text = tr("Plan before you shop"),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = SlateInk,
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Track items with structured quantities, units, and estimated total prices, then log completed items as an expense without losing your checklist.",
+                                text = tr("Track items with structured quantities, units, and estimated total prices, then log completed items as an expense without losing your checklist."),
                                 fontSize = 13.sp,
                                 color = MutedSlate,
                             )
@@ -225,7 +226,7 @@ fun ShoppingListsScreen(
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Create Checklist", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Create Checklist"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -275,7 +276,7 @@ fun ShoppingListsScreen(
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
                                         if (!list.lastConvertedTxId.isNullOrBlank()) {
-                                            StatusPill("Logged", EmeraldSoft, EmeraldDark)
+                                            StatusPill(tr("Logged"), EmeraldSoft, EmeraldDark)
                                         }
                                     }
                                     Text(
@@ -297,7 +298,7 @@ fun ShoppingListsScreen(
                                         color = SlateInk,
                                     )
                                     Text(
-                                        text = "${summary.checkedItems}/${summary.totalItems} done",
+                                        text = tr("%s/%s done", summary.checkedItems, summary.totalItems),
                                         style = TabularStyle,
                                         fontSize = 11.sp,
                                         color = EmeraldPrimary,
@@ -310,7 +311,7 @@ fun ShoppingListsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Delete checklist",
+                                        contentDescription = tr("Delete checklist"),
                                         tint = MutedSlate,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -372,7 +373,7 @@ fun ShoppingListsScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             IconButton(onClick = { activeListId = null }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SlateInk)
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr("Back"), tint = SlateInk)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -405,14 +406,14 @@ fun ShoppingListsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.ClearAll,
-                                        contentDescription = "Clear checklist",
+                                        contentDescription = tr("Clear checklist"),
                                         tint = MutedSlate,
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }
                             }
                             IconButton(onClick = { showAddItemSheet = true }) {
-                                Icon(Icons.Outlined.Add, contentDescription = "Add item", tint = EmeraldPrimary)
+                                Icon(Icons.Outlined.Add, contentDescription = tr("Add item"), tint = EmeraldPrimary)
                             }
                         }
                     }
@@ -427,7 +428,7 @@ fun ShoppingListsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text("Estimated total", fontSize = 12.sp, color = MutedSlate)
+                                Text(tr("Estimated total"), fontSize = 12.sp, color = MutedSlate)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency),
@@ -439,13 +440,13 @@ fun ShoppingListsScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 StatusPill(
-                                    text = "${summary.checkedItems}/${summary.totalItems} Completed",
+                                    text = tr("%s/%s Completed", summary.checkedItems, summary.totalItems),
                                     containerColor = EmeraldSoft,
                                     contentColor = EmeraldDark,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "${summary.uncheckedItems} remaining",
+                                    text = tr("%s remaining", summary.uncheckedItems),
                                     style = TabularStyle,
                                     fontSize = 11.sp,
                                     color = MutedSlate,
@@ -470,14 +471,14 @@ fun ShoppingListsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "Done: ${if (masked) "••••" else MoneyFormatter.formatMinor(summary.checkedTotalMinor, baseCurrency)}",
+                                    text = tr("Done: %s", if (masked) "••••" else MoneyFormatter.formatMinor(summary.checkedTotalMinor, baseCurrency)),
                                     style = TabularStyle,
                                     fontSize = 11.sp,
                                     color = EmeraldDark,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "Remaining: ${if (masked) "••••" else MoneyFormatter.formatMinor(summary.remainingTotalMinor, baseCurrency)}",
+                                    text = tr("Remaining: %s", if (masked) "••••" else MoneyFormatter.formatMinor(summary.remainingTotalMinor, baseCurrency)),
                                     style = TabularStyle,
                                     fontSize = 11.sp,
                                     color = MutedSlate,
@@ -495,10 +496,10 @@ fun ShoppingListsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text("No items in this checklist", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                                Text(tr("No items in this checklist"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Add items with quantity, unit (kg, litre, pack, custom), and estimated total price.",
+                                    text = tr("Add items with quantity, unit (kg, litre, pack, custom), and estimated total price."),
                                     fontSize = 12.sp,
                                     color = MutedSlate,
                                 )
@@ -510,7 +511,7 @@ fun ShoppingListsScreen(
                                 ) {
                                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Add First Item", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("Add First Item"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -519,7 +520,7 @@ fun ShoppingListsScreen(
                     if (remainingItems.isNotEmpty()) {
                         item {
                             Text(
-                                text = "To buy (${remainingItems.size})",
+                                text = tr("To buy (%s)", remainingItems.size),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
@@ -535,8 +536,8 @@ fun ShoppingListsScreen(
                                 onEdit = { editingItem = item },
                                 onDelete = {
                                     pendingDeleteConfirm = PendingDelete(
-                                        title = "Delete \"${item.name}\"?",
-                                        message = "The item is removed from this list.",
+                                        title = tr("Delete \"%s\"?", item.name),
+                                        message = tr("The item is removed from this list."),
                                     ) { vm.deleteShoppingItem(item.id) }
                                 },
                             )
@@ -553,7 +554,7 @@ fun ShoppingListsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Completed (${checkedItems.size})",
+                                    text = tr("Completed (%s)", checkedItems.size),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.6.sp,
@@ -561,10 +562,10 @@ fun ShoppingListsScreen(
                                 )
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { vm.clearCompletedShoppingItems(activeList.id) }) {
-                                    Text("Clear done", fontSize = 12.sp, color = MutedSlate)
+                                    Text(tr("Clear done"), fontSize = 12.sp, color = MutedSlate)
                                 }
                                 TextButton(onClick = { checkedExpanded = !checkedExpanded }) {
-                                    Text(if (checkedExpanded) "Hide" else "Show", fontSize = 11.sp, color = MutedSlate)
+                                    Text(if (checkedExpanded) tr("Hide") else tr("Show"), fontSize = 11.sp, color = MutedSlate)
                                     Icon(
                                         imageVector = if (checkedExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                                         contentDescription = null,
@@ -584,8 +585,8 @@ fun ShoppingListsScreen(
                                     onEdit = { editingItem = item },
                                     onDelete = {
                                     pendingDeleteConfirm = PendingDelete(
-                                        title = "Delete \"${item.name}\"?",
-                                        message = "The item is removed from this list.",
+                                        title = tr("Delete \"%s\"?", item.name),
+                                        message = tr("The item is removed from this list."),
                                     ) { vm.deleteShoppingItem(item.id) }
                                 },
                                 )
@@ -625,12 +626,12 @@ fun ShoppingListsScreen(
                             val estToLog = if (hasChecked) summary.checkedTotalMinor else summary.estimatedTotalMinor
                             val label = if (hasChecked) {
                                 if (estToLog > 0L) {
-                                    "Convert ${checkedItems.size} Completed (${if (masked) "••••" else MoneyFormatter.formatMinor(estToLog, baseCurrency)})"
+                                    tr("Convert %s Completed (%s)", checkedItems.size, if (masked) "••••" else MoneyFormatter.formatMinor(estToLog, baseCurrency))
                                 } else {
-                                    "Convert ${checkedItems.size} Completed to Expense"
+                                    tr("Convert %s Completed to Expense", checkedItems.size)
                                 }
                             } else {
-                                "Convert Entire List (${countOf(listItems.size, "item")})"
+                                tr("Convert Entire List (%s)", countOf(listItems.size, "item"))
                             }
                             Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OnEmerald)
                         }
@@ -643,7 +644,7 @@ fun ShoppingListsScreen(
                                 modifier = Modifier.align(Alignment.CenterHorizontally),
                             ) {
                                 Text(
-                                    text = "Or convert entire list (${countOf(listItems.size, "item")} • ${if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency)})",
+                                    text = tr("Or convert entire list (%s • %s)", countOf(listItems.size, "item"), if (masked) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, baseCurrency)),
                                     fontSize = 11.sp,
                                     color = EmeraldDark,
                                     fontWeight = FontWeight.SemiBold,
@@ -661,10 +662,10 @@ fun ShoppingListsScreen(
         AlertDialog(
             onDismissRequest = { listPendingDelete = null },
             containerColor = SurfaceCard,
-            title = { Text("Delete \"${target.title}\"?", color = SlateInk) },
+            title = { Text(tr("Delete \"%s\"?", target.title), color = SlateInk) },
             text = {
                 Text(
-                    "This removes the checklist and its items from Shopping Lists. Logged expenses in Records are kept safely.",
+                    tr("This removes the checklist and its items from Shopping Lists. Logged expenses in Records are kept safely."),
                     color = MutedSlate,
                     fontSize = 13.sp,
                 )
@@ -678,11 +679,11 @@ fun ShoppingListsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Delete", color = OnRose, fontWeight = FontWeight.Bold)
+                    Text(tr("Delete"), color = OnRose, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { listPendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { listPendingDelete = null }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -692,10 +693,10 @@ fun ShoppingListsScreen(
         AlertDialog(
             onDismissRequest = { showClearChecklistConfirm = false },
             containerColor = SurfaceCard,
-            title = { Text("Clear all items in \"${activeList.title}\"?", color = SlateInk) },
+            title = { Text(tr("Clear all items in \"%s\"?", activeList.title), color = SlateInk) },
             text = {
                 Text(
-                    "Removes all items from this checklist. The checklist container stays ready to reuse.",
+                    tr("Removes all items from this checklist. The checklist container stays ready to reuse."),
                     color = MutedSlate,
                     fontSize = 13.sp,
                 )
@@ -708,11 +709,11 @@ fun ShoppingListsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Clear All", color = OnRose, fontWeight = FontWeight.Bold)
+                    Text(tr("Clear All"), color = OnRose, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearChecklistConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showClearChecklistConfirm = false }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -883,7 +884,7 @@ private fun ShoppingItemRow(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
-                    contentDescription = "Edit ${item.name}",
+                    contentDescription = tr("Edit %s", item.name),
                     tint = MutedSlate,
                     modifier = Modifier.size(16.dp),
                 )
@@ -894,7 +895,7 @@ private fun ShoppingItemRow(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Remove ${item.name}",
+                    contentDescription = tr("Remove %s", item.name),
                     tint = RoseOutflow.copy(alpha = 0.8f),
                     modifier = Modifier.size(16.dp),
                 )
@@ -937,21 +938,21 @@ private fun NewShoppingListBottomSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("New Shopping List", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(tr("New Shopping List"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("List Name") },
-                placeholder = { Text("e.g. Weekly Groceries, Home Hardware") },
+                label = { Text(tr("List Name")) },
+                placeholder = { Text(tr("e.g. Weekly Groceries, Home Hardware")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             )
             HierarchicalCategorySelectorField(
-                label = "Default Expense Category",
+                label = tr("Default Expense Category"),
                 selectedCategoryId = selectedCategoryId,
                 allCategories = expenseCats,
-                nullOptionLabel = "None selected",
+                nullOptionLabel = tr("None selected"),
                 onClick = { showCatPicker = true },
             )
             Button(
@@ -963,19 +964,19 @@ private fun NewShoppingListBottomSheet(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
             ) {
-                Text("Create Checklist", fontWeight = FontWeight.Bold, color = OnEmerald)
+                Text(tr("Create Checklist"), fontWeight = FontWeight.Bold, color = OnEmerald)
             }
         }
     }
 
     if (showCatPicker) {
         HierarchicalCategoryPickerSheet(
-            title = "Default Checklist Category",
+            title = tr("Default Checklist Category"),
             categories = expenseCats,
             kindFilter = "EXPENSE",
             selectedIds = listOfNotNull(selectedCategoryId).toSet(),
             multiSelect = false,
-            nullOptionLabel = "No default category",
+            nullOptionLabel = tr("No default category"),
             nullSelected = selectedCategoryId == null,
             onSelectNull = { selectedCategoryId = null },
             onSelectSingle = { selectedCategoryId = it.id },
@@ -1046,7 +1047,7 @@ private fun ShoppingItemEditorBottomSheet(
         if (priceText.isBlank()) 0L
         else (MoneyFormatter.parseDecimalToMinor(priceText, baseCurrency) ?: -1L)
     }
-    val priceError = if (priceText.isNotBlank() && parsedPriceMinor < 0L) "Enter a valid price" else null
+    val priceError = if (priceText.isNotBlank() && parsedPriceMinor < 0L) tr("Enter a valid price") else null
     val canSubmit = !isSaving && name.isNotBlank() && qtyError == null && priceError == null
 
     fun submit(keepOpen: Boolean) {
@@ -1086,7 +1087,7 @@ private fun ShoppingItemEditorBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (editingItem == null) "Add Shopping Item" else "Edit Item",
+                text = if (editingItem == null) tr("Add Shopping Item") else tr("Edit Item"),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = SlateInk,
@@ -1096,8 +1097,8 @@ private fun ShoppingItemEditorBottomSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Item Name") },
-                placeholder = { Text("Milk, Bread, Rice...") },
+                label = { Text(tr("Item Name")) },
+                placeholder = { Text(tr("Milk, Bread, Rice...")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 shape = RoundedCornerShape(12.dp),
@@ -1106,7 +1107,7 @@ private fun ShoppingItemEditorBottomSheet(
 
             // B. Quantity + Unit Selector
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Quantity & Unit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                Text(tr("Quantity & Unit"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1115,19 +1116,9 @@ private fun ShoppingItemEditorBottomSheet(
                     OutlinedTextField(
                         value = qtyText,
                         onValueChange = { raw ->
-                            val filtered = buildString {
-                                var seenDot = false
-                                raw.forEach { ch ->
-                                    if (ch.isDigit()) append(ch)
-                                    else if (ch == '.' && !seenDot) {
-                                        seenDot = true
-                                        append(ch)
-                                    }
-                                }
-                            }
-                            qtyText = filtered
+                            qtyText = MoneyFormatter.sanitizeDecimalInput(raw, maxDecimalsOverride = 3)
                         },
-                        label = { Text("Qty") },
+                        label = { Text(tr("Qty")) },
                         placeholder = { Text("1") },
                         isError = qtyError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
@@ -1152,13 +1143,13 @@ private fun ShoppingItemEditorBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column {
-                                Text("Unit", fontSize = 10.sp, color = MutedSlate)
+                                Text(tr("Unit"), fontSize = 10.sp, color = MutedSlate)
                                 Text(
                                     text = when {
                                         selectedUnit == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL ->
-                                            customUnitText.ifBlank { "Custom unit" }
+                                            customUnitText.ifBlank { tr("Custom unit") }
                                         selectedUnit.isNotBlank() -> selectedUnit
-                                        else -> "None"
+                                        else -> tr("None")
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1167,7 +1158,7 @@ private fun ShoppingItemEditorBottomSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Icon(Icons.Outlined.ExpandMore, contentDescription = "Choose unit", tint = MutedSlate, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.ExpandMore, contentDescription = tr("Choose unit"), tint = MutedSlate, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -1189,7 +1180,7 @@ private fun ShoppingItemEditorBottomSheet(
                             },
                             label = {
                                 Text(
-                                    text = if (unitOption == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) "Custom" else unitOption,
+                                    text = if (unitOption == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) tr("Custom") else unitOption,
                                     fontSize = 11.sp,
                                 )
                             },
@@ -1205,8 +1196,8 @@ private fun ShoppingItemEditorBottomSheet(
                     OutlinedTextField(
                         value = customUnitText,
                         onValueChange = { customUnitText = it },
-                        label = { Text("Custom Unit") },
-                        placeholder = { Text("e.g. jar, bunch, tray, tin") },
+                        label = { Text(tr("Custom Unit")) },
+                        placeholder = { Text(tr("e.g. jar, bunch, tray, tin")) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -1218,11 +1209,11 @@ private fun ShoppingItemEditorBottomSheet(
             OutlinedTextField(
                 value = priceText,
                 onValueChange = { priceText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                label = { Text("Estimated Total Price ($baseCurrency, Optional)") },
+                label = { Text(tr("Estimated Total Price (%s, Optional)", baseCurrency)) },
                 placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                 supportingText = {
                     Text(
-                        text = priceError ?: "Total price for the entered quantity (not multiplied automatically)",
+                        text = priceError ?: tr("Total price for the entered quantity (not multiplied automatically)"),
                         fontSize = 11.sp,
                         color = if (priceError != null) RoseOutflow else MutedSlate,
                     )
@@ -1247,7 +1238,7 @@ private fun ShoppingItemEditorBottomSheet(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
                     ) {
-                        Text("Add & Next", color = EmeraldDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Add & Next"), color = EmeraldDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Button(
@@ -1258,7 +1249,7 @@ private fun ShoppingItemEditorBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 ) {
                     Text(
-                        text = if (editingItem == null) "Add Item" else "Save Item",
+                        text = if (editingItem == null) tr("Add Item") else tr("Save Item"),
                         color = OnEmerald,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -1290,7 +1281,7 @@ private fun ShoppingItemEditorBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Select Unit", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("Select Unit"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     TextButton(
                         onClick = {
                             selectedUnit = ""
@@ -1298,7 +1289,7 @@ private fun ShoppingItemEditorBottomSheet(
                             showUnitSheet = false
                         },
                     ) {
-                        Text("No Unit", fontSize = 12.sp, color = MutedSlate)
+                        Text(tr("No Unit"), fontSize = 12.sp, color = MutedSlate)
                     }
                 }
                 ShoppingUnitCatalog.unitGroups.forEach { group ->
@@ -1324,7 +1315,7 @@ private fun ShoppingItemEditorBottomSheet(
                                     },
                                     label = {
                                         Text(
-                                            text = if (u == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) "Custom..." else u,
+                                            text = if (u == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) tr("Custom...") else u,
                                             fontSize = 12.sp,
                                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         )
@@ -1408,9 +1399,9 @@ private fun ConvertShoppingExpenseBottomSheet(
                     Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = EmeraldPrimary)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Convert Basket to Expense", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("Convert Basket to Expense"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     Text(
-                        text = "${countOf(itemsToConvert.size, "item")} • Original checklist will stay saved",
+                        text = tr("%s • Original checklist will stay saved", countOf(itemsToConvert.size, "item")),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -1461,7 +1452,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                     if (estimatedSum > 0L) {
                         HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 2.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Estimated Sum", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                            Text(tr("Estimated Sum"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                             Text(
                                 text = MoneyFormatter.formatMinor(estimatedSum, baseCurrency),
                                 style = TabularStyle,
@@ -1477,7 +1468,7 @@ private fun ConvertShoppingExpenseBottomSheet(
             OutlinedTextField(
                 value = merchant,
                 onValueChange = { merchant = it },
-                label = { Text("Merchant / Expense Title") },
+                label = { Text(tr("Merchant / Expense Title")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -1489,7 +1480,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                     totalText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false)
                     duplicateDetected = false
                 },
-                label = { Text("Actual Paid Amount ($baseCurrency)") },
+                label = { Text(tr("Actual Paid Amount (%s)", baseCurrency)) },
                 placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -1498,7 +1489,7 @@ private fun ConvertShoppingExpenseBottomSheet(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Pay From Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                Text(tr("Pay From Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1518,10 +1509,10 @@ private fun ConvertShoppingExpenseBottomSheet(
             }
 
             HierarchicalCategorySelectorField(
-                label = "Expense Category",
+                label = tr("Expense Category"),
                 selectedCategoryId = selectedCategoryId,
                 allCategories = expenseCats,
-                nullOptionLabel = "Select expense category",
+                nullOptionLabel = tr("Select expense category"),
                 onClick = { showCatPicker = true },
             )
 
@@ -1533,13 +1524,13 @@ private fun ConvertShoppingExpenseBottomSheet(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "This exact checklist conversion is already saved in Records.",
+                            text = tr("This exact checklist conversion is already saved in Records."),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = AmberWarn,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = onDismiss) { Text("Close", color = SlateInk) }
+                            TextButton(onClick = onDismiss) { Text(tr("Close"), color = SlateInk) }
                             Button(
                                 onClick = {
                                     selectedAccountId?.let { accId ->
@@ -1549,7 +1540,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                                 colors = ButtonDefaults.buttonColors(containerColor = AmberWarn),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Log Again Anyway", color = OnAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Log Again Anyway"), color = OnAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1560,7 +1551,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 Spacer(Modifier.width(8.dp))
                 Button(
                     enabled = selectedAccountId != null && parsedTotal > 0L,
@@ -1574,7 +1565,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Save Expense", fontWeight = FontWeight.Bold, color = OnEmerald)
+                    Text(tr("Save Expense"), fontWeight = FontWeight.Bold, color = OnEmerald)
                 }
             }
         }
@@ -1582,7 +1573,7 @@ private fun ConvertShoppingExpenseBottomSheet(
 
     if (showCatPicker) {
         HierarchicalCategoryPickerSheet(
-            title = "Expense Category",
+            title = tr("Expense Category"),
             categories = expenseCats,
             kindFilter = "EXPENSE",
             selectedIds = listOfNotNull(selectedCategoryId).toSet(),

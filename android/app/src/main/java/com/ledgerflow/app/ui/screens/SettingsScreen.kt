@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.material.icons.outlined.Translate
+import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.ui.components.SwitchRow
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.ui.components.SettingsGroup
@@ -100,6 +102,8 @@ import com.ledgerflow.app.data.local.ClearDataSection
 import com.ledgerflow.app.data.local.SeedData
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.i18n.tr
+import androidx.compose.material.icons.outlined.Backup
 import com.ledgerflow.app.service.PayAndTrackCapture
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.NotificationAccessPrivacyDialog
@@ -140,6 +144,8 @@ private fun Context.open(intent: Intent, onFailure: () -> Unit) {
 fun SettingsScreen(
     vm: LedgerViewModel,
     onBack: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val vault by vm.vaultState.collectAsState()
@@ -151,6 +157,7 @@ fun SettingsScreen(
     val holdings by vm.holdings.collectAsState()
     val magicRules by vm.magicRules.collectAsState()
     val debts by vm.debts.collectAsState()
+    val reminders by vm.reminders.collectAsState()
     val savingsGoals by vm.savingsGoals.collectAsState()
     val shoppingLists by vm.shoppingLists.collectAsState()
     val shoppingItems by vm.shoppingItems.collectAsState()
@@ -168,6 +175,21 @@ fun SettingsScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    if (showLanguageDialog) {
+        val activity = context as? android.app.Activity
+        ChoiceDialog(
+            title = "भाषा • Language",
+            options = I18n.languages.map { Triple(it.tag, tr(it.label), null) },
+            selected = vault.appLanguage,
+            onSelect = { tag ->
+                showLanguageDialog = false
+                vm.setAppLanguage(tag)
+                activity?.recreate()
+            },
+            onDismiss = { showLanguageDialog = false },
+        )
+    }
     var showAutoLockDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
@@ -192,21 +214,21 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val fmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
+    val fmt = remember { SimpleDateFormat("MMM d, h:mm a", I18n.dateLocale()) }
     val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD")
     val normalizedTheme = ThemeModes.normalize(vault.themeMode)
     val signedIn = !vault.accessToken.isNullOrBlank()
-    val displayName = MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { "Personal profile" }
+    val displayName = MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { tr("Personal profile") }
 
     fun openNotificationSettings() {
         context.open(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
-            vm.showMessage("Open Android Settings > Notification access > LedgerFlow")
+            vm.showMessage(tr("Open Android Settings > Notification access > LedgerFlow"))
         }
     }
 
     fun export(asCsv: Boolean) {
         vm.exportAndShare(asCsv = asCsv) { intent ->
-            context.open(intent) { vm.showMessage("No app found to share the file") }
+            context.open(intent) { vm.showMessage(tr("No app found to share the file")) }
         }
     }
 
@@ -219,19 +241,19 @@ fun SettingsScreen(
     ) {
         item {
             ScreenHeader(
-                title = "Settings",
+                title = tr("Settings"),
                 onNavigate = onBack,
                 navigationIcon = Icons.AutoMirrored.Outlined.ArrowBack,
-                navigationLabel = "Back",
+                navigationLabel = tr("Back"),
             )
         }
 
         item {
-            SettingsGroup("Profile and sync") {
+            SettingsGroup(tr("Profile and sync")) {
                 ActionRow(
                     icon = Icons.Outlined.Person,
                     title = displayName,
-                    subtitle = "Edit your name",
+                    subtitle = tr("Edit your name"),
                     onClick = { showProfileDialog = true },
                 )
                 RowDivider()
@@ -239,11 +261,11 @@ fun SettingsScreen(
                     val lastSync = if (vault.lastSyncEpochMs > 0L) fmt.format(Date(vault.lastSyncEpochMs)) else "never"
                     ActionRow(
                         icon = Icons.Outlined.CloudSync,
-                        title = if (syncBusy) "Syncing…" else "Sync now",
+                        title = if (syncBusy) tr("Syncing…") else tr("Sync now"),
                         subtitle = listOfNotNull(
-                            "Last synced $lastSync",
-                            "$pending waiting".takeIf { pending > 0 },
-                            "offline".takeIf { !isOnline },
+                            tr("Last synced %s", lastSync),
+                            tr("%s waiting", pending).takeIf { pending > 0 },
+                            tr("offline").takeIf { !isOnline },
                         ).joinToString(" • "),
                         enabled = !syncBusy,
                         onClick = { vm.syncNow() },
@@ -251,15 +273,15 @@ fun SettingsScreen(
                     RowDivider()
                     ActionRow(
                         icon = Icons.AutoMirrored.Outlined.Logout,
-                        title = "Sign out",
+                        title = tr("Sign out"),
                         subtitle = vault.userEmail,
                         onClick = { vm.signOutSupabase() },
                     )
                 } else {
                     ActionRow(
                         icon = Icons.Outlined.CloudSync,
-                        title = "Sign in to cloud sync",
-                        subtitle = "Your records are only on this phone",
+                        title = tr("Sign in to cloud sync"),
+                        subtitle = tr("Your records are only on this phone"),
                         onClick = { showAuthDialog = true },
                     )
                 }
@@ -267,38 +289,51 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsGroup("Preferences") {
+            SettingsGroup(tr("Preferences")) {
                 ActionRow(
                     icon = Icons.Outlined.Payments,
-                    title = "Currency",
-                    subtitle = "For totals, budgets and reports",
+                    title = tr("Currency"),
+                    subtitle = tr("For totals, budgets and reports"),
                     value = vault.baseCurrency,
                     onClick = { showCurrencyDialog = true },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.DarkMode,
-                    title = "Theme",
+                    title = tr("Theme"),
                     value = ThemeModes.displayLabel(normalizedTheme),
                     onClick = { showThemeDialog = true },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.Translate,
+                    title = "भाषा • Language",
+                    value = I18n.languages.firstOrNull { it.tag == vault.appLanguage }?.let { tr(it.label) },
+                    onClick = { showLanguageDialog = true },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.Notifications,
+                    title = tr("Reminders and alerts"),
+                    value = if (vault.nudgesEnabled) tr("On") else tr("Off"),
+                    onClick = onOpenNotifications,
                 )
             }
         }
 
         item {
             SettingsGroup(
-                title = "Payment detection",
-                footnote = "Alerts from payment and bank apps are read on this phone, wait for your review, " +
-                    "and are never uploaded.",
+                title = tr("Payment detection"),
+                footnote = tr("Alerts from payment and bank apps are read on this phone, wait for your review, and are never uploaded."),
             ) {
                 ActionRow(
                     icon = Icons.Outlined.Notifications,
-                    title = "Notification access",
-                    subtitle = if (supportsOsListener) null else "Not available in this version",
+                    title = tr("Notification access"),
+                    subtitle = if (supportsOsListener) null else tr("Not available in this version"),
                     value = when {
-                        listenerEnabled && vault.payAndTrackEnabled -> "On"
-                        listenerEnabled -> "Paused"
-                        else -> "Off"
+                        listenerEnabled && vault.payAndTrackEnabled -> tr("On")
+                        listenerEnabled -> tr("Paused")
+                        else -> tr("Off")
                     },
                     enabled = supportsOsListener,
                     onClick = { if (listenerEnabled) openNotificationSettings() else showNotificationDisclosure = true },
@@ -307,7 +342,7 @@ fun SettingsScreen(
                     RowDivider()
                     SwitchRow(
                         icon = Icons.Outlined.Bolt,
-                        title = "Detect payments",
+                        title = tr("Detect payments"),
                         checked = vault.payAndTrackEnabled,
                         onCheckedChange = { vm.setPayAndTrackEnabled(it) },
                     )
@@ -316,11 +351,11 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsGroup("Privacy and security") {
+            SettingsGroup(tr("Privacy and security")) {
                 SwitchRow(
                     icon = Icons.Outlined.Lock,
-                    title = "App lock",
-                    subtitle = "PIN, fingerprint or screen lock",
+                    title = tr("App lock"),
+                    subtitle = tr("PIN, fingerprint or screen lock"),
                     checked = vault.appLockEnabled,
                     onCheckedChange = { enable -> if (enable) showPinDialog = true else vm.disablePinLock() },
                 )
@@ -328,18 +363,18 @@ fun SettingsScreen(
                     RowDivider()
                     ActionRow(
                         icon = Icons.Outlined.Timer,
-                        title = "Lock",
-                        value = autoLockOptions.firstOrNull { it.first == vault.autoLockSeconds }?.second,
+                        title = tr("Lock"),
+                        value = autoLockOptions.firstOrNull { it.first == vault.autoLockSeconds }?.second?.let { tr(it) },
                         onClick = { showAutoLockDialog = true },
                     )
                     RowDivider()
                     SwitchRow(
                         icon = Icons.Outlined.VisibilityOff,
-                        title = "Hide in recent apps",
+                        title = tr("Hide in recent apps"),
                         subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             null
                         } else {
-                            "This Android version also blocks screenshots"
+                            tr("This Android version also blocks screenshots")
                         },
                         checked = vault.blurInSwitcher,
                         onCheckedChange = { vm.setBlurInSwitcher(it) },
@@ -348,8 +383,8 @@ fun SettingsScreen(
                 RowDivider()
                 SwitchRow(
                     icon = Icons.Outlined.Widgets,
-                    title = "Widget balances when locked",
-                    subtitle = "Show amounts on widgets while the phone is locked",
+                    title = tr("Widget balances when locked"),
+                    subtitle = tr("Show amounts on widgets while the phone is locked"),
                     checked = vault.showWidgetsOnLockScreen,
                     onCheckedChange = { vm.setShowWidgetsOnLockScreen(it) },
                 )
@@ -357,7 +392,7 @@ fun SettingsScreen(
                     RowDivider()
                     ActionRow(
                         icon = Icons.Outlined.Campaign,
-                        title = "Ad privacy choices",
+                        title = tr("Ad privacy choices"),
                         onClick = { AdMobGate.showPrivacyChoices(context) },
                     )
                 }
@@ -365,40 +400,48 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsGroup("Your data") {
+            SettingsGroup(tr("Your data")) {
+                ActionRow(
+                    icon = Icons.Outlined.Backup,
+                    title = tr("Automatic backup"),
+                    subtitle = if (vault.autoBackupError.isNotBlank()) tr("Backup is not working") else null,
+                    value = if (vault.autoBackupFolder.isBlank()) tr("Off") else tr("On"),
+                    onClick = onOpenBackup,
+                )
+                RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.FileUpload,
-                    title = if (importBusy) "Importing…" else "Import",
-                    subtitle = "A CSV or JSON file, or a LedgerFlow backup",
+                    title = if (importBusy) tr("Importing…") else tr("Import"),
+                    subtitle = tr("A bank statement PDF, a CSV or JSON file, or a backup"),
                     enabled = !importBusy,
                     onClick = { launchImportPicker() },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.TableChart,
-                    title = "Export spreadsheet",
-                    subtitle = "Your transactions as CSV",
+                    title = tr("Export spreadsheet"),
+                    subtitle = tr("Your transactions as CSV"),
                     onClick = { export(asCsv = true) },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.Save,
-                    title = "Back up everything",
-                    subtitle = "A file you can restore from",
+                    title = tr("Back up everything"),
+                    subtitle = tr("A file you can restore from"),
                     onClick = { export(asCsv = false) },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.History,
-                    title = "Share last automatic backup",
-                    subtitle = "Saved before a restore or an account switch",
+                    title = tr("Share last automatic backup"),
+                    subtitle = tr("Saved before a restore or an account switch"),
                     onClick = { vm.shareSavedBackup { context.startActivity(it) } },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.DeleteOutline,
-                    title = "Delete data",
-                    subtitle = "Choose what to remove",
+                    title = tr("Delete data"),
+                    subtitle = tr("Choose what to remove"),
                     danger = true,
                     onClick = {
                         selectedClearSections = emptySet()
@@ -410,14 +453,14 @@ fun SettingsScreen(
         }
 
         item {
-            val version = "LedgerFlow ${vm.installedVersionName()} (${vm.installedVersionCode()})"
+            val version = tr("LedgerFlow %s (%s)", vm.installedVersionName(), vm.installedVersionCode())
             if (BuildConfig.SELF_UPDATE) {
-                SettingsGroup("About") {
+                SettingsGroup(tr("About")) {
                     ActionRow(
                         icon = Icons.Outlined.SystemUpdate,
-                        title = if (updateChecking) "Checking…" else "Check for updates",
+                        title = if (updateChecking) tr("Checking…") else tr("Check for updates"),
                         subtitle = if (vault.lastUpdateCheckEpochMs > 0L) {
-                            "$version • checked ${fmt.format(Date(vault.lastUpdateCheckEpochMs))}"
+                            tr("%s • checked %s", version, fmt.format(Date(vault.lastUpdateCheckEpochMs)))
                         } else {
                             version
                         },
@@ -433,8 +476,8 @@ fun SettingsScreen(
 
     if (showThemeDialog) {
         ChoiceDialog(
-            title = "Theme",
-            options = themeOptions,
+            title = tr("Theme"),
+            options = themeOptions.map { Triple(it.first, tr(it.second), tr(it.third.orEmpty())) },
             selected = normalizedTheme,
             onSelect = {
                 vm.setThemeMode(it)
@@ -446,8 +489,8 @@ fun SettingsScreen(
 
     if (showAutoLockDialog) {
         ChoiceDialog(
-            title = "Lock the app",
-            options = autoLockOptions.map { Triple(it.first, it.second, null) },
+            title = tr("Lock the app"),
+            options = autoLockOptions.map { Triple(it.first, tr(it.second), null) },
             selected = vault.autoLockSeconds,
             onSelect = {
                 vm.setAutoLockSeconds(it)
@@ -461,12 +504,12 @@ fun SettingsScreen(
         var nameInput by remember(vault.userName) { mutableStateOf(vault.userName) }
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
-            title = { Text("Edit Profile Name") },
+            title = { Text(tr("Edit Profile Name")) },
             text = {
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text("Full Name") },
+                    label = { Text(tr("Full Name")) },
                     singleLine = true,
                 )
             },
@@ -478,9 +521,9 @@ fun SettingsScreen(
                         showProfileDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save") }
+                ) { Text(tr("Save")) }
             },
-            dismissButton = { TextButton(onClick = { showProfileDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showProfileDialog = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -488,11 +531,11 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showCurrencyDialog = false },
             containerColor = SurfaceCard,
-            title = { Text("Select Default Currency") },
+            title = { Text(tr("Select Default Currency")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "All screens, totals, budgets, and reports display in this currency.",
+                        text = tr("All screens, totals, budgets, and reports display in this currency."),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -522,7 +565,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCurrencyDialog = false }) { Text("Close") }
+                TextButton(onClick = { showCurrencyDialog = false }) { Text(tr("Close")) }
             },
         )
     }
@@ -533,13 +576,13 @@ fun SettingsScreen(
         val pinsMatch = pin.length >= 4 && pin == pinAgain
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
-            title = { Text("Set App Lock PIN") },
+            title = { Text(tr("Set App Lock PIN")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = pin,
                         onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
-                        label = { Text("4–6 digit PIN") },
+                        label = { Text(tr("4–6 digit PIN")) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         singleLine = true,
@@ -547,14 +590,14 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = pinAgain,
                         onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinAgain = it },
-                        label = { Text("Enter it again") },
+                        label = { Text(tr("Enter it again")) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         isError = pinAgain.length >= pin.length && pinAgain.isNotEmpty() && pin != pinAgain,
                         singleLine = true,
                     )
                     Text(
-                        "A forgotten PIN can only be reset by erasing the app's data, unless your phone's screen lock is available.",
+                        tr("A forgotten PIN can only be reset by erasing the app's data, unless your phone's screen lock is available."),
                         fontSize = 11.sp,
                         color = MutedSlate,
                     )
@@ -568,9 +611,9 @@ fun SettingsScreen(
                         showPinDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Enable Lock") }
+                ) { Text(tr("Enable Lock")) }
             },
-            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -581,19 +624,19 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAuthDialog = false },
-            title = { Text(if (createAccount) "Create Cloud Sync Account" else "Sign In to Cloud Sync") },
+            title = { Text(if (createAccount) tr("Create Cloud Sync Account") else tr("Sign In to Cloud Sync")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true)
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(tr("Email")) }, singleLine = true)
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password (min 6 chars)") },
+                        label = { Text(tr("Password (min 6 chars)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                     )
                     TextButton(onClick = { createAccount = !createAccount }) {
-                        Text(if (createAccount) "Already have an account? Sign In" else "New here? Create account")
+                        Text(if (createAccount) tr("Already have an account? Sign In") else tr("New here? Create account"))
                     }
                 }
             },
@@ -604,9 +647,9 @@ fun SettingsScreen(
                         showAuthDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text(if (createAccount) "Sign Up" else "Sign In") }
+                ) { Text(if (createAccount) tr("Sign Up") else tr("Sign In")) }
             },
-            dismissButton = { TextButton(onClick = { showAuthDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showAuthDialog = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -627,11 +670,12 @@ fun SettingsScreen(
                 ClearDataSection.CONFIRMED_TRANSACTIONS -> "$confirmedCount"
                 ClearDataSection.PENDING_REVIEW_PAYMENTS -> "$pendingCount"
                 ClearDataSection.ACCOUNTS -> "${accounts.size}"
-                ClearDataSection.CATEGORIES -> "$customCatCount custom"
+                ClearDataSection.CATEGORIES -> tr("%s custom", customCatCount)
                 ClearDataSection.BUDGETS -> "${budgets.size}"
                 ClearDataSection.PLANNED_PAYMENTS -> "${plannedPayments.size}"
                 ClearDataSection.HOLDINGS -> "${holdings.size}"
                 ClearDataSection.MAGIC_RULES -> "${magicRules.size}"
+                ClearDataSection.REMINDERS -> "${reminders.size}"
                 ClearDataSection.DEBTS -> "${debts.size}"
                 ClearDataSection.SAVINGS_GOALS -> "${savingsGoals.size}"
                 ClearDataSection.SHOPPING_LISTS -> "${shoppingLists.size} (${countOf(shoppingItems.size, "item")})"
@@ -660,13 +704,13 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Clear App Data",
+                            text = tr("Clear App Data"),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = SlateInk,
                         )
                         Text(
-                            text = "Choose specific sections to delete, or select all",
+                            text = tr("Choose specific sections to delete, or select all"),
                             fontSize = 12.sp,
                             color = MutedSlate,
                         )
@@ -712,13 +756,13 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Select All (All App Data)",
+                                text = tr("Select All (All App Data)"),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = SlateInk,
                             )
                             Text(
-                                text = "Wipes all 11 data sections cleanly & disconnects cloud sync",
+                                text = tr("Wipes all 11 data sections cleanly & disconnects cloud sync"),
                                 fontSize = 11.sp,
                                 color = MutedSlate,
                             )
@@ -779,13 +823,13 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = section.title,
+                                        text = tr(section.title),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = SlateInk,
                                     )
                                     Text(
-                                        text = section.subtitle,
+                                        text = tr(section.subtitle),
                                         fontSize = 11.sp,
                                         color = MutedSlate,
                                         maxLines = 2,
@@ -834,13 +878,13 @@ fun SettingsScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Reset kept account balances to zero",
+                                            text = tr("Reset kept account balances to zero"),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = SlateInk,
                                         )
                                         Text(
-                                            text = "Unchecked reverses cleared transaction amounts while preserving manual opening balances",
+                                            text = tr("Unchecked reverses cleared transaction amounts while preserving manual opening balances"),
                                             fontSize = 10.sp,
                                             color = MutedSlate,
                                         )
@@ -860,7 +904,7 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text("Cancel", color = SlateInk, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Cancel"), color = SlateInk, fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         enabled = selectedClearSections.isNotEmpty(),
@@ -875,7 +919,7 @@ fun SettingsScreen(
                         ),
                     ) {
                         Text(
-                            text = if (allSelected) "Delete Everything" else "Clear Selected (${selectedClearSections.size})",
+                            text = if (allSelected) tr("Delete Everything") else tr("Clear Selected (%s)", selectedClearSections.size),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
@@ -892,18 +936,18 @@ fun SettingsScreen(
             containerColor = SurfaceCard,
             title = {
                 Text(
-                    if (allSelected) "Delete All Data & Start Fresh?" else "Clear Selected Data?",
+                    if (allSelected) tr("Delete All Data & Start Fresh?") else tr("Clear Selected Data?"),
                     color = SlateInk,
                 )
             },
             text = {
                 val linked = !vault.userId.isNullOrBlank() || !vault.lastCloudUserId.isNullOrBlank()
                 val summary = if (allSelected) {
-                    "This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (${MoneyFormatter.formatMinor(0L, vault.baseCurrency)})."
+                    tr("This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (%s).", MoneyFormatter.formatMinor(0L, vault.baseCurrency))
                 } else {
-                    "The following sections will be permanently removed from this device" +
-                        (if (linked) " and from your cloud copy" else "") + ":\n\n" +
-                        selectedClearSections.joinToString("\n") { "• ${it.title}" }
+                    tr("The following sections will be permanently removed from this device") +
+                        (if (linked) tr(" and from your cloud copy") else "") + ":\n\n" +
+                        selectedClearSections.joinToString("\n") { "• ${tr(it.title)}" }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(summary, fontSize = 13.sp, color = MutedSlate)
@@ -914,9 +958,9 @@ fun SettingsScreen(
                         ) {
                             Checkbox(checked = deleteFromCloud, onCheckedChange = { deleteFromCloud = it })
                             Column {
-                                Text("Also delete my cloud copy", fontSize = 13.sp, color = SlateInk, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Also delete my cloud copy"), fontSize = 13.sp, color = SlateInk, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (deleteFromCloud) "Nothing comes back when you sign in again." else "Signing in again will restore it.",
+                                    if (deleteFromCloud) tr("Nothing comes back when you sign in again.") else tr("Signing in again will restore it."),
                                     fontSize = 11.sp,
                                     color = MutedSlate,
                                 )
@@ -938,11 +982,11 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text(if (allSelected) "Delete Everything" else "Confirm Clear", color = OnRose)
+                    Text(if (allSelected) tr("Delete Everything") else tr("Confirm Clear"), color = OnRose)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirm = false }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -961,7 +1005,7 @@ fun SettingsScreen(
                         }
                     )
                 }.onFailure {
-                    vm.showMessage("Open Android Settings > Notification Access > LedgerFlow")
+                    vm.showMessage(tr("Open Android Settings > Notification Access > LedgerFlow"))
                 }
             },
         )
@@ -970,7 +1014,7 @@ fun SettingsScreen(
 
 /** A short list of mutually exclusive settings, applied as soon as one is tapped. */
 @Composable
-private fun <T> ChoiceDialog(
+internal fun <T> ChoiceDialog(
     title: String,
     options: List<Triple<T, String, String?>>,
     selected: T,
@@ -1001,6 +1045,6 @@ private fun <T> ChoiceDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
     )
 }

@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import android.app.ActivityManager
 import android.content.Context
 import androidx.biometric.BiometricManager
@@ -75,8 +76,8 @@ fun promptDeviceUnlock(activity: FragmentActivity, onUnlocked: () -> Unit): Bool
     )
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock LedgerFlow")
-            .setSubtitle("Confirm it's you to see your money")
+            .setTitle(tr("Unlock LedgerFlow"))
+            .setSubtitle(tr("Confirm it's you to see your money"))
             .setAllowedAuthenticators(AUTHENTICATORS)
             .build()
     )
@@ -110,7 +111,7 @@ fun AppLockScreen(
     fun deviceUnlock(explainFailure: Boolean) {
         val shown = promptDeviceUnlock(activity, onUnlocked)
         if (!shown && explainFailure) {
-            message = "Set up a screen lock or fingerprint in Android settings to use this."
+            message = tr("Set up a screen lock or fingerprint in Android settings to use this.")
         }
     }
 
@@ -134,9 +135,9 @@ fun AppLockScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(44.dp))
-            Text("LedgerFlow is locked", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(tr("LedgerFlow is locked"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
             Text(
-                "Enter your PIN, or use your fingerprint or screen lock",
+                tr("Enter your PIN, or use your fingerprint or screen lock"),
                 fontSize = 13.sp,
                 color = MutedSlate,
                 textAlign = TextAlign.Center,
@@ -158,7 +159,7 @@ fun AppLockScreen(
             message?.let { Text(it, fontSize = 12.sp, color = RoseOutflow, textAlign = TextAlign.Center) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { deviceUnlock(explainFailure = true) }) {
-                    Text("Use screen lock", color = SlateInk)
+                    Text(tr("Use screen lock"), color = SlateInk)
                 }
                 Button(
                     enabled = pin.length >= 4,
@@ -166,21 +167,21 @@ fun AppLockScreen(
                         when (val result = vault.attemptPin(pin)) {
                             PinAttempt.Success -> onUnlocked()
                             is PinAttempt.Wrong -> message =
-                                "Incorrect PIN. ${result.attemptsBeforeDelay} tries left before a delay."
+                                tr("Incorrect PIN. %s tries left before a delay.", result.attemptsBeforeDelay)
                             is PinAttempt.LockedOut -> {
                                 val seconds = ((result.untilEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
-                                message = "Too many wrong PINs. Try again in $seconds seconds."
+                                message = tr("Too many wrong PINs. Try again in %s seconds.", seconds)
                             }
                         }
                         pin = ""
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = OnEmerald),
-                ) { Text("Unlock") }
+                ) { Text(tr("Unlock")) }
             }
             if (onCancel != null) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel) { Text(tr("Cancel")) }
             } else {
-                TextButton(onClick = { confirmErase = true }) { Text("Forgot PIN?", color = MutedSlate) }
+                TextButton(onClick = { confirmErase = true }) { Text(tr("Forgot PIN?"), color = MutedSlate) }
             }
         }
     }
@@ -189,12 +190,10 @@ fun AppLockScreen(
         AlertDialog(
             onDismissRequest = { confirmErase = false },
             containerColor = SurfaceCard,
-            title = { Text("Erase this app's data?", color = SlateInk) },
+            title = { Text(tr("Erase this app's data?"), color = SlateInk) },
             text = {
                 Text(
-                    "A forgotten PIN cannot be recovered. Erasing removes everything LedgerFlow stores on this phone " +
-                        "and closes the app. Anything synced to your cloud account returns when you sign in again; " +
-                        "debts, goals and shopping lists do not.",
+                    tr("A forgotten PIN cannot be recovered. Erasing removes everything LedgerFlow stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not."),
                     color = MutedSlate,
                     fontSize = 13.sp,
                 )
@@ -205,9 +204,9 @@ fun AppLockScreen(
                         (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).clearApplicationUserData()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
-                ) { Text("Erase everything") }
+                ) { Text(tr("Erase everything")) }
             },
-            dismissButton = { TextButton(onClick = { confirmErase = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmErase = false }) { Text(tr("Cancel")) } },
         )
     }
 }

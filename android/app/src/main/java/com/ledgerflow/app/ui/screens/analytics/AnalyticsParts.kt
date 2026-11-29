@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -205,7 +206,7 @@ fun <T> ShortList(
     }
     if (items.size > limit) {
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (expanded) "Show less" else "Show all ${items.size}", fontSize = 13.sp)
+            Text(if (expanded) tr("Show less") else tr("Show all %s", items.size), fontSize = 13.sp)
         }
     }
 }

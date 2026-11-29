@@ -1,0 +1,1376 @@
+# English<TAB>Hindi. \n marks a line break. Keep %s, %d and %% as they are.
+A forecast needs about two weeks of records and at least 10 expenses. Keep adding them and it gets sharper.	पूर्वानुमान के लिए लगभग दो हफ़्ते के रिकॉर्ड और कम से कम 10 खर्च चाहिए। जोड़ते रहिए, अंदाज़ा बेहतर होता जाएगा।
+Expected money in hand on the last day of the month, after card dues.	कार्ड का बकाया घटाकर, महीने के आख़िरी दिन हाथ में रहने वाली अनुमानित रकम।
+In hand today	आज हाथ में
+If you spend more	अगर खर्च ज़्यादा हुआ
+If you spend less	अगर खर्च कम हुआ
+Everyday spending per day	रोज़ का सामान्य खर्च
+On this day the expected figure first goes below zero.	इस दिन अनुमानित रकम पहली बार शून्य से नीचे जाती है।
+The lowest expected figure in the next 30 days.	अगले 30 दिनों की सबसे कम अनुमानित रकम।
+Expected spending in this budget by month end.	महीने के अंत तक इस बजट का अनुमानित खर्च।
+Spent so far	अब तक खर्च
+Limit	सीमा
+Limit reached around	सीमा लगभग कब पूरी होगी
+Still to save for this goal.	इस लक्ष्य के लिए अभी बचाना बाकी।
+Full at this pace by	इसी रफ़्तार से पूरा होगा
+Your target date	आपकी लक्ष्य तारीख
+Needed per month	हर महीने चाहिए
+Less spent than in the same days of last month.	पिछले महीने के इन्हीं दिनों से कम खर्च।
+More spent than in the same days of last month.	पिछले महीने के इन्हीं दिनों से ज़्यादा खर्च।
+This month so far	इस महीने अब तक
+Same days last month	पिछले महीने के इन्हीं दिन
+Unable to open Android's package installer prompt. Tap Retry or Open System Installer.	Android का इंस्टॉलर नहीं खुल सका। 'दोबारा कोशिश' या 'सिस्टम इंस्टॉलर खोलें' दबाएँ।
+This folder already has a backup	इस फ़ोल्डर में पहले से बैकअप है
+Restore it to this phone	इसे इस फ़ोन पर वापस लाएँ
+Keep this phone's data and back it up here	इस फ़ोन का डेटा रखें और यहाँ उसका बैकअप लें
+Cancel	रद्द करें
+Record this payment?	यह भुगतान दर्ज करें?
+Add to review	जाँच के लिए जोड़ें
+Discard	हटाएँ
+Replace your data with this backup?	आपका डेटा इस बैकअप से बदल दें?
+%s\n\nEverything on this device is replaced by the backup, and synced data follows. A copy of what you have now is saved first; you can share it from Settings.	%s\n\nइस फ़ोन का सारा डेटा बैकअप से बदल जाएगा, और सिंक किया डेटा भी। पहले मौजूदा डेटा की एक कॉपी सहेजी जाएगी; उसे सेटिंग्स से साझा कर सकते हैं।
+Back up and restore	बैकअप लेकर वापस लाएँ
+Unable to launch system APK installer	सिस्टम APK इंस्टॉलर नहीं खुल सका
+Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > LedgerFlow > Install unknown apps, then tap Retry.	Android की 'अनजान ऐप इंस्टॉल करें' सेटिंग अपने-आप नहीं खुली%s। Settings > Apps > LedgerFlow > Install unknown apps खोलें, फिर 'दोबारा कोशिश' दबाएँ।
+Personal Profile	निजी प्रोफ़ाइल
+Home	होम
+Records	रिकॉर्ड
+Accounts	खाते
+Debts	उधार
+Budgets & Goals	बजट और लक्ष्य
+Important dates	ज़रूरी तारीखें
+Shopping Lists	खरीदारी सूची
+Categories	कैटेगरी
+Investments	निवेश
+Analytics & Insights	विश्लेषण
+Smart paste	स्मार्ट पेस्ट
+Settings	सेटिंग्स
+Add Debt	उधार जोड़ें
+New Checklist	नई सूची
+Add	जोड़ें
+New reminder	नया रिमाइंडर
+Add Transaction	लेन-देन जोड़ें
+Smart Paste Payment Alert	भुगतान संदेश पेस्ट करें
+Paste an SMS or notification alert (or use Android Share → LedgerFlow directly).	SMS या नोटिफ़िकेशन अलर्ट पेस्ट करें (या सीधे Android Share → LedgerFlow इस्तेमाल करें)।
+Payment SMS or alert	भुगतान का SMS या अलर्ट
+Paste text containing amount & merchant	रकम और दुकान वाला टेक्स्ट पेस्ट करें
+Extract & Save	निकालें और सहेजें
+Replace this device's data?	इस फ़ोन का डेटा बदलें?
+This device holds data from another account. Switching replaces it, including debts, goals, shopping lists and unreviewed payments, which are not stored in the cloud.\n\nA backup is saved on this device first. You can share it from Settings.	इस फ़ोन पर किसी दूसरे खाते का डेटा है। खाता बदलने पर वह बदल जाएगा, जिसमें उधार, लक्ष्य, खरीदारी सूची और बिना जाँचे भुगतान भी हैं, जो क्लाउड में नहीं रहते।\n\nपहले इस फ़ोन पर बैकअप सहेजा जाएगा। उसे सेटिंग्स से साझा कर सकते हैं।
+Back up and replace	बैकअप लेकर बदलें
+Sign out instead	साइन आउट करें
+You have a money reminder	पैसों से जुड़ा एक रिमाइंडर है
+Saved to your records	आपके रिकॉर्ड में सहेजा गया
+Sponsored	प्रायोजित
+Unassigned Account	खाता तय नहीं
+%s (removed)	%s (हटाया गया)
+Unlock LedgerFlow	LedgerFlow खोलें
+Confirm it's you to see your money	अपने पैसे देखने के लिए पुष्टि करें कि आप ही हैं
+Set up a screen lock or fingerprint in Android settings to use this.	इसके लिए Android सेटिंग्स में स्क्रीन लॉक या फ़िंगरप्रिंट सेट करें।
+LedgerFlow is locked	LedgerFlow लॉक है
+Enter your PIN, or use your fingerprint or screen lock	अपना PIN डालें, या फ़िंगरप्रिंट/स्क्रीन लॉक इस्तेमाल करें
+Use screen lock	स्क्रीन लॉक इस्तेमाल करें
+Incorrect PIN. %s tries left before a delay.	गलत PIN। रुकावट से पहले %s कोशिशें बाकी।
+Too many wrong PINs. Try again in %s seconds.	बहुत बार गलत PIN। %s सेकंड बाद कोशिश करें।
+Unlock	खोलें
+Forgot PIN?	PIN भूल गए?
+Erase this app's data?	इस ऐप का डेटा मिटाएँ?
+A forgotten PIN cannot be recovered. Erasing removes everything LedgerFlow stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not.	भूला हुआ PIN वापस नहीं मिल सकता। मिटाने पर इस फ़ोन से LedgerFlow का सारा डेटा हट जाएगा और ऐप बंद होगा। क्लाउड में सिंक डेटा दोबारा साइन इन करने पर लौटेगा; उधार, लक्ष्य और खरीदारी सूची नहीं।
+Erase everything	सब मिटाएँ
+New Category	नई कैटेगरी
+Edit Category	कैटेगरी बदलें
+Income	आय
+Expense	खर्च
+ • inside %s	 • %s के अंदर
+ • top level	 • सबसे ऊपर
+Category Name	कैटेगरी का नाम
+e.g. Tuition Fees, Coffee, Transit	जैसे ट्यूशन फ़ीस, कॉफ़ी, सफ़र
+"%s" already exists at this level	"%s" इस स्तर पर पहले से है
+Parent Category	मुख्य कैटेगरी
+Top-Level Category	सबसे ऊपरी कैटेगरी
+Type	प्रकार
+Advanced Customization	और विकल्प
+Icon, accent color & note (optional)	आइकन, रंग और नोट (वैकल्पिक)
+Collapse	समेटें
+Expand	फैलाएँ
+Description (Optional)	विवरण (वैकल्पिक)
+Short note about what belongs here	इसमें क्या आता है, छोटा नोट
+Icon	आइकन
+Accent Color	रंग
+Create Category	कैटेगरी बनाएँ
+Save Changes	बदलाव सहेजें
+Delete Category	कैटेगरी हटाएँ
+Choose Parent Category	मुख्य कैटेगरी चुनें
+Top-Level Category (Root)	सबसे ऊपरी कैटेगरी (मूल)
+Delete "%s"?	"%s" हटाएँ?
+No subcategories or records depend on this category.	इस कैटेगरी पर कोई उप-कैटेगरी या रिकॉर्ड निर्भर नहीं है।
+Impacts %s.	असर: %s।
+Subcategories (%s)	उप-कैटेगरी (%s)
+Move subcategories to another parent	उप-कैटेगरी को दूसरी कैटेगरी में ले जाएँ
+Keeps child categories & hierarchy intact	उप-कैटेगरी और क्रम बने रहते हैं
+Destination Parent	नई मुख्य कैटेगरी
+Delete category & all subcategories	कैटेगरी और सारी उप-कैटेगरी हटाएँ
+Archives the full nested branch	पूरी शाखा संग्रह में जाती है
+Transactions & Linked Items	लेन-देन और जुड़ी चीज़ें
+Reassign records & budgets to another category	रिकॉर्ड और बजट दूसरी कैटेगरी में डालें
+Updates existing transactions, budgets, rules & lists cleanly	पुराने लेन-देन, बजट, नियम और सूचियाँ साफ़-सुथरे अपडेट होते हैं
+Replacement Category	बदले में कैटेगरी
+Choose replacement	बदले में चुनें
+Preserve historical transaction labels	पुराने लेन-देन के नाम वैसे ही रखें
+Past records keep "%s" for accurate history	सही इतिहास के लिए पुराने रिकॉर्ड पर "%s" रहेगा
+Delete	हटाएँ
+Move Subcategories To	उप-कैटेगरी यहाँ ले जाएँ
+Reassign Linked Items To	जुड़ी चीज़ें यहाँ डालें
+How essential is it?	यह कितना ज़रूरी है?
+Automatic	अपने-आप
+Follows its parent: %s	मुख्य कैटेगरी के अनुसार: %s
+Essential categories count as needs and the rest as wants.	अनिवार्य कैटेगरी 'ज़रूरत' गिनी जाती हैं, बाकी 'शौक'।
+Select category	कैटेगरी चुनें
+Choose category	कैटेगरी चुनें
+Select Category	कैटेगरी चुनें
+New	नया
+Close	बंद करें
+All	सभी
+Search categories or subcategories...	कैटेगरी या उप-कैटेगरी खोजें...
+Clear	साफ़ करें
+No matching categories found	कोई कैटेगरी नहीं मिली
+Add subcategory	उप-कैटेगरी जोड़ें
+Selected	चुना हुआ
+Done	हो गया
+Apply (%s)	लागू करें (%s)
+Total	कुल
+No expense or allocation records yet.	अभी कोई खर्च या आवंटन रिकॉर्ड नहीं।
+Other (%s)	अन्य (%s)
+Daily spending	रोज़ का खर्च
+%s • %s with spending	%s • %s दिन खर्च हुआ
+Last %s weeks • %s with spending	पिछले %s हफ़्ते • %s दिन खर्च हुआ
+Month	महीना
+12 weeks	12 हफ़्ते
+%s: No expenses	%s: कोई खर्च नहीं
+Peak: %s	सबसे ज़्यादा: %s
+Tap any day to inspect	किसी भी दिन पर टैप करें
+Less	कम
+More	ज़्यादा
+Not enough history to draw a chart yet.	चार्ट बनाने लायक इतिहास अभी नहीं है।
+High %s	अधिकतम %s
+Line chart from %s to %s	%s से %s तक का लाइन चार्ट
+Top of scale %s	पैमाने का ऊपरी मान %s
+Bar chart of %s and %s over %s periods	%1$s और %2$s का %3$s अवधियों का बार चार्ट
+Offline Local	ऑफ़लाइन
+Vault Synced	सिंक हो चुका
+Syncing (%s)	सिंक हो रहा है (%s)
+Local Vault	फ़ोन पर
+Auto-Detected	अपने-आप पकड़ा
+Bank Auto	बैंक से
+Planned	तय भुगतान
+Imported	आयात किया
+Time	समय
+Today	आज
+Now	अभी
+Date & time	तारीख और समय
+Change date	तारीख बदलें
+Change time	समय बदलें
+Select a PDF statement, CSV, TSV or backup file	PDF स्टेटमेंट, CSV, TSV या बैकअप फ़ाइल चुनें
+No file picker app could be opened%s. Share/send the file to LedgerFlow or use Smart Paste.	फ़ाइल चुनने वाला ऐप नहीं खुला%s। फ़ाइल को LedgerFlow पर शेयर करें या स्मार्ट पेस्ट इस्तेमाल करें।
+Privacy-First Payment Detection	निजता के साथ भुगतान पहचान
+If you enable Notification Access in Android Settings, LedgerFlow checks notifications locally ONLY from supported payment & banking apps:	अगर आप Android सेटिंग्स में नोटिफ़िकेशन एक्सेस चालू करते हैं, तो LedgerFlow सिर्फ़ समर्थित भुगतान और बैंक ऐप के नोटिफ़िकेशन इसी फ़ोन पर पढ़ता है:
+Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it.	बाकी ऐप (मैसेज, चैट, ईमेल, सोशल) तुरंत अनदेखे होते हैं। नोटिफ़िकेशन का टेक्स्ट इसी फ़ोन पर रहता है, कहीं अपलोड नहीं होता। पिछली पसंद से कैटेगरी सुझाई जा सकती है; आपकी पुष्टि के बिना कुछ दर्ज नहीं होता।
+Share-to-Track and Smart Paste continue working even if Notification Access stays off.	नोटिफ़िकेशन एक्सेस बंद रहने पर भी 'शेयर करके दर्ज करें' और स्मार्ट पेस्ट चलते हैं।
+Open Android Settings	Android सेटिंग्स खोलें
+Not Now	अभी नहीं
+Review & Classify Payment	भुगतान जाँचें और वर्गीकृत करें
+Edit Transaction	लेन-देन बदलें
+Pending Review	जाँच बाकी
+Confirmed	पक्का
+Refund / Reversal	रिफ़ंड / वापसी
+Ref ID: %s	संदर्भ संख्या: %s
+Original detected amount: %s	पहचानी गई मूल रकम: %s
+Credit / Refund	जमा / रिफ़ंड
+Income / Credit	आय / जमा
+Transfer	ट्रांसफ़र
+Expense / Debit	खर्च / कटौती
+Amount (%s)	रकम (%s)
+Original currency %s • Stored in %s with %s equivalent	मूल मुद्रा %1$s • %2$s में सहेजा, %3$s के बराबर मान के साथ
+Account	खाता
+Destination Account	किस खाते में
+Merchant / Payee Description	दुकान / पाने वाला
+Who did you pay or receive from?	किसे दिया या किससे मिला?
+Income / Refund Purpose	आय / रिफ़ंड का कारण
+Spending Purpose	खर्च का कारण
+Why was this spent? e.g. Client lunch, Weekly groceries	यह क्यों खर्च हुआ? जैसे क्लाइंट लंच, हफ़्ते का राशन
+Category (Required)	कैटेगरी (ज़रूरी)
+Select a category	कैटेगरी चुनें
+Tap to browse full category tree	पूरी कैटेगरी सूची देखने के लिए टैप करें
+your rule	आपका नियम
+used once before	पहले एक बार चुनी
+used %d times before	पहले %d बार चुनी
+common for this payee	ऐसे भुगतान के लिए आम
+Use %s • %s	%1$s चुनें • %2$s
+Also filed under %s. Choosing another category replaces them.	%s में भी दर्ज है। दूसरी कैटेगरी चुनने पर ये बदल जाएँगी।
+Notes (Optional)	नोट (वैकल्पिक)
+Add extra details...	और जानकारी जोड़ें...
+Confirm & Save	पक्का करके सहेजें
+Classify Transaction	लेन-देन वर्गीकृत करें
+Learning	सीख रहा हूँ
+Month end	महीने का अंत
+Tight day	तंग दिन
+Next 7 days	अगले 7 दिन
+Pace	रफ़्तार
+Open forecast	पूर्वानुमान खोलें
+%d days of records so far	अब तक %d दिन के रिकॉर्ड
+Rough estimate from %d days	%d दिनों से मोटा अंदाज़ा
+Estimate from your last 90 days	पिछले 90 दिनों से अंदाज़ा
+An estimate, not a promise. Income that is not scheduled or regular is not counted.	यह अंदाज़ा है, वादा नहीं। जो आय तय या नियमित नहीं है, वह नहीं गिनी गई।
+Show amounts when sharing	शेयर में रकम दिखाएँ
+Share	शेयर करें
+Chart of expected money for the next %d days	अगले %d दिनों की अनुमानित रकम का चार्ट
+New Version Available	नया संस्करण उपलब्ध
+v%s (build %s)	v%s (बिल्ड %s)
+Installed: v%s (%s)	इंस्टॉल है: v%s (%s)
+Verified HTTPS download + SHA-256 & APK signing key check before install.	इंस्टॉल से पहले सुरक्षित डाउनलोड, SHA-256 और APK हस्ताक्षर की जाँच।
+WHAT'S NEW	नया क्या है
+Checking install permission...	इंस्टॉल अनुमति जाँच रहे हैं...
+Grant 'Install unknown apps' permission in Android Settings to install verified LedgerFlow updates.	LedgerFlow के जाँचे हुए अपडेट इंस्टॉल करने के लिए Android सेटिंग्स में 'अनजान ऐप इंस्टॉल करें' की अनुमति दें।
+Open Settings	सेटिंग्स खोलें
+Downloading APK... %s / %s MB	APK डाउनलोड हो रहा है... %s / %s MB
+Downloading APK... %s MB	APK डाउनलोड हो रहा है... %s MB
+Verifying SHA-256 digest & APK signature...	SHA-256 और APK हस्ताक्षर जाँच रहे हैं...
+Installing update & preparing auto-reopen...	अपडेट इंस्टॉल हो रहा है...
+Open System Installer	सिस्टम इंस्टॉलर खोलें
+Open Install Permission Settings	इंस्टॉल अनुमति सेटिंग खोलें
+Later	बाद में
+Updating...	अपडेट हो रहा है...
+Awaiting OS...	सिस्टम का इंतज़ार...
+Retry	दोबारा कोशिश
+Update Now	अभी अपडेट करें
+Repayment from LedgerFlow	LedgerFlow से वापसी भुगतान
+Did the payment go through?	क्या भुगतान हो गया?
+Check your payment app. Only then record %s to %s.	अपना पेमेंट ऐप जाँचें। तभी %2$s को %1$s दर्ज करें।
+Yes, record it	हाँ, दर्ज करें
+No, don't record	नहीं, दर्ज न करें
+Pay %s with UPI	%s को UPI से भुगतान करें
+Their UPI ID	उनकी UPI ID
+Amount in %s	रकम (%s में)
+Record it from	कहाँ से दर्ज करें
+Check the name your payment app shows before you pay.	भुगतान से पहले पेमेंट ऐप में दिखा नाम जाँच लें।
+Pay with	किससे भुगतान करें
+Open UPI app	UPI ऐप खोलें
+Paying you back	आपका पैसा लौटा रहा हूँ
+Ask %s for %s	%1$s से %2$s माँगें
+Your UPI ID	आपकी UPI ID
+UPI payment QR code	UPI भुगतान QR कोड
+Let them scan this, or share it.	उन्हें स्कैन करने दें, या शेयर करें।
+Enter your UPI ID to make the QR code.	QR कोड बनाने के लिए अपनी UPI ID डालें।
+Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with LedgerFlow.	नमस्ते %1$s, हमारे बँटवारे के %2$s बाकी हैं 🙂 UPI ID: %3$s — या QR स्कैन करें। LedgerFlow से भेजा।
+Ask to pay	भुगतान माँगें
+No completed payment was found in that text	उस टेक्स्ट में पूरा हुआ भुगतान नहीं मिला
+Money in	पैसे आए
+Money out	पैसे गए
+This changes the balance of %s.	इससे %s का बैलेंस बदलेगा।
+No account matched. Choose one when you review it.	कोई खाता मेल नहीं खाया। जाँचते समय चुनें।
+Nothing new was recorded. Check the bill and its account	कुछ नया दर्ज नहीं हुआ। बिल और उसका खाता जाँचें
+Moved to the next due date. Nothing was recorded	अगली तारीख पर बढ़ाया गया। कुछ दर्ज नहीं हुआ
+Reminder saved	रिमाइंडर सहेजा गया
+Give the reminder a name and a date	रिमाइंडर का नाम और तारीख दें
+Marked done	पूरा हुआ
+Done. Next one: %s	हो गया। अगली तारीख: %s
+Reminder deleted	रिमाइंडर हटाया गया
+Android is blocking notifications for LedgerFlow	Android ने LedgerFlow के नोटिफ़िकेशन रोक रखे हैं
+Saved under %s	%s में सहेजा
+Open this record to review it	इस रिकॉर्ड को खोलकर जाँचें
+Confirmed %d of %d	%2$d में से %1$d पक्के हुए
+Updated to LedgerFlow v%s	LedgerFlow v%s पर अपडेट हुआ
+Default currency set to %s	मुख्य मुद्रा %s रखी गई
+Name cannot be empty	नाम खाली नहीं हो सकता
+Profile updated	प्रोफ़ाइल अपडेट हुई
+Enter your name	अपना नाम डालें
+Enter a valid email address	सही ईमेल पता डालें
+Password must be at least 6 characters	पासवर्ड कम से कम 6 अक्षर का हो
+Choose your currency	अपनी मुद्रा चुनें
+Welcome, %s!	स्वागत है, %s!
+Welcome, %s! Verify your email to enable cloud sync.	स्वागत है, %s! क्लाउड सिंक के लिए ईमेल की पुष्टि करें।
+Welcome, %s! Cloud sign-up didn't work. Try again from Settings.	स्वागत है, %s! क्लाउड साइन-अप नहीं हुआ। सेटिंग्स से फिर कोशिश करें।
+Welcome, %s! You're offline, so no cloud account was created. Sign in from Settings later.	स्वागत है, %s! आप ऑफ़लाइन हैं, इसलिए क्लाउड खाता नहीं बना। बाद में सेटिंग्स से साइन इन करें।
+Enter a valid non-zero amount	शून्य से अलग सही रकम डालें
+Choose a different destination account for transfer	ट्रांसफ़र के लिए दूसरा खाता चुनें
+Saved	सहेजा गया
+Transaction deleted and balance updated	लेन-देन हटा और बैलेंस अपडेट हुआ
+Transaction classified and confirmed	लेन-देन पक्का और वर्गीकृत हुआ
+Transaction updated	लेन-देन अपडेट हुआ
+Select an account, category, and positive amount	खाता, कैटेगरी और शून्य से ज़्यादा रकम चुनें
+Enter a valid budget name and positive limit	बजट का सही नाम और रकम डालें
+Budget "%s" added	बजट "%s" जोड़ा
+Enter valid planned payment title & amount	तय भुगतान का सही नाम और रकम डालें
+Scheduled income added	तय आय जोड़ी गई
+Planned payment added	तय भुगतान जोड़ा गया
+Choose an account for this bill first	पहले इस बिल के लिए खाता चुनें
+Planned payment recorded	तय भुगतान दर्ज हुआ
+"%s" was removed. Choose another account for this bill	"%s" हटाया जा चुका है। इस बिल के लिए दूसरा खाता चुनें
+Add an active account first to record planned payments	तय भुगतान दर्ज करने के लिए पहले एक खाता जोड़ें
+Skipped to next due date	अगली तारीख पर बढ़ाया
+Choose an account for this bill before turning on Auto-Pay	ऑटो-पे चालू करने से पहले इस बिल का खाता चुनें
+Auto-Pay enabled	ऑटो-पे चालू
+Auto-Pay paused	ऑटो-पे रोका
+Account name required	खाते का नाम ज़रूरी है
+Credit limit updated for "%s"	"%s" की क्रेडिट सीमा अपडेट हुई
+Account "%s" updated	खाता "%s" अपडेट हुआ
+Subcategory "%s" created	उप-कैटेगरी "%s" बनी
+Category "%s" created	कैटेगरी "%s" बनी
+Deleted %s category	%s कैटेगरी हटाई
+ • moved %s subcategories	 • %s उप-कैटेगरी ले जाईं
+ • reassigned %s linked items	 • %s जुड़ी चीज़ें दूसरी में डालीं
+Removed 1 category	1 कैटेगरी हटाई
+Removed %s categories	%s कैटेगरी हटाईं
+ • moved %s linked items	 • %s जुड़ी चीज़ें ले जाईं
+Failed to export report: %s	रिपोर्ट निर्यात नहीं हुई: %s
+Report saved to Downloads / Drive	रिपोर्ट Downloads / Drive में सहेजी
+Save failed: %s	सहेजा नहीं गया: %s
+Select a source account and positive repayment amount	खाता और शून्य से ज़्यादा रकम चुनें
+Repayment recorded for "%s"	"%s" का भुगतान दर्ज हुआ
+"%s" is left out of statistics	"%s" आँकड़ों से बाहर रखा
+"%s" is counted in statistics	"%s" आँकड़ों में गिना जाएगा
+"%s" removed. Its records moved to "%s"	"%1$s" हटा। उसके रिकॉर्ड "%2$s" में गए
+"%s" removed. Its history is kept	"%s" हटा। उसका इतिहास सुरक्षित है
+Account changed	खाता बदला
+Budget deleted	बजट हटाया
+Planned bill deleted	तय बिल हटाया
+Enter valid asset symbol, quantity, and price	सही चिह्न, मात्रा और कीमत डालें
+Holding %s saved	%s सहेजा
+Enter a valid positive unit price	सही कीमत डालें
+%s price updated	%s की कीमत अपडेट हुई
+Auto-rule saved	ऑटो-नियम सहेजा
+Auto-rule deleted	ऑटो-नियम हटाया
+Enter a valid person name and positive amount	सही नाम और रकम डालें
+Logged amount lent to %s	%s को उधार दिया दर्ज हुआ
+Logged amount borrowed from %s	%s से उधार लिया दर्ज हुआ
+Enter a valid name and positive amount	सही नाम और रकम डालें
+Debt record updated	उधार रिकॉर्ड अपडेट हुआ
+Part of this debt is repaid, so lent and borrowed cannot be swapped	कुछ रकम लौट चुकी है, इसलिए 'दिया' और 'लिया' बदला नहीं जा सकता
+Enter a positive repayment amount	लौटाई गई सही रकम डालें
+Debt settled and moved to Closed	उधार चुकता हुआ और 'बंद' में गया
+Repayment recorded	भुगतान दर्ज हुआ
+Unable to record repayment	भुगतान दर्ज नहीं हो सका
+The bill could not be split	बिल बाँटा नहीं जा सका
+Debt deleted	उधार हटाया
+Enter a valid goal name and positive target	लक्ष्य का सही नाम और रकम डालें
+Goal "%s" created	लक्ष्य "%s" बना
+Enter a valid goal name and target	लक्ष्य का सही नाम और रकम डालें
+Goal updated	लक्ष्य अपडेट हुआ
+Enter a positive contribution amount	शून्य से ज़्यादा रकम डालें
+Goal reached!	लक्ष्य पूरा! 🎉
+Contribution added to goal	लक्ष्य में रकम जोड़ी
+Goal paused	लक्ष्य रोका
+Goal resumed	लक्ष्य फिर शुरू
+Goal deleted	लक्ष्य हटाया
+Enter a checklist name	सूची का नाम डालें
+Checklist "%s" created	सूची "%s" बनी
+Checklist deleted	सूची हटाई
+Enter an item name	सामान का नाम डालें
+Could not add item to checklist	सामान सूची में नहीं जुड़ा
+Updated "%s"	"%s" अपडेट हुआ
+Could not update item	सामान अपडेट नहीं हुआ
+Cleared %s	%s साफ़ किए
+Checklist cleared	सूची साफ़ हुई
+Enter a valid positive total to log as expense	खर्च दर्ज करने के लिए सही कुल रकम डालें
+Logged %s expense from checklist	सूची से %s का खर्च दर्ज हुआ
+Already logged as an expense (no duplicate created)	पहले से खर्च में दर्ज है (दोबारा नहीं बना)
+Select an active account first	पहले एक चालू खाता चुनें
+Select at least one valid item to convert	बदलने के लिए कम से कम एक सही सामान चुनें
+Paste a payment SMS or alert containing amount and merchant	रकम और दुकान वाला भुगतान SMS या अलर्ट पेस्ट करें
+Detected %s (%s) — review on Home	%1$s पकड़ा (%2$s) — होम पर जाँचें
+Duplicate payment alert skipped	दोहराया गया अलर्ट छोड़ा
+Failed/declined alert ignored	विफल/अस्वीकृत अलर्ट अनदेखा किया
+Could not extract a completed payment amount	पूरे हुए भुगतान की रकम नहीं निकल सकी
+Android did not grant access to that folder	Android ने उस फ़ोल्डर की अनुमति नहीं दी
+That folder cannot be opened. Choose another one.	वह फ़ोल्डर नहीं खुलता। दूसरा चुनें।
+It has %d records across %d accounts, saved %s.	इसमें %2$d खातों के %1$d रिकॉर्ड हैं, %3$s को सहेजे गए।
+It is protected with a password.	यह पासवर्ड से सुरक्षित है।
+Backup saved	बैकअप सहेजा
+Backup is on. It starts once you add your own data.	बैकअप चालू है। आपका डेटा जुड़ते ही शुरू होगा।
+Backup is up to date	बैकअप पहले से अप-टू-डेट है
+Automatic backup is off. Files already saved are still in the folder.	अपने-आप बैकअप बंद है। पहले सहेजी फ़ाइलें फ़ोल्डर में रहेंगी।
+No backup was found in the folder	फ़ोल्डर में कोई बैकअप नहीं मिला
+Restore failed: %s	वापस लाना विफल: %s
+That PDF is too large. Download a shorter period.	PDF बहुत बड़ी है। कम अवधि का स्टेटमेंट डाउनलोड करें।
+That PDF is a picture of a page. Download the statement from your bank instead of a scan.	यह PDF पन्ने की तस्वीर है। स्कैन की जगह बैंक से स्टेटमेंट डाउनलोड करें।
+That PDF could not be opened	वह PDF नहीं खुल सकी
+No transactions were recognised in that PDF. Try your bank's CSV export.	PDF में कोई लेन-देन नहीं पहचाना गया। बैंक की CSV फ़ाइल आज़माएँ।
+Imported %d entries. Check their categories in Records.	%d प्रविष्टियाँ आयात हुईं। रिकॉर्ड में उनकी कैटेगरी जाँचें।
+Nothing was imported	कुछ आयात नहीं हुआ
+Import failed: %s	आयात विफल: %s
+That file could not be read	वह फ़ाइल पढ़ी नहीं जा सकी
+That file is not a LedgerFlow backup	वह LedgerFlow बैकअप फ़ाइल नहीं है
+Unsupported file	असमर्थित फ़ाइल
+Unable to open selected file.	चुनी फ़ाइल नहीं खुल सकी।
+Unable to read selected file (%s)	चुनी फ़ाइल पढ़ी नहीं जा सकी (%s)
+Selected file exceeds 40 MB import limit.	फ़ाइल 40 MB की सीमा से बड़ी है।
+Unable to read selected file.	चुनी फ़ाइल पढ़ी नहीं जा सकी।
+Export Ledger CSV	लेज़र CSV निर्यात करें
+Export Vault Backup	पूरा बैकअप निर्यात करें
+Export failed: %s	निर्यात विफल: %s
+Unable to write file	फ़ाइल लिखी नहीं जा सकी
+Deleted on this device. The cloud copy will be deleted at the next sync.	इस फ़ोन से हटाया। क्लाउड कॉपी अगले सिंक पर हटेगी।
+Deleted on this device and signed out. Your cloud copy was kept.	इस फ़ोन से हटाया और साइन आउट किया। क्लाउड कॉपी रखी गई।
+Deleted all data — started fresh (%s)	सारा डेटा हटाया — नई शुरुआत (%s)
+Cleared %s data sections	%s डेटा हिस्से साफ़ किए
+Synced (%s up, %s down)	सिंक हुआ (%s भेजे, %s मिले)
+Switched account. A copy of the previous data was saved on this device.	खाता बदला। पिछले डेटा की कॉपी इस फ़ोन पर सहेजी गई।
+No saved backup yet	अभी कोई सहेजा बैकअप नहीं
+Share saved backup	सहेजा बैकअप शेयर करें
+Enter email and 6+ character password	ईमेल और 6+ अक्षर का पासवर्ड डालें
+Internet required for cloud sign-in (local mode still works offline)	क्लाउड साइन-इन के लिए इंटरनेट चाहिए (फ़ोन पर सब चलता रहेगा)
+Sign-in failed	साइन-इन विफल
+Internet required to register cloud account	क्लाउड खाता बनाने के लिए इंटरनेट चाहिए
+Sign-up failed	साइन-अप विफल
+Signed out of cloud sync (local Room data preserved)	क्लाउड सिंक से साइन आउट (फ़ोन का डेटा सुरक्षित)
+PIN must be at least 4 digits	PIN कम से कम 4 अंकों का हो
+Biometric & PIN lock enabled	बायोमेट्रिक और PIN लॉक चालू
+App Lock disabled	ऐप लॉक बंद
+Offline — will check automatically when online	ऑफ़लाइन — इंटरनेट मिलते ही जाँच होगी
+You are on the latest version (v%s)	आप सबसे नए संस्करण पर हैं (v%s)
+Enable 'Install unknown apps' for LedgerFlow in Android Settings, then tap Retry.	Android सेटिंग्स में LedgerFlow के लिए 'अनजान ऐप इंस्टॉल करें' चालू करें, फिर 'दोबारा कोशिश' दबाएँ।
+Label (optional)	नाम (वैकल्पिक)
+Cash Wallet	नकद बटुआ
+Cash amount	नकद रकम
+Notes and coins you carry.	आपके पास के नोट और सिक्के।
+Card name	कार्ड का नाम
+Bank (optional)	बैंक (वैकल्पिक)
+Available balance	उपलब्ध बैलेंस
+Spending comes straight out of this balance.	खर्च सीधे इसी बैलेंस से कटता है।
+Issuer (optional)	जारीकर्ता (वैकल्पिक)
+Amount owed now	अभी बकाया
+Purchases add to what you owe; repayments reduce it.	खरीद से बकाया बढ़ता है; भुगतान से घटता है।
+Loan name	लोन का नाम
+Home loan	होम लोन
+Lender (optional)	देने वाला (वैकल्पिक)
+Amount still owed	बाकी लोन
+Counted as debt. Repayments reduce it.	कर्ज़ में गिना जाता है। भुगतान से घटता है।
+Account name	खाते का नाम
+Emergency fund	आपातकालीन फ़ंड
+Current balance	मौजूदा बैलेंस
+Money put aside. Transfers into it count as saving.	अलग रखा पैसा। इसमें ट्रांसफ़र बचत गिनी जाती है।
+Business current account	व्यापार चालू खाता
+A bank account that can go below zero, up to the agreed limit.	बैंक खाता जो तय सीमा तक शून्य से नीचे जा सकता है।
+Mutual funds	म्यूचुअल फ़ंड
+Broker or platform (optional)	ब्रोकर या प्लेटफ़ॉर्म (वैकल्पिक)
+Current value	मौजूदा मूल्य
+Part of net worth, but not money you can spend today.	कुल संपत्ति का हिस्सा, पर आज खर्च करने लायक पैसा नहीं।
+Policy name	पॉलिसी का नाम
+LIC endowment policy	LIC एंडोमेंट पॉलिसी
+Insurer (optional)	बीमा कंपनी (वैकल्पिक)
+Current policy value	पॉलिसी का मौजूदा मूल्य
+Part of net worth. Record premiums as a transfer into it, or as an expense.	कुल संपत्ति का हिस्सा। प्रीमियम को इसमें ट्रांसफ़र या खर्च के रूप में दर्ज करें।
+Main bank account	मुख्य बैंक खाता
+An everyday bank account.	रोज़ का बैंक खाता।
+Add account	खाता जोड़ें
+Edit account	खाता बदलें
+Last 4 digits (optional)	आख़िरी 4 अंक (वैकल्पिक)
+Currency	मुद्रा
+The account is overdrawn	खाता ओवरड्रॉ है
+The balance above is money you owe the bank.	ऊपर का बैलेंस बैंक को देना है।
+Overdraft limit (%s)	ओवरड्राफ़्ट सीमा (%s)
+Credit limit, optional (%s)	क्रेडिट सीमा, वैकल्पिक (%s)
+Exclude from statistics and analytics	आँकड़ों और विश्लेषण से बाहर रखें
+Its balance and records stay out of Analytics, reports and spending summaries. You can change this at any time.	इसका बैलेंस और रिकॉर्ड विश्लेषण, रिपोर्ट और खर्च सार में नहीं आते। कभी भी बदल सकते हैं।
+Save changes	बदलाव सहेजें
+Remove "%s"?	"%s" हटाएँ?
+Checking this account…	खाता जाँच रहे हैं…
+This account has no balance, records or bills.	इस खाते में कोई बैलेंस, रिकॉर्ड या बिल नहीं।
+1 record	1 रिकॉर्ड
+1 planned bill	1 तय बिल
+%s planned bills	%s तय बिल
+Balance %s, %s, %s.	बैलेंस %s, %s, %s।
+Move everything to another account	सब कुछ दूसरे खाते में ले जाएँ
+The balance, records and bills carry over.	बैलेंस, रिकॉर्ड और बिल साथ जाते हैं।
+Remove it and keep the history	हटाएँ पर इतिहास रखें
+The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying.	बैलेंस कुल संपत्ति से निकल जाता है। रिकॉर्ड 'हटाया गया' निशान के साथ रहते हैं और बिल अपने-आप भुगतान बंद करते हैं।
+Remove	हटाएँ
+Net worth	कुल संपत्ति
+Assets	जमा पूँजी
+Debt	कर्ज़
+No active accounts	कोई चालू खाता नहीं
+Tap Add account above to create a wallet, card, loan or bank account.	बटुआ, कार्ड, लोन या बैंक खाता बनाने के लिए ऊपर 'खाता जोड़ें' दबाएँ।
+Not in statistics	आँकड़ों में नहीं
+Owed %s	बकाया %s
+Settled	चुकता
+View details	विवरण देखें
+Credit Used: %s / %s	उपयोग क्रेडिट: %s / %s
+%s%% used	%s%% उपयोग
+Notification Access Active (%s)	नोटिफ़िकेशन एक्सेस चालू (%s)
+Detection Paused	पहचान रुकी है
+Notification Access Off	नोटिफ़िकेशन एक्सेस बंद
+Automatic Payment Detection	अपने-आप भुगतान पहचान
+Detects supported payment & bank notifications locally into Pending Review — you always choose category and purpose.	समर्थित भुगतान और बैंक नोटिफ़िकेशन फ़ोन पर ही पहचानकर 'जाँच बाकी' में रखता है — कैटेगरी और कारण हमेशा आप चुनते हैं।
+Optionally enable Notification Access (GPay, PhonePe, Paytm, BHIM, Banks) or use Share-to-Track & Smart Paste privately.	चाहें तो नोटिफ़िकेशन एक्सेस (GPay, PhonePe, Paytm, BHIM, बैंक) चालू करें, या शेयर और स्मार्ट पेस्ट से निजी तौर पर दर्ज करें।
+Disable / Manage Access	एक्सेस बंद / प्रबंधित करें
+Enable Access	एक्सेस चालू करें
+Smart Paste	स्मार्ट पेस्ट
+Import Data (CSV / JSON)	डेटा आयात करें (CSV / JSON)
+Import transactions from other apps or bank statements	दूसरे ऐप या बैंक स्टेटमेंट से लेन-देन लाएँ
+Importing...	आयात हो रहा है...
+Browse	चुनें
+Limit %s	सीमा %s
+30-Day Balance Trend	30 दिन का बैलेंस रुझान
+Leaves this account out of Analytics, reports and spending summaries.	इस खाते को विश्लेषण, रिपोर्ट और खर्च सार से बाहर रखता है।
+Edit	बदलें
+Repay	चुकाएँ
+Delete account	खाता हटाएँ
+Recent Activity (%s)	हाल की गतिविधि (%s)
+No transactions recorded on this account yet.	इस खाते में अभी कोई लेन-देन नहीं।
+Repay %s	%s चुकाएँ
+Owed: %s	बकाया: %s
+Pay From	कहाँ से दें
+Repayment Amount (%s)	चुकाने की रकम (%s)
+Record Payment	भुगतान दर्ज करें
+Credit Limit • %s	क्रेडिट सीमा • %s
+Enter the card's total credit limit in %s (or leave blank to clear).	कार्ड की कुल क्रेडिट सीमा %s में डालें (हटाने के लिए खाली छोड़ें)।
+Credit Limit (%s)	क्रेडिट सीमा (%s)
+Save Limit	सीमा सहेजें
+Paste a payment SMS or notification alert (or use Android Share → LedgerFlow directly from any app).	भुगतान SMS या अलर्ट पेस्ट करें (या किसी भी ऐप से सीधे Android Share → LedgerFlow)।
+Payment notification or SMS	भुगतान नोटिफ़िकेशन या SMS
+Open Android Settings > Notification Access > LedgerFlow	Android Settings > Notification Access > LedgerFlow खोलें
+Merchant / Payee	दुकान / पाने वाला
+Merchant or payee name	दुकान या पाने वाले का नाम
+No accounts available — add an account in the Hub tab.	कोई खाता नहीं — पहले खाता जोड़ें।
+Owed 	बकाया 
+Balance 	बैलेंस 
+Transfer To	किस खाते में
+Add a second account to transfer between.	ट्रांसफ़र के लिए दूसरा खाता जोड़ें।
+Categories (%s)	कैटेगरी (%s)
+Category	कैटेगरी
+Auto-Rule	ऑटो-नियम
+Suggested	सुझाव
+Multi: ON	बहु-चयन: चालू
+Multi	बहु
+Subcategories • %s	उप-कैटेगरी • %s
+Subcategories	उप-कैटेगरी
+Split evenly: %s	बराबर बँटा: %s
+Note	नोट
+#Label	#लेबल
+Recurring monthly payment	हर महीने दोहराने वाला भुगतान
+Save Income	आय सहेजें
+Save Transfer	ट्रांसफ़र सहेजें
+Save Expense	खर्च सहेजें
+Select Categories	कैटेगरी चुनें
+Backspace	मिटाएँ
+Show less	कम दिखाएँ
+Show all %s	सभी %s दिखाएँ
+Balance	बैलेंस
+%s%s in this period	इस अवधि में %s%s
+Started at	शुरुआत
+Lowest	सबसे कम
+Highest	सबसे ज़्यादा
+By account	खाते अनुसार
+Add an account to see where your money is.	पैसा कहाँ है, देखने के लिए खाता जोड़ें।
+Money in and out by category	कैटेगरी अनुसार पैसा आया-गया
+No categorised activity in this period.	इस अवधि में कैटेगरी वाली कोई गतिविधि नहीं।
+Forecast	पूर्वानुमान
+Expected in %s days, %s from scheduled items	%s दिन में अनुमानित, तय भुगतानों से %s
+Scheduled in	तय आय
+Scheduled out	तय खर्च
+Coming up	आने वाले
+Nothing scheduled in the next %s days.	अगले %s दिनों में कुछ तय नहीं।
+Overdue	तारीख निकल गई
+Auto-pay	ऑटो-पे
+Net cash flow	शुद्ध नकद प्रवाह
+%s%% of income saved • %s	आय का %s%% बचाया • %s
+No income recorded • %s	कोई आय दर्ज नहीं • %s
+Spending	खर्च
+Income and spending over time	समय के साथ आय और खर्च
+Tap a period to read it	किसी अवधि पर टैप करें
+No income or spending in this period.	इस अवधि में कोई आय या खर्च नहीं।
+In	आया
+Out	गया
+Compared with the period before	पिछली अवधि से तुलना
+Net	शुद्ध
+Biggest changes in spending	खर्च में सबसे बड़े बदलाव
+Against the period before	पिछली अवधि के मुकाबले
+Spent more	ज़्यादा खर्च
+Spent less	कम खर्च
+Before: %s	पहले: %s
+Credit in use	उपयोग में क्रेडिट
+Add a credit card in Accounts to track this.	इसके लिए खाते में क्रेडिट कार्ड जोड़ें।
+Set a card limit below to see this as a share of your credit.	हिस्सा देखने के लिए नीचे कार्ड सीमा डालें।
+%s of %s • %s	%2$s में से %1$s • %3$s
+No limit set	सीमा तय नहीं
+Edit limit	सीमा बदलें
+Set limit	सीमा तय करें
+Debt payments against income	आय के मुकाबले कर्ज़ भुगतान
+Needs 30 days of records.	30 दिन के रिकॉर्ड चाहिए।
+Record income to calculate this.	इसके लिए आय दर्ज करें।
+Healthy: 20% or less	अच्छा: 20% या कम
+Moderate: 21% to 36%	मध्यम: 21% से 36%
+High: above 36%	ज़्यादा: 36% से ऊपर
+Debt payments a month	महीने का कर्ज़ भुगतान
+Income a month	महीने की आय
+What you owe	आप पर बकाया
+No card balances, loans or instalments.	कोई कार्ड बकाया, लोन या किस्त नहीं।
+%s a month	%s हर महीने
+How long your savings would last	बचत कितने दिन चलेगी
+Record spending to calculate this.	इसके लिए खर्च दर्ज करें।
+At your average spending	आपके औसत खर्च पर
+Cash and bank	नकद और बैंक
+Net worth with investments	निवेश सहित कुल संपत्ति
+Save CSV	CSV सहेजें
+Must, need, want and debt	अनिवार्य, ज़रूरत, शौक और कर्ज़
+Record spending or repayments to see this mix.	यह मिश्रण देखने के लिए खर्च दर्ज करें।
+Must	अनिवार्य
+Need	ज़रूरत
+Want	शौक
+Savings and debt	बचत और कर्ज़
+Set Must, Need or Want on each category in Categories.	कैटेगरी में हर एक पर अनिवार्य, ज़रूरत या शौक तय करें।
+Daily average	रोज़ का औसत
+Weekdays	कामकाजी दिन
+Weekends	सप्ताहांत
+Scheduled bills per year	साल भर के तय बिल
+Top places	सबसे ज़्यादा खर्च वाली जगहें
+Spending by category	कैटेगरी अनुसार खर्च
+Labels	लेबल
+‹ All categories	‹ सभी कैटेगरी
+Spent	खर्च
+No spending recorded in this period.	इस अवधि में कोई खर्च दर्ज नहीं।
+Look inside	अंदर देखें
+%s (not in a subcategory)	%s (किसी उप-कैटेगरी में नहीं)
+Other	अन्य
+Analytics	विश्लेषण
+ • %s excluded	 • %s बाहर
+No exchange rate for %s: those amounts are counted as US dollars. Connect to the internet to fetch rates, or change those entries.	%s की विनिमय दर नहीं है: ये रकम US डॉलर मानी गई हैं। दर लाने के लिए इंटरनेट चालू करें, या प्रविष्टियाँ बदलें।
+No app available to share the report	रिपोर्ट शेयर करने के लिए कोई ऐप नहीं
+Cash flow report	नकद प्रवाह रिपोर्ट
+Share cash flow report	नकद प्रवाह रिपोर्ट शेयर करें
+Income and expense statement	आय-खर्च विवरण
+Expenses	खर्च
+Share income and expense statement	आय-खर्च विवरण शेयर करें
+Assets and net worth	जमा पूँजी और कुल संपत्ति
+Investments and insurance	निवेश और बीमा
+Share assets report	संपत्ति रिपोर्ट शेयर करें
+Start date	शुरू की तारीख
+End date	अंत की तारीख
+Credit limit for %s	%s की क्रेडिट सीमा
+Limit (%s)	सीमा (%s)
+Save	सहेजें
+Change period	अवधि बदलें
+This phone has no folder chooser	इस फ़ोन में फ़ोल्डर चुनने की सुविधा नहीं
+Automatic backup	अपने-आप बैकअप
+Back	वापस
+Keep a copy that updates itself	ऐसी कॉपी जो खुद अपडेट होती रहे
+Choose a folder on this phone. LedgerFlow saves your data there and updates it after every change, so you can bring it back after reinstalling.	फ़ोन में एक फ़ोल्डर चुनें। LedgerFlow वहाँ आपका डेटा सहेजेगा और हर बदलाव के बाद अपडेट करेगा, ताकि दोबारा इंस्टॉल करने पर वापस ला सकें।
+Set up backup	बैकअप सेट करें
+Backup is on	बैकअप चालू है
+Backup is not working	बैकअप काम नहीं कर रहा
+Last saved %s	आख़िरी बार सहेजा %s
+Nothing saved yet	अभी कुछ सहेजा नहीं
+Backup	बैकअप
+Saving…	सहेज रहे हैं…
+Back up now	अभी बैकअप लें
+Folder	फ़ोल्डर
+Change	बदलें
+Password	पासवर्ड
+Off	बंद
+On	चालू
+Restore from this folder	इस फ़ोल्डर से वापस लाएँ
+Turn off	बंद करें
+Good to know	जान लें
+The folder keeps the latest copy, the one before it and one for each of the last 4 weeks.	फ़ोल्डर में नई कॉपी, उससे पहले वाली और पिछले 4 हफ़्तों की एक-एक कॉपी रहती है।
+The files live on this phone. If the phone is lost they are lost too, so copy the folder to a computer or cloud drive now and then.	फ़ाइलें इसी फ़ोन पर हैं। फ़ोन खो गया तो ये भी जाएँगी, इसलिए कभी-कभी फ़ोल्डर कंप्यूटर या क्लाउड में कॉपी कर लें।
+Save backups to a folder?	फ़ोल्डर में बैकअप सहेजें?
+Your accounts and records will be written to the folder you pick. Without a password, anyone or any app that can open that folder can read them.	आपके खाते और रिकॉर्ड चुने हुए फ़ोल्डर में लिखे जाएँगे। पासवर्ड के बिना, उस फ़ोल्डर को खोल सकने वाला कोई भी व्यक्ति या ऐप इन्हें पढ़ सकता है।
+Continue without password	बिना पासवर्ड आगे बढ़ें
+Continue with password	पासवर्ड के साथ आगे बढ़ें
+Backup password	बैकअप पासवर्ड
+Write it down. A forgotten password cannot be recovered, and the backup cannot be opened without it.	इसे लिखकर रखें। भूला पासवर्ड वापस नहीं मिलता, और उसके बिना बैकअप नहीं खुलेगा।
+Remove password	पासवर्ड हटाएँ
+Save password	पासवर्ड सहेजें
+Turn off automatic backup?	अपने-आप बैकअप बंद करें?
+Files already saved stay in the folder.	पहले सहेजी फ़ाइलें फ़ोल्डर में रहेंगी।
+Password (at least %d characters)	पासवर्ड (कम से कम %d अक्षर)
+Type it again	दोबारा लिखें
+That password does not open this file	इस पासवर्ड से फ़ाइल नहीं खुलती
+Open	खोलें
+Budgets & goals	बजट और लक्ष्य
+Budgets	बजट
+Goals	लक्ष्य
+Create your first monthly budget	अपना पहला मासिक बजट बनाएँ
+Set an overall spending cap or per-category limit to track daily safe spend.	रोज़ का सुरक्षित खर्च देखने के लिए कुल या कैटेगरी अनुसार सीमा तय करें।
+Upcoming planned bills: %s	आने वाले तय बिल: %s
+Create Budget	बजट बनाएँ
+Monthly Safe-to-Spend	इस महीने खर्च करने लायक
+Over monthly budget	मासिक बजट पार
+Within monthly budget pace	बजट की रफ़्तार के अंदर
+Ahead of monthly budget pace	बजट की रफ़्तार से आगे
+Monthly spending exceeded budgeted limit by %s	महीने का खर्च बजट से %s ज़्यादा
+%s / day for remaining %s days	%s रोज़, बाकी %s दिन
+Spent %s	खर्च %s
+Bills %s	बिल %s
+Safe %s	सुरक्षित %s
+Active budgets (%s)	चालू बजट (%s)
+Over budget	बजट पार
+On track	सही रफ़्तार
+Ahead of pace	रफ़्तार से आगे
+%s%% of month gone	महीना %s%% बीता
+The budget is removed. Your transactions are not affected.	बजट हटेगा। आपके लेन-देन पर असर नहीं होगा।
+Remove %s	%s हटाएँ
+Active (%s)	चालू (%s)
+Paused (%s)	रुके (%s)
+Reached (%s)	पूरे (%s)
+Savings goals (%s)	बचत लक्ष्य (%s)
+No paused goals	कोई रुका लक्ष्य नहीं
+No reached goals yet	अभी कोई पूरा लक्ष्य नहीं
+Save for your goals	अपने लक्ष्यों के लिए बचाएँ
+Paused goals keep your progress saved until you are ready to resume.	रुके लक्ष्यों की प्रगति सुरक्षित रहती है।
+Keep contributing to active goals and they move here once target is met.	चालू लक्ष्यों में जोड़ते रहें, पूरे होने पर यहाँ आएँगे।
+Set a target for your Emergency Fund, New Laptop, or trip and track contributions.	आपातकालीन फ़ंड, नया लैपटॉप या यात्रा के लिए लक्ष्य बनाएँ।
++ New Goal	+ नया लक्ष्य
+Target %s	लक्ष्य %s
+Target reached!	लक्ष्य पूरा!
+Resume	फिर शुरू करें
+Pause	रोकें
+The goal and its progress are removed. Recorded contributions stay in your records.	लक्ष्य और उसकी प्रगति हटेगी। दर्ज योगदान आपके रिकॉर्ड में रहेंगे।
++ Add Funds	+ पैसे जोड़ें
+Scheduled bills and income (%s)	तय बिल और आय (%s)
+No planned bills	कोई तय बिल नहीं
+Schedule rent, utilities, EMI, or recurring income to track due dates.	किराया, बिजली, EMI या नियमित आय की तारीखें तय करें।
+Add Planned Bill	तय बिल जोड़ें
+Overdue • %s	तारीख निकल गई • %s
+Due Today	आज देय
+Due %s	%s को देय
+"%s" was removed. Choose account	"%s" हटाया गया। खाता चुनें
+No account. Choose one	खाता नहीं। एक चुनें
+%s waiting for your OK	%s आपकी मंज़ूरी के इंतज़ार में
+Record	दर्ज करें
+Skip	छोड़ें
+This scheduled item is removed. Payments already recorded stay.	यह तय प्रविष्टि हटेगी। दर्ज भुगतान रहेंगे।
+Delete planned bill	तय बिल हटाएँ
+%s already due	%s पहले से देय
+"%s" has %s up to today, %s each. Record them only if the money really moved. Skipping records nothing and moves to the next due date.	"%1$s" के %2$s आज तक के हैं, हर एक %3$s। पैसा सच में गया हो तभी दर्ज करें। 'छोड़ें' से कुछ दर्ज नहीं होता और अगली तारीख आती है।
+Record %s	%s दर्ज करें
+Account for %s	%s का खाता
+Add an account first.	पहले एक खाता जोड़ें।
+Create Monthly Budget	मासिक बजट बनाएँ
+Budget Name	बजट का नाम
+Monthly Budget	मासिक बजट
+Enter a positive budget limit greater than 0.	शून्य से बड़ी सीमा डालें।
+Budget Scope (includes nested subcategories)	बजट का दायरा (उप-कैटेगरी सहित)
+All Categories (Overall)	सभी कैटेगरी (कुल)
+all expenses	सभी खर्च
+Already spent %s on %s this month (%s over this limit).	%2$s पर इस महीने %1$s खर्च हो चुके (सीमा से %3$s ज़्यादा)।
+Already spent %s on %s this month.	%2$s पर इस महीने %1$s खर्च हो चुके।
+Create	बनाएँ
+Select Budget Scope	बजट का दायरा चुनें
+New Scheduled Payment	नया तय भुगतान
+Bill / Expense	बिल / खर्च
+Scheduled Income	तय आय
+Income Name	आय का नाम
+Bill Name	बिल का नाम
+e.g. Monthly Salary	जैसे मासिक तनख़्वाह
+e.g. Rent, Wifi, Home EMI	जैसे किराया, वाई-फ़ाई, होम EMI
+Enter a positive amount greater than 0.	शून्य से बड़ी रकम डालें।
+Repeat Cadence	कितने समय पर दोहराए
+First Due Date	पहली देय तारीख
+In 1 Week	1 हफ़्ते में
+In 1 Year	1 साल में
+In 1 Month	1 महीने में
++7 Days	+7 दिन
+Pick date	तारीख चुनें
+Auto-Pay when due	देय होने पर ऑटो-पे
+Posts automatically when due date arrives	देय तारीख आने पर अपने-आप दर्ज होता है
+Remove this goal?	यह लक्ष्य हटाएँ?
+Edit Savings Goal	बचत लक्ष्य बदलें
+New Savings Goal	नया बचत लक्ष्य
+Goal Name	लक्ष्य का नाम
+e.g. Emergency Fund, New Laptop	जैसे आपातकालीन फ़ंड, नया लैपटॉप
+Target Amount (%s)	लक्ष्य रकम (%s)
+Already Saved (%s)	पहले से बचाया (%s)
+Target Date (Optional)	लक्ष्य तारीख (वैकल्पिक)
+No deadline	कोई समय-सीमा नहीं
++3 Months	+3 महीने
++6 Months	+6 महीने
++1 Year	+1 साल
+Icon & Accent	आइकन और रंग
+Linked Account (Optional)	जुड़ा खाता (वैकल्पिक)
+None	कोई नहीं
+Save Goal	लक्ष्य सहेजें
+Create Goal	लक्ष्य बनाएँ
+Add Funds • %s	पैसे जोड़ें • %s
+%s left to reach target	लक्ष्य तक %s बाकी
+Goal target already reached!	लक्ष्य पहले ही पूरा है!
+Contribution (%s)	योगदान (%s)
+Fill Remaining (%s)	बाकी भरें (%s)
+Source Account (Optional)	किस खाते से (वैकल्पिक)
+None (Progress only)	कोई नहीं (सिर्फ़ प्रगति)
+Deduct from selected account	चुने खाते से घटाएँ
+Records an Expense entry in your ledger	लेज़र में खर्च दर्ज होता है
+Add Funds	पैसे जोड़ें
+Collapse all	सब समेटें
+Expand all	सब फैलाएँ
+Select several	कई चुनें
+New category	नई कैटेगरी
+Tap categories to select for removal	हटाने के लिए कैटेगरी पर टैप करें
+%s selected (includes nested subcategories)	%s चुनी (उप-कैटेगरी सहित)
+Search categories	कैटेगरी खोजें
+Clear search	खोज साफ़ करें
+No %s categories	कोई %s कैटेगरी नहीं
+No matching categories	कोई मेल खाती कैटेगरी नहीं
+Tap + New to create a top-level category or nested subcategory.	मुख्य या उप-कैटेगरी बनाने के लिए + नया दबाएँ।
+No categories or subcategories match "%s".	"%s" से मेल खाती कोई कैटेगरी नहीं।
+Add child under %s	%s के अंदर जोड़ें
+Edit %s	%s बदलें
+Delete %s categories?	%s कैटेगरी हटाएँ?
+Nested subcategories of the selected ones are removed too.	चुनी हुई की उप-कैटेगरी भी हटेंगी।
+1 item uses them.	1 चीज़ इनका उपयोग करती है।
+%s items use them.	%s चीज़ें इनका उपयोग करती हैं।
+Move them to another category	दूसरी कैटेगरी में डालें
+Keep their old labels	पुराने नाम ही रखें
+Move items to	चीज़ें यहाँ ले जाएँ
+Scheduled bill	तय बिल
+Expected income	आने वाली आय
+Card due	कार्ड भुगतान
+EMI	EMI
+Insurance	बीमा
+Tax	टैक्स
+Subscription	सब्सक्रिप्शन
+Renewal	नवीनीकरण
+Reminder	रिमाइंडर
+You owe	आपको देना है
+Owed to you	आपको मिलना है
+Goal date	लक्ष्य तारीख
+Tomorrow • %s	कल • %s
+In %d days • %s	%d दिन में • %s
+Yesterday • %s	बीता कल • %s
+%d days ago • %s	%d दिन पहले • %s
+Next 30 days	अगले 30 दिन
+Bills, last dates, renewals and debts	बिल, आख़िरी तारीखें, नवीनीकरण और उधार
+Reminder settings	रिमाइंडर सेटिंग
+Get reminded before dates pass	तारीख निकलने से पहले याद पाएँ
+Notifications are off. Turn them on to hear about due dates in time.	नोटिफ़िकेशन बंद हैं। समय पर याद के लिए चालू करें।
+Set up reminders	रिमाइंडर सेट करें
+Nothing coming up	आगे कुछ नहीं
+Add a card due date, insurance premium, tax deadline or any last date with the + button.	+ से कार्ड की देय तारीख, बीमा प्रीमियम, टैक्स या कोई भी आख़िरी तारीख जोड़ें।
+Mark done	पूरा हुआ
+Edit reminder	रिमाइंडर बदलें
+What is it?	क्या है?
+e.g. Car insurance premium	जैसे कार बीमा प्रीमियम
+Last date: %s	आख़िरी तारीख: %s
+Repeats	दोहराव
+Remind me	कब याद दिलाएँ
+On the day	उसी दिन
+%d days before	%d दिन पहले
+Account (optional)	खाता (वैकल्पिक)
+Amount in %s (optional)	रकम %s में (वैकल्पिक)
+Leave empty to show what the card owes	कार्ड का बकाया दिखाने के लिए खाली छोड़ें
+Note (optional)	नोट (वैकल्पिक)
+Save reminder	रिमाइंडर सहेजें
+Delete this reminder?	यह रिमाइंडर हटाएँ?
+You will no longer be reminded.	आपको अब याद नहीं दिलाया जाएगा।
+Delete reminder	रिमाइंडर हटाएँ
+Search debts	उधार खोजें
+Split a bill with friends	दोस्तों के साथ बिल बाँटें
+Search person or note...	नाम या नोट खोजें...
+Closed (%s)	बंद (%s)
+TO RECEIVE	मिलना है
+%s active lent	%s को दिया चालू
+TO PAY	देना है
+%s active borrowed	%s से लिया चालू
+Track what you lent and borrowed	दिया-लिया सब हिसाब रखें
+No settled debts yet	अभी कोई चुकता उधार नहीं
+Log friends, family, or shared tabs with optional account linking and partial repayments.	दोस्त, परिवार या साझा खर्च दर्ज करें, खाते से जोड़ें और किस्तों में चुकता करें।
+Debts settled in full automatically move here for your archive.	पूरे चुकता उधार अपने-आप यहाँ आते हैं।
+Add Debt Record	उधार रिकॉर्ड जोड़ें
+Lent	दिया
+Borrowed	लिया
+To Receive	मिलना है
+To Pay	देना है
+Record Repayment	भुगतान दर्ज करें
+Ask to pay with UPI	UPI से भुगतान माँगें
+Pay with UPI	UPI से भुगतान करें
+Delete this debt?	यह उधार हटाएँ?
+The debt is removed. Money movements already recorded stay in your records.	उधार हटेगा। पहले दर्ज हुए पैसों के लेन-देन रिकॉर्ड में रहेंगे।
+No UPI app was found on this phone	इस फ़ोन में कोई UPI ऐप नहीं मिला
+Manage Debt	उधार बदलें
+I Lent	मैंने दिया
+I Borrowed	मैंने लिया
+Person / Entity Name	व्यक्ति / संस्था का नाम
+e.g. Rohan, Roommate, Alex	जैसे रोहन, रूममेट, एलेक्स
+None / Don't affect balance	कोई नहीं / बैलेंस न बदलें
+Create initial ledger transaction	लेज़र में शुरुआती लेन-देन बनाएँ
+Deducts from selected account balance	चुने खाते से घटता है
+Adds cash to selected account balance	चुने खाते में जुड़ता है
+Due Date (Optional)	देय तारीख (वैकल्पिक)
+No due date	कोई देय तारीख नहीं
++30 Days	+30 दिन
+Note (Optional)	नोट (वैकल्पिक)
+Dinner split, trip tickets, short loan...	डिनर बँटवारा, ट्रिप टिकट, छोटा उधार...
+Save Debt	उधार सहेजें
+Record Repayment • %s	भुगतान दर्ज करें • %s
+Remaining balance: %s	बाकी रकम: %s
+Full Amount	पूरी रकम
+Settlement Account	किस खाते से/में
+None (Vault only)	कोई नहीं
+Update account balance	खाते का बैलेंस बदलें
+Records Income on selected account	चुने खाते में आय दर्ज होती है
+Records Expense on selected account	चुने खाते में खर्च दर्ज होता है
+Confirm Repayment	भुगतान पक्का करें
+Hi, %s	नमस्ते, %s
+Show amounts	रकम दिखाएँ
+Hide amounts	रकम छिपाएँ
+owed to you %s	आपको मिलना है %s
+you owe %s	आपको देना है %s
+moved into goals %s	लक्ष्यों में रखे %s
+%s to review	%s जाँचने बाकी
+Review all	सब जाँचें
+Confirm: %s	पक्का करें: %s
+Confirm all suggested (%d)	सभी सुझाव पक्के करें (%d)
+Never miss a last date	कोई आख़िरी तारीख न चूकें
+Get a friendly (and slightly cheeky) nudge before bills, card dues and budgets slip.	बिल, कार्ड भुगतान और बजट फिसलने से पहले एक दोस्ताना (थोड़ा शरारती) इशारा पाएँ।
+Not now	अभी नहीं
+All dates	सभी तारीखें
+%d more in the next 7 days or overdue	अगले 7 दिन या बीती हुई में %d और
+Review	जाँचें
+Several due dates passed, so Auto-pay has not recorded them. 	कई देय तारीखें निकल गईं, इसलिए ऑटो-पे ने दर्ज नहीं किया। 
+This month	इस महीने
+Saved %s%%	%s%% बचाया
+See all	सब देखें
+Add account • %s more not shown	खाता जोड़ें • %s और नहीं दिखाए
+Set up	सेट करें
+Set a monthly limit to see how you're tracking.	प्रगति देखने के लिए मासिक सीमा तय करें।
+Savings goals	बचत लक्ष्य
+Recent records	हाल के रिकॉर्ड
+Nothing recorded yet. Tap + to add your first entry.	अभी कुछ दर्ज नहीं। पहली प्रविष्टि के लिए + दबाएँ।
+To review	जाँच बाकी
+Confirm	पक्का करें
+Delete this payment?	यह भुगतान हटाएँ?
+It is removed and any change to your account balance is undone.	यह हटेगा और बैलेंस में हुआ बदलाव वापस होगा।
+Open accounts	खाते खोलें
+Unnamed payment	बिना नाम का भुगतान
+No description	कोई विवरण नहीं
+Stocks	शेयर
+Crypto	क्रिप्टो
+Forex Cash	विदेशी मुद्रा
+Total Portfolio Value	कुल निवेश मूल्य
+No holdings yet	अभी कोई निवेश नहीं
+%s (%s) vs Cost Basis	लागत के मुकाबले %s (%s)
+Cost Basis: %s	लागत: %s
+Allocation	बँटवारा
+%s Active Classes	%s प्रकार चालू
+Portfolio	निवेश
+No portfolio allocation yet.	अभी कोई निवेश बँटवारा नहीं।
+Holdings (%s)	निवेश (%s)
++ Add Holding	+ निवेश जोड़ें
+No holdings tracked	कोई निवेश दर्ज नहीं
+Tap + Add Holding above to track stocks, crypto, or FX reserves.	शेयर, क्रिप्टो या विदेशी मुद्रा के लिए ऊपर + निवेश जोड़ें दबाएँ।
+%s units • %s	%s इकाई • %s
+Add Holding	निवेश जोड़ें
+Symbol	चिह्न
+Ticker / asset code	टिकर / कोड
+Name (optional)	नाम (वैकल्पिक)
+Exchange / Wallet (optional)	एक्सचेंज / वॉलेट (वैकल्पिक)
+Quantity	मात्रा
+Avg Buy Price (%s)	औसत खरीद कीमत (%s)
+Current Price (%s, optional)	मौजूदा कीमत (%s, वैकल्पिक)
+Defaults to buy price	खाली हो तो खरीद कीमत
+Update %s	%s अपडेट करें
+%s • Avg Buy: %s	%s • औसत खरीद: %s
+Current Unit Price (%s)	मौजूदा इकाई कीमत (%s)
+Delete %s?	%s हटाएँ?
+The holding is removed from your portfolio.	यह निवेश आपकी सूची से हटेगा।
+Delete Holding	निवेश हटाएँ
+Save Price	कीमत सहेजें
+%s to %s	%s से %s
+Notifications stay off until you allow them	अनुमति देने तक नोटिफ़िकेशन बंद रहेंगे
+Notifications	नोटिफ़िकेशन
+Reminders and alerts	रिमाइंडर और अलर्ट
+At most three a day. Everything is worked out on this phone.	दिन में ज़्यादा से ज़्यादा तीन। सब हिसाब इसी फ़ोन पर।
+Send notifications	नोटिफ़िकेशन भेजें
+Allow in Android settings	Android सेटिंग्स में अनुमति दें
+Style	अंदाज़
+How should we talk?	हम कैसे बात करें?
+Rent	किराया
+Preview	नमूना
+What to tell you about	किस बारे में बताएँ
+Payment dates and last dates	भुगतान और आख़िरी तारीखें
+Bills, card dues, renewals, debts and goals	बिल, कार्ड, नवीनीकरण, उधार और लक्ष्य
+Budget alerts	बजट अलर्ट
+At 80% and when a budget is crossed	80% पर और बजट पार होने पर
+Detected payments	पकड़े गए भुगतान
+Confirm the category right from the notification	नोटिफ़िकेशन से ही कैटेगरी पक्की करें
+Weekly summary	हफ़्ते का सार
+Sunday evening	रविवार शाम
+Nudge me if I stop adding records	रिकॉर्ड जोड़ना बंद हो तो याद दिलाएँ
+After three quiet days	तीन शांत दिनों के बाद
+Timing	समय
+Quiet hours	शांत घंटे
+Send a test notification	टेस्ट नोटिफ़िकेशन भेजें
+Welcome to LedgerFlow	LedgerFlow में आपका स्वागत है
+Set up your profile and choose your currency	प्रोफ़ाइल बनाएँ और मुद्रा चुनें
+YOUR PROFILE	आपकी प्रोफ़ाइल
+Full Name	पूरा नाम
+CLOUD SYNC (OPTIONAL)	क्लाउड सिंक (वैकल्पिक)
+Add an email and password to sync across devices, or leave both empty.	कई फ़ोन पर सिंक के लिए ईमेल और पासवर्ड डालें, या दोनों खाली छोड़ें।
+You're offline, so no account can be created now. Leave these empty and sign in from Settings later.	आप ऑफ़लाइन हैं, इसलिए अभी खाता नहीं बन सकता। खाली छोड़ें और बाद में सेटिंग्स से साइन इन करें।
+Email (optional)	ईमेल (वैकल्पिक)
+Password (min 6 characters)	पासवर्ड (कम से कम 6 अक्षर)
+Hide password	पासवर्ड छिपाएँ
+Show password	पासवर्ड दिखाएँ
+SELECT CURRENCY	मुद्रा चुनें
+Totals, budgets and reports are shown in this currency. Each account can use its own, and you can change this later in Settings.	कुल, बजट और रिपोर्ट इसी मुद्रा में दिखते हैं। हर खाता अपनी मुद्रा रख सकता है; बाद में सेटिंग्स में बदल सकते हैं।
+Everything works offline. Your records stay on this phone unless you sign in to cloud sync.	सब कुछ ऑफ़लाइन चलता है। क्लाउड में साइन इन न करें तो रिकॉर्ड इसी फ़ोन पर रहते हैं।
+Continue with %s	%s के साथ आगे बढ़ें
+Choose Currency to Continue	आगे बढ़ने के लिए मुद्रा चुनें
+Used LedgerFlow before? Restore a backup file	पहले LedgerFlow इस्तेमाल किया है? बैकअप फ़ाइल से वापस लाएँ
+Auto-category rules	ऑटो-कैटेगरी नियम
+Search merchants, notes, labels	दुकान, नोट, लेबल खोजें
+Pending (%s)	बाकी (%s)
+Pending	बाकी
+Manual	हाथ से
+No matching records	कोई मेल खाता रिकॉर्ड नहीं
+Try clearing filters or add a new transaction.	फ़िल्टर हटाकर देखें या नया लेन-देन जोड़ें।
+Net %s	शुद्ध %s
+Needs category	कैटेगरी चाहिए
+The record is removed and the account balance is adjusted.	रिकॉर्ड हटेगा और खाते का बैलेंस ठीक होगा।
+Auto-Category Rules	ऑटो-कैटेगरी नियम
+Automatically assign categories when merchant or note text matches keywords.	दुकान या नोट के शब्द मिलने पर अपने-आप कैटेगरी लगाएँ।
+No rules saved yet.	अभी कोई नियम नहीं।
+Rule	नियम
+Delete this rule?	यह नियम हटाएँ?
+New entries matching "%s" are no longer categorised automatically.	"%s" वाली नई प्रविष्टियाँ अब अपने-आप वर्गीकृत नहीं होंगी।
+Delete rule	नियम हटाएँ
+Keyword match (pipe-separated)	शब्द (| से अलग करें)
+Optional tag	लेबल (वैकल्पिक)
+Target Category	किस कैटेगरी में
+Select target category	कैटेगरी चुनें
+Save Rule	नियम सहेजें
+Rule Target Category	नियम की कैटेगरी
+Personal profile	निजी प्रोफ़ाइल
+Open Android Settings > Notification access > LedgerFlow	Android Settings > Notification access > LedgerFlow खोलें
+No app found to share the file	फ़ाइल शेयर करने के लिए कोई ऐप नहीं
+Profile and sync	प्रोफ़ाइल और सिंक
+Edit your name	नाम बदलें
+Syncing…	सिंक हो रहा है…
+Sync now	अभी सिंक करें
+Last synced %s	आख़िरी सिंक %s
+Sign out	साइन आउट
+Sign in to cloud sync	क्लाउड सिंक में साइन इन करें
+Your records are only on this phone	आपके रिकॉर्ड सिर्फ़ इसी फ़ोन पर हैं
+Preferences	पसंद
+For totals, budgets and reports	कुल, बजट और रिपोर्ट के लिए
+Theme	थीम
+Payment detection	भुगतान पहचान
+Alerts from payment and bank apps are read on this phone, wait for your review, and are never uploaded.	भुगतान और बैंक ऐप के अलर्ट इसी फ़ोन पर पढ़े जाते हैं, आपकी जाँच का इंतज़ार करते हैं और कभी अपलोड नहीं होते।
+Notification access	नोटिफ़िकेशन एक्सेस
+Not available in this version	इस संस्करण में उपलब्ध नहीं
+Paused	रुका
+Detect payments	भुगतान पहचानें
+Privacy and security	निजता और सुरक्षा
+App lock	ऐप लॉक
+PIN, fingerprint or screen lock	PIN, फ़िंगरप्रिंट या स्क्रीन लॉक
+Lock	लॉक
+Hide in recent apps	हाल के ऐप में छिपाएँ
+This Android version also blocks screenshots	यह Android संस्करण स्क्रीनशॉट भी रोकता है
+Widget balances when locked	लॉक में विजेट पर रकम
+Show amounts on widgets while the phone is locked	फ़ोन लॉक होने पर भी विजेट पर रकम दिखाएँ
+Ad privacy choices	विज्ञापन निजता विकल्प
+Your data	आपका डेटा
+Importing…	आयात हो रहा है…
+Import	आयात करें
+A bank statement PDF, a CSV or JSON file, or a backup	बैंक स्टेटमेंट PDF, CSV या JSON फ़ाइल, या बैकअप
+Export spreadsheet	स्प्रेडशीट निर्यात करें
+Your transactions as CSV	आपके लेन-देन CSV में
+Back up everything	सबका बैकअप लें
+A file you can restore from	ऐसी फ़ाइल जिससे वापस ला सकें
+Share last automatic backup	आख़िरी स्वचालित बैकअप शेयर करें
+Saved before a restore or an account switch	वापस लाने या खाता बदलने से पहले सहेजा
+Delete data	डेटा हटाएँ
+Choose what to remove	क्या हटाना है चुनें
+LedgerFlow %s (%s)	LedgerFlow %s (%s)
+About	ऐप के बारे में
+Checking…	जाँच रहे हैं…
+Check for updates	अपडेट जाँचें
+%s • checked %s	%s • जाँचा %s
+Lock the app	ऐप लॉक करें
+Edit Profile Name	प्रोफ़ाइल नाम बदलें
+Select Default Currency	मुख्य मुद्रा चुनें
+All screens, totals, budgets, and reports display in this currency.	सभी स्क्रीन, कुल, बजट और रिपोर्ट इसी मुद्रा में दिखते हैं।
+Set App Lock PIN	ऐप लॉक PIN बनाएँ
+4–6 digit PIN	4–6 अंकों का PIN
+Enter it again	दोबारा डालें
+A forgotten PIN can only be reset by erasing the app's data, unless your phone's screen lock is available.	भूला PIN सिर्फ़ ऐप का डेटा मिटाकर रीसेट होता है, जब तक फ़ोन का स्क्रीन लॉक उपलब्ध न हो।
+Enable Lock	लॉक चालू करें
+Create Cloud Sync Account	क्लाउड सिंक खाता बनाएँ
+Sign In to Cloud Sync	क्लाउड सिंक में साइन इन
+Email	ईमेल
+Password (min 6 chars)	पासवर्ड (कम से कम 6)
+Already have an account? Sign In	पहले से खाता है? साइन इन करें
+New here? Create account	नए हैं? खाता बनाएँ
+Sign Up	साइन अप
+Sign In	साइन इन
+Clear App Data	ऐप डेटा साफ़ करें
+Choose specific sections to delete, or select all	हटाने के हिस्से चुनें, या सब चुनें
+Select All (All App Data)	सब चुनें (पूरा डेटा)
+Wipes all 11 data sections cleanly & disconnects cloud sync	सभी 11 हिस्से मिटाता और क्लाउड सिंक अलग करता है
+Reset kept account balances to zero	बचे खातों का बैलेंस शून्य करें
+Unchecked reverses cleared transaction amounts while preserving manual opening balances	न चुनने पर हटाए लेन-देन का असर वापस होता है, शुरुआती बैलेंस बना रहता है
+Delete Everything	सब हटाएँ
+Clear Selected (%s)	चुना हुआ हटाएँ (%s)
+Delete All Data & Start Fresh?	सारा डेटा हटाकर नई शुरुआत करें?
+Clear Selected Data?	चुना हुआ डेटा हटाएँ?
+This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (%s).	इससे सभी 11 डेटा हिस्से साफ़ होंगे और यह फ़ोन साइन आउट होगा; लेज़र शून्य बैलेंस (%s) से शुरू होगा।
+The following sections will be permanently removed from this device	ये हिस्से इस फ़ोन से हमेशा के लिए हटेंगे
+ and from your cloud copy	 और क्लाउड कॉपी से भी
+Also delete my cloud copy	क्लाउड कॉपी भी हटाएँ
+Nothing comes back when you sign in again.	दोबारा साइन इन करने पर कुछ वापस नहीं आएगा।
+Signing in again will restore it.	दोबारा साइन इन करने पर वापस आ जाएगा।
+Confirm Clear	पक्का साफ़ करें
+Shopping lists	खरीदारी सूची
+Plan before you shop	खरीदने से पहले योजना बनाएँ
+Track items with structured quantities, units, and estimated total prices, then log completed items as an expense without losing your checklist.	मात्रा, इकाई और अनुमानित कीमत के साथ सामान लिखें, फिर खरीदे सामान को सूची खोए बिना खर्च में दर्ज करें।
+Create Checklist	सूची बनाएँ
+Logged	दर्ज हुआ
+%s/%s done	%s/%s पूरे
+Delete checklist	सूची हटाएँ
+Clear checklist	सूची खाली करें
+Add item	सामान जोड़ें
+Estimated total	अनुमानित कुल
+%s/%s Completed	%s/%s पूरे
+Done: %s	लिया: %s
+Remaining: %s	बाकी: %s
+No items in this checklist	इस सूची में कुछ नहीं
+Add items with quantity, unit (kg, litre, pack, custom), and estimated total price.	मात्रा, इकाई (किलो, लीटर, पैकेट, अपनी) और अनुमानित कीमत के साथ सामान जोड़ें।
+Add First Item	पहला सामान जोड़ें
+To buy (%s)	खरीदना है (%s)
+The item is removed from this list.	सामान इस सूची से हटेगा।
+Completed (%s)	खरीद लिया (%s)
+Clear done	खरीदे हटाएँ
+Hide	छिपाएँ
+Show	दिखाएँ
+Convert %s Completed (%s)	%s खरीदे सामान बदलें (%s)
+Convert %s Completed to Expense	%s खरीदे सामान को खर्च में बदलें
+Convert Entire List (%s)	पूरी सूची बदलें (%s)
+Or convert entire list (%s • %s)	या पूरी सूची बदलें (%s • %s)
+This removes the checklist and its items from Shopping Lists. Logged expenses in Records are kept safely.	इससे सूची और उसका सामान हटेगा। रिकॉर्ड में दर्ज खर्च सुरक्षित रहेंगे।
+Clear all items in "%s"?	"%s" का सारा सामान हटाएँ?
+Removes all items from this checklist. The checklist container stays ready to reuse.	सूची का सारा सामान हटेगा। सूची दोबारा इस्तेमाल के लिए रहेगी।
+Clear All	सब हटाएँ
+New Shopping List	नई खरीदारी सूची
+List Name	सूची का नाम
+e.g. Weekly Groceries, Home Hardware	जैसे हफ़्ते का राशन, घर का सामान
+Default Expense Category	खर्च की डिफ़ॉल्ट कैटेगरी
+None selected	कुछ नहीं चुना
+Default Checklist Category	सूची की डिफ़ॉल्ट कैटेगरी
+No default category	कोई डिफ़ॉल्ट कैटेगरी नहीं
+Enter a valid price	सही कीमत डालें
+Add Shopping Item	खरीदारी का सामान जोड़ें
+Edit Item	सामान बदलें
+Item Name	सामान का नाम
+Milk, Bread, Rice...	दूध, ब्रेड, चावल...
+Quantity & Unit	मात्रा और इकाई
+Qty	मात्रा
+Unit	इकाई
+Custom unit	अपनी इकाई
+Choose unit	इकाई चुनें
+Custom	अपनी
+Custom Unit	अपनी इकाई
+e.g. jar, bunch, tray, tin	जैसे जार, गुच्छा, ट्रे, डिब्बा
+Estimated Total Price (%s, Optional)	अनुमानित कुल कीमत (%s, वैकल्पिक)
+Total price for the entered quantity (not multiplied automatically)	लिखी मात्रा की कुल कीमत (अपने-आप गुणा नहीं होती)
+Add & Next	जोड़ें और अगला
+Add Item	सामान जोड़ें
+Save Item	सामान सहेजें
+Select Unit	इकाई चुनें
+No Unit	कोई इकाई नहीं
+Custom...	अपनी...
+Convert Basket to Expense	सामान को खर्च में बदलें
+%s • Original checklist will stay saved	%s • मूल सूची सहेजी रहेगी
+Estimated Sum	अनुमानित रकम
+Merchant / Expense Title	दुकान / खर्च का नाम
+Actual Paid Amount (%s)	असल में दी रकम (%s)
+Pay From Account	किस खाते से दिया
+Expense Category	खर्च की कैटेगरी
+Select expense category	खर्च की कैटेगरी चुनें
+This exact checklist conversion is already saved in Records.	यह सूची ठीक ऐसे ही रिकॉर्ड में पहले से दर्ज है।
+Log Again Anyway	फिर भी दर्ज करें
+Split a bill	बिल बाँटें
+For a bill you paid. Your share is spending; what friends owe shows under Debts.	जो बिल आपने भरा। आपका हिस्सा खर्च है; दोस्तों का बकाया 'उधार' में दिखेगा।
+What was it for?	किस चीज़ का था?
+Paid from	कहाँ से दिया
+Friends	दोस्त
+Friend's name	दोस्त का नाम
+I am one of the people sharing	बाँटने वालों में मैं भी हूँ
+Different amounts	अलग-अलग रकम
+Your share: %s	आपका हिस्सा: %s
+Save split	बँटवारा सहेजें
+This PDF is locked	यह PDF लॉक है
+Banks often use your date of birth, customer ID or part of your name. The password stays on this phone and is not saved.	बैंक अक्सर जन्मतिथि, ग्राहक ID या नाम का हिस्सा रखते हैं। पासवर्ड इसी फ़ोन पर रहता है और सहेजा नहीं जाता।
+Reading the statement…	स्टेटमेंट पढ़ रहे हैं…
+Bank statement	बैंक स्टेटमेंट
+%d entries found	%d प्रविष्टियाँ मिलीं
+No running balance was found, so check the entries yourself.	चलता बैलेंस नहीं मिला, इसलिए प्रविष्टियाँ खुद जाँचें।
+Every running balance adds up.	हर चलता बैलेंस मेल खाता है।
+%d running balances do not add up. Compare with your statement.	%d चलते बैलेंस मेल नहीं खाते। अपने स्टेटमेंट से मिलाएँ।
+%d dated lines could not be read.	तारीख वाली %d पंक्तियाँ पढ़ी नहीं गईं।
+%d entries are marked “check”: tap the amount to switch between money in and money out.	%d प्रविष्टियों पर “जाँचें” लिखा है: आया/गया बदलने के लिए रकम पर टैप करें।
+Which account is this?	यह किस खाते का है?
+%d look already recorded and are unticked.	%d पहले से दर्ज लगती हैं, इसलिए निशान हटा है।
+Keep the balance at %s	बैलेंस %s ही रखें
+Set it to the statement's closing %s	स्टेटमेंट का अंतिम बैलेंस %s रखें
+Add these entries on top of the balance	ये प्रविष्टियाँ बैलेंस पर जोड़ें
+Already recorded?	पहले से दर्ज?
+check	जाँचें
+Switch between money in and money out	पैसा आया या गया, बदलें
+Choose an account	खाता चुनें
+Import %d entries	%d प्रविष्टियाँ आयात करें
+Light	हल्की
+Flow Dark	गहरी हरी
+Premium Black	पूरी काली
+System	सिस्टम
+What will your money do next?	आगे आपके पैसे का क्या होगा?
+Share forecast	पूर्वानुमान शेयर करें
+Enter the bill amount	बिल की रकम डालें
+Add at least one friend	कम से कम एक दोस्त जोड़ें
+A bill can be split with up to 20 friends	एक बिल 20 दोस्तों तक बँट सकता है
+Every friend needs a name	हर दोस्त का नाम चाहिए
+Two friends have the same name	दो दोस्तों का नाम एक है
+Every share must be more than zero	हर हिस्सा शून्य से ज़्यादा हो
+The shares do not add up to the bill	हिस्सों का जोड़ बिल के बराबर नहीं
+Masti (Hinglish)	मस्ती (Hinglish)
+Funny English	मज़ेदार अंग्रेज़ी
+Simple English	सादी अंग्रेज़ी
+Last 4 weeks	पिछले 4 हफ़्ते
+Last 12 weeks	पिछले 12 हफ़्ते
+Last 3 months	पिछले 3 महीने
+Last 6 months	पिछले 6 महीने
+Last 12 months	पिछले 12 महीने
+Custom range	अपनी अवधि
+Unavoidable: rent, loan payments, school fees	टाला नहीं जा सकता: किराया, लोन किस्त, स्कूल फ़ीस
+Necessary, but you can adjust it: groceries, transport	ज़रूरी, पर घटा-बढ़ा सकते हैं: राशन, सफ़र
+Optional: eating out, entertainment, shopping	वैकल्पिक: बाहर खाना, मनोरंजन, खरीदारी
+Confirmed Transactions	पक्के लेन-देन
+Recorded expenses, income, transfers & search history	दर्ज खर्च, आय, ट्रांसफ़र और खोज इतिहास
+Pending Review Payments	जाँच बाकी भुगतान
+Auto-detected & Smart-Pasted payments awaiting review	पकड़े या पेस्ट किए भुगतान जो जाँच के इंतज़ार में हैं
+Accounts & Wallets	खाते और बटुए
+Deletes custom accounts and resets Cash Wallet to zero	अपने बनाए खाते हटते हैं, नकद बटुआ शून्य होता है
+Custom Categories & Edits	अपनी कैटेगरी और बदलाव
+Deletes user-created categories and restores default tree	बनाई कैटेगरी हटती हैं, मूल सूची लौटती है
+Monthly and periodic category limits	मासिक और अवधि वाली कैटेगरी सीमाएँ
+Planned & Recurring Bills	तय और दोहराने वाले बिल
+Scheduled bill templates & auto-pay reminders	तय बिल और ऑटो-पे रिमाइंडर
+Investments & Holdings	निवेश
+Stocks, crypto & forex portfolio entries	शेयर, क्रिप्टो और विदेशी मुद्रा प्रविष्टियाँ
+Merchant & keyword auto-tagging patterns	दुकान और शब्द से अपने-आप लेबल के नियम
+Debts (Lent & Borrowed)	उधार (दिया और लिया)
+Active and closed IOUs	चालू और बंद उधार
+Savings Goals	बचत लक्ष्य
+Savings targets & tracked progress	बचत के लक्ष्य और प्रगति
+Shopping Lists & Items	खरीदारी सूची और सामान
+Checklists, item quantities & estimated prices	सूचियाँ, मात्रा और अनुमानित कीमत
+Important Dates	ज़रूरी तारीखें
+Reminders for payments, renewals and deadlines	भुगतान, नवीनीकरण और समय-सीमा के रिमाइंडर
+Cash	नकद
+Debit Card	डेबिट कार्ड
+Credit Card	क्रेडिट कार्ड
+Loan	लोन
+Checking	चालू खाता
+Savings	बचत खाता
+Card	कार्ड
+Investment	निवेश
+Overdraft	ओवरड्राफ़्ट
+Shared	साझा
+Follows your phone	फ़ोन के अनुसार
+Bright background	उजला
+Dark with a green tint	हरे रंग वाली गहरी
+True black for OLED screens	OLED स्क्रीन के लिए पूरी काली
+Immediately	तुरंत
+After 10 seconds	10 सेकंड बाद
+After 1 minute	1 मिनट बाद
+Bill	बिल
+Once	एक बार
+Monthly	हर महीने
+Quarterly	हर तिमाही
+Yearly	हर साल
+General	सामान्य
+Dining	खाना
+Cafe	कैफ़े
+Grocery	राशन
+Fuel	ईंधन
+Car	कार
+Transit	सफ़र
+Bills	बिल
+Utility	बिजली-पानी
+Repair	मरम्मत
+Shop	दुकान
+Fun	मनोरंजन
+Health	सेहत
+Cover	बीमा
+Edu	पढ़ाई
+Books	किताबें
+Travel	यात्रा
+Stay	ठहरना
+Fitness	फ़िटनेस
+Care	देखभाल
+Gifts	तोहफ़े
+Goal	लक्ष्य
+Study	पढ़ाई
+Gear	गैजेट
+Gift	तोहफ़ा
+Savings, investments and insurance	बचत, निवेश और बीमा
+Cards and loans	कार्ड और लोन
+Cash flow	नकद प्रवाह
+Reports	रिपोर्ट
+payment	भुगतान
+payments	भुगतान
+bill	बिल
+bills	बिल
+item	सामान
+items	सामान
+account	खाता
+accounts	खाते
+record	रिकॉर्ड
+records	रिकॉर्ड
+expense	खर्च
+expenses	खर्च
+completed item	खरीदा सामान
+completed items	खरीदे सामान
+transaction	लेन-देन
+transactions	लेन-देन
+category	कैटेगरी
+categorys	कैटेगरी
+day	दिन
+days	दिन
+friend	दोस्त
+friends	दोस्त
+entry	प्रविष्टि
+entrys	प्रविष्टियाँ
+Payment dates	भुगतान तारीखें
+Weekly summary and nudges	हफ़्ते का सार और इशारे
+Same as phone	फ़ोन जैसा
+English	अंग्रेज़ी
+Nothing is due in the next 7 days.	अगले 7 दिनों में कुछ देय नहीं।
+Due in the next 7 days.	अगले 7 दिनों में देय।
+subcategory	उप-कैटेगरी
+subcategories	उप-कैटेगरी
+budget or rule link	बजट या नियम जुड़ाव
+budget or rule links	बजट या नियम जुड़ाव
+%s selected	%s चुनी
+%s recorded	%s दर्ज
+%s "%s" added	%1$s "%2$s" जोड़ा
+%s deleted	%s हटाया
+Bill split with %s	बिल %s में बाँटा गया
+%s records	%s रिकॉर्ड
+%s vs %s	%1$s बनाम %2$s
+%s of %s	%2$s में से %1$s
+%s months	%s महीने
+%s over	%s ज़्यादा
+%s left	%s बाकी
+of %s	कुल %s में से
+Not in this total: %s	इस कुल में शामिल नहीं: %s
+refund	रिफ़ंड
+%s waiting	%s इंतज़ार में
+offline	ऑफ़लाइन
+%s custom	%s अपनी
+%s remaining	%s बाकी
+Open menu	मेनू खोलें
+1 day before	1 दिन पहले
+due date	देय तारीख
+due dates	देय तारीखें
+holding	निवेश
+holdings	निवेश

@@ -1,5 +1,36 @@
 package com.ledgerflow.app.ui
 
+import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.data.local.ReminderEntity
+import com.ledgerflow.app.domain.CategorySuggester
+import com.ledgerflow.app.domain.DueDates
+import com.ledgerflow.app.domain.DueItem
+import com.ledgerflow.app.domain.FriendShare
+import com.ledgerflow.app.domain.UpiLink
+import com.ledgerflow.app.domain.Forecast
+import com.ledgerflow.app.domain.ForecastEngine
+import com.ledgerflow.app.i18n.tr
+import com.ledgerflow.app.notify.NudgeActionReceiver
+import com.ledgerflow.app.notify.NudgeWorker
+import com.ledgerflow.app.notify.Notifier
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.ledgerflow.app.domain.ParsedStatement
+import com.ledgerflow.app.domain.StatementBalance
+import com.ledgerflow.app.domain.StatementParser
+import com.ledgerflow.app.domain.StatementRow
+import com.ledgerflow.app.domain.SuggestionSource
+import com.ledgerflow.app.util.PdfText
+import com.ledgerflow.app.util.PdfTextResult
+import kotlinx.coroutines.Job
+import java.time.ZoneId
+import com.ledgerflow.app.backup.AutoBackup
+import com.ledgerflow.app.backup.BackupCrypto
+import com.ledgerflow.app.backup.BackupResult
+import com.ledgerflow.app.backup.BackupRunner
+import com.ledgerflow.app.backup.BackupWorker
+import com.ledgerflow.app.backup.TreeBackupFolder
 import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.util.ExportCache
 import kotlinx.coroutines.flow.flowOn
@@ -36,6 +67,9 @@ import com.ledgerflow.app.domain.CalculatorEngine
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.PlannedSchedule
+import com.ledgerflow.app.domain.AutoPayDecision
+import android.os.SystemClock
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
 import com.ledgerflow.app.domain.UpdateManifest
 import com.ledgerflow.app.security.VaultSessionState
@@ -55,6 +89,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +98,8 @@ import java.io.File
 import java.util.Calendar
 import java.util.UUID
 import kotlin.math.abs
+
+private const val MAX_IMPORT_BYTES = 40 * 1024 * 1024
 
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LedgerFlowApplication
@@ -117,7 +155,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 defaultCurrency = vault.read().baseCurrency,
             ).payment
             if (parsed == null) {
-                _statusMessage.value = "No completed payment was found in that text"
+                _statusMessage.value = tr("No completed payment was found in that text")
                 return@launch
             }
             val matchedId = AccountMatcher.matchAccountId(
@@ -126,14 +164,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 lastFour = parsed.accountLastFour,
             )
             val account = db.accountDao().getById(matchedId)
-            val kind = if (parsed.txType == "INCOME") "Money in" else "Money out"
+            val kind = if (parsed.txType == "INCOME") tr("Money in") else tr("Money out")
             val summary = buildString {
                 append(kind).append(": ").append(MoneyFormatter.formatMinor(abs(parsed.amountMinor), parsed.currency))
                 parsed.merchant?.takeIf { it.isNotBlank() }?.let { append('\n').append(it) }
                 append('\n')
                 append(
-                    account?.let { "This changes the balance of ${it.name}." }
-                        ?: "No account matched. Choose one when you review it."
+                    account?.let { tr("This changes the balance of %s.", it.name) }
+                        ?: tr("No account matched. Choose one when you review it.")
                 )
             }
             _sharedPayment.value = SharedPaymentPreview(cleaned, summary)
@@ -148,6 +186,46 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissSharedPayment() {
         _sharedPayment.value = null
+    }
+
+    private val _autoPayDecision = MutableStateFlow<AutoPayDecision?>(null)
+
+    /** Set while payments that are already due wait for the user to record or skip them. */
+    val autoPayDecision: StateFlow<AutoPayDecision?> = _autoPayDecision.asStateFlow()
+
+    /** Asks what to do with the due payments of a bill, turning auto-pay on afterwards if [enable]. */
+    fun askAboutDuePayments(plannedId: String, enable: Boolean = false) {
+        viewModelScope.launch {
+            val item = db.plannedPaymentDao().getById(plannedId)?.takeIf { it.deletedAtEpochMs == null }
+                ?: return@launch
+            val count = PlannedSchedule.due(item, System.currentTimeMillis()).size
+            if (count > 0) {
+                _autoPayDecision.value = AutoPayDecision(item.id, item.title, count, item.amountMinor, item.currency, enable)
+            }
+        }
+    }
+
+    fun resolveAutoPayDecision(record: Boolean) {
+        val decision = _autoPayDecision.value ?: return
+        _autoPayDecision.value = null
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            if (record) {
+                val posted = db.recordWaitingPlannedAtomic(decision.plannedId, now, decision.enableAutoPay)
+                _statusMessage.value = if (posted > 0) {
+                    tr("%s recorded", countOf(posted, "payment"))
+                } else {
+                    tr("Nothing new was recorded. Check the bill and its account")
+                }
+            } else if (db.skipWaitingPlannedAtomic(decision.plannedId, now, decision.enableAutoPay)) {
+                _statusMessage.value = tr("Moved to the next due date. Nothing was recorded")
+            }
+            SyncWorker.enqueueWhenOnline(app)
+        }
+    }
+
+    fun dismissAutoPayDecision() {
+        _autoPayDecision.value = null
     }
 
     private val _accountSwitchPrompt = MutableStateFlow(false)
@@ -237,6 +315,160 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val shoppingItems: StateFlow<List<ShoppingItemEntity>> = db.shoppingItemDao().observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ---- Important dates ----
+
+    /** Moved forward whenever the app comes to the front, so "in 3 days" stays true. */
+    private val clock = MutableStateFlow(System.currentTimeMillis())
+
+    val reminders: StateFlow<List<ReminderEntity>> = db.reminderDao().observeActive()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dueItems: StateFlow<List<DueItem>> = combine(
+        combine(db.plannedPaymentDao().observeActive(), db.reminderDao().observeActive(), clock, ::Triple),
+        db.debtDao().observeActive(),
+        db.savingsGoalDao().observeActive(),
+        db.accountDao().observeAllIncludingDeleted(),
+    ) { (planned, reminderRows, now), debtRows, goals, accountRows ->
+        DueDates.collect(now, planned, reminderRows, debtRows, goals, accountRows)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun saveReminder(reminder: ReminderEntity) {
+        viewModelScope.launch {
+            val saved = db.saveReminderAtomic(reminder, System.currentTimeMillis())
+            _statusMessage.value = if (saved) tr("Reminder saved") else tr("Give the reminder a name and a date")
+            if (saved) afterReminderChange()
+        }
+    }
+
+    fun completeReminder(id: String) {
+        viewModelScope.launch {
+            if (db.completeReminderAtomic(id, System.currentTimeMillis())) {
+                val next = db.reminderDao().getById(id)?.takeIf { it.completedAtEpochMs == null }
+                _statusMessage.value = if (next == null) {
+                    tr("Marked done")
+                } else {
+                    tr("Done. Next one: %s", SimpleDateFormat("d MMM yyyy", I18n.dateLocale()).format(Date(next.dueAtEpochMs)))
+                }
+                afterReminderChange()
+            }
+        }
+    }
+
+    fun deleteReminder(id: String) {
+        viewModelScope.launch {
+            db.deleteReminderAtomic(id, System.currentTimeMillis())
+            _statusMessage.value = tr("Reminder deleted")
+            afterReminderChange()
+        }
+    }
+
+    private fun afterReminderChange() {
+        SyncWorker.enqueueWhenOnline(app)
+        if (_vaultState.value.nudgesEnabled) NudgeWorker.runSoon(app)
+    }
+
+    // ---- Forecast ----
+
+    /** Looks ahead from the current records; recalculated when any of them changes. */
+    val forecast: StateFlow<Forecast?> = combine(
+        combine(db.accountDao().observeAllIncludingDeleted(), db.transactionDao().observeActive(), clock, ::Triple),
+        combine(db.plannedPaymentDao().observeActive(), db.reminderDao().observeActive(), db.debtDao().observeActive(), ::Triple),
+        combine(db.savingsGoalDao().observeActive(), db.budgetDao().observeActive(), ::Pair),
+        db.categoryDao().observeAllIncludingDeleted(),
+        // Only the currency matters here; other settings changing must not recalculate.
+        _vaultState.map { it.baseCurrency }.distinctUntilChanged(),
+    ) { (accountRows, rows, now), (planned, reminderRows, debtRows), (goals, budgetRows), cats, currency ->
+        // Nothing to look ahead from until there is an account.
+        if (accountRows.none { it.deletedAtEpochMs == null }) {
+            null
+        } else {
+            ForecastEngine.compute(
+                accountRows, rows, planned, reminderRows, debtRows, goals, budgetRows, cats, currency, now,
+            )
+        }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun markStorySeen(key: String, today: String) {
+        if (key in _vaultState.value.seenStories) return
+        // Only today's marks matter, so older ones are dropped.
+        _vaultState.value = vault.update { state ->
+            state.copy(seenStories = state.seenStories.filterTo(HashSet()) { it.endsWith(today) } + key)
+        }
+    }
+
+    // ---- Language ----
+
+    /** Blank follows the phone. Screens are rebuilt by the caller afterwards. */
+    fun setAppLanguage(tag: String) {
+        _vaultState.value = vault.update { it.copy(appLanguage = tag) }
+        I18n.apply(app, tag)
+        Notifier.ensureChannels(app)
+        com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
+    }
+
+    // ---- Notifications ----
+
+    fun updateNudgeSettings(transform: (VaultSessionState) -> VaultSessionState) {
+        val before = _vaultState.value.nudgesEnabled
+        _vaultState.value = vault.update(transform)
+        if (_vaultState.value.nudgesEnabled) {
+            Notifier.ensureChannels(app)
+            if (!before) NudgeWorker.runSoon(app)
+        }
+    }
+
+    fun dismissReminderOffer() {
+        _vaultState.value = vault.update { it.copy(reminderOfferDismissed = true) }
+    }
+
+    fun sendTestNotification() {
+        if (!Notifier.test(app, _vaultState.value)) {
+            _statusMessage.value = tr("Android is blocking notifications for LedgerFlow")
+        }
+    }
+
+    // ---- Category suggestions ----
+
+    /** Learns from the user's confirmed records; rebuilt when they, the categories or rules change. */
+    val categorySuggester: StateFlow<CategorySuggester?> = combine(
+        db.transactionDao().observeActive(),
+        db.categoryDao().observeActive(),
+        db.magicRuleDao().observeActive(),
+    ) { rows, cats, rules -> CategorySuggester(rows, cats, rules) as CategorySuggester? }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Files one waiting payment under the category the user just tapped. */
+    fun confirmSuggested(transactionId: String, categoryId: String) {
+        viewModelScope.launch {
+            val name = NudgeActionReceiver.confirm(db, transactionId, categoryId, _vaultState.value.baseCurrency)
+            if (name != null) {
+                Notifier.cancel(app, Notifier.capturedId(transactionId))
+                _statusMessage.value = tr("Saved under %s", name)
+                SyncWorker.enqueueWhenOnline(app)
+            } else {
+                _statusMessage.value = tr("Open this record to review it")
+            }
+        }
+    }
+
+    /** Confirms several waiting payments at once, each under its own suggestion. */
+    fun confirmSuggestedAll(choices: List<Pair<String, String>>) {
+        viewModelScope.launch {
+            var saved = 0
+            choices.forEach { (transactionId, categoryId) ->
+                if (NudgeActionReceiver.confirm(db, transactionId, categoryId, _vaultState.value.baseCurrency) != null) {
+                    Notifier.cancel(app, Notifier.capturedId(transactionId))
+                    saved++
+                }
+            }
+            _statusMessage.value = tr("Confirmed %d of %d", saved, choices.size)
+            if (saved > 0) SyncWorker.enqueueWhenOnline(app)
+        }
+    }
+
     val pendingSyncCount: StateFlow<Int> = combine(
         accounts,
         allTransactions,
@@ -252,7 +484,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         val currentVault = _vaultState.value
         currentVault.justUpdatedVersionName?.let { newVersion ->
-            _statusMessage.value = "Updated to LedgerFlow v$newVersion"
+            _statusMessage.value = tr("Updated to LedgerFlow v%s", newVersion)
             _vaultState.value = vault.update { it.copy(justUpdatedVersionName = null) }
         }
 
@@ -379,22 +611,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun setBaseCurrency(code: String) {
         val clean = code.trim().uppercase()
         if (clean.length != 3) return
+        val previous = _vaultState.value.baseCurrency
         _vaultState.value = vault.update { it.copy(baseCurrency = clean) }
         viewModelScope.launch {
+            db.convertShoppingPrices(previous, clean)
             db.alignStarterWalletCurrencyIfEmpty(clean)
             SyncWorker.enqueueWhenOnline(app)
         }
-        _statusMessage.value = "Default currency set to $clean"
+        _statusMessage.value = tr("Default currency set to %s", clean)
     }
 
     fun updateProfileName(name: String) {
         val clean = MoneyFormatter.toTitleCaseName(name)
         if (clean.isBlank()) {
-            _statusMessage.value = "Name cannot be empty"
+            _statusMessage.value = tr("Name cannot be empty")
             return
         }
         _vaultState.value = vault.update { it.copy(userName = clean) }
-        _statusMessage.value = "Profile updated"
+        _statusMessage.value = tr("Profile updated")
     }
 
     fun completeOnboarding(
@@ -407,20 +641,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cleanEmail = email.trim()
         val cleanCur = currency.trim().uppercase()
         if (cleanName.isBlank()) {
-            _statusMessage.value = "Enter your name"
+            _statusMessage.value = tr("Enter your name")
             return
         }
         val wantsAccount = cleanEmail.isNotEmpty() || password.isNotEmpty()
         if (wantsAccount && (!cleanEmail.contains("@") || !cleanEmail.contains("."))) {
-            _statusMessage.value = "Enter a valid email address"
+            _statusMessage.value = tr("Enter a valid email address")
             return
         }
         if (wantsAccount && password.length < 6) {
-            _statusMessage.value = "Password must be at least 6 characters"
+            _statusMessage.value = tr("Password must be at least 6 characters")
             return
         }
         if (cleanCur.length != 3) {
-            _statusMessage.value = "Choose your currency"
+            _statusMessage.value = tr("Choose your currency")
             return
         }
 
@@ -436,7 +670,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             db.alignStarterWalletCurrencyIfEmpty(cleanCur)
             if (!wantsAccount) {
-                _statusMessage.value = "Welcome, $cleanName!"
+                _statusMessage.value = tr("Welcome, %s!", cleanName)
             } else if (isOnline.value) {
                 var authRes = remote.signUp(cleanEmail, password)
                 if (!authRes.success || authRes.accessToken.isNullOrBlank()) {
@@ -456,14 +690,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     syncNow()
                 } else if (authRes.success) {
-                    _statusMessage.value = "Welcome, $cleanName! Verify your email to enable cloud sync."
+                    _statusMessage.value = tr("Welcome, %s! Verify your email to enable cloud sync.", cleanName)
                 } else {
                     _statusMessage.value =
-                        "Welcome, $cleanName! Cloud sign-up didn't work. Try again from Settings."
+                        tr("Welcome, %s! Cloud sign-up didn't work. Try again from Settings.", cleanName)
                 }
             } else {
                 _statusMessage.value =
-                    "Welcome, $cleanName! You're offline, so no cloud account was created. Sign in from Settings later."
+                    tr("Welcome, %s! You're offline, so no cloud account was created. Sign in from Settings later.", cleanName)
             }
         }
     }
@@ -485,11 +719,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ): Boolean {
         val magnitudeMinor = CalculatorEngine.evaluateToMinor(amountExpr, currency)
         if (magnitudeMinor == null || magnitudeMinor <= 0L) {
-            _statusMessage.value = "Enter a valid non-zero amount"
+            _statusMessage.value = tr("Enter a valid non-zero amount")
             return false
         }
         if (txType == "TRANSFER" && (transferAccountId.isNullOrBlank() || transferAccountId == accountId)) {
-            _statusMessage.value = "Choose a different destination account for transfer"
+            _statusMessage.value = tr("Choose a different destination account for transfer")
             return false
         }
 
@@ -575,7 +809,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Saved"
+            _statusMessage.value = tr("Saved")
         }
         return true
     }
@@ -584,7 +818,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             db.softDeleteTransactionAtomic(txId)
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Transaction deleted and balance updated"
+            _statusMessage.value = tr("Transaction deleted and balance updated")
         }
     }
 
@@ -625,12 +859,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             if (ok) {
                 SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = if (markConfirmed) {
-                    "Transaction classified and confirmed"
+                    tr("Transaction classified and confirmed")
                 } else {
-                    "Transaction updated"
+                    tr("Transaction updated")
                 }
             } else {
-                _statusMessage.value = "Select an account, category, and positive amount"
+                _statusMessage.value = tr("Select an account, category, and positive amount")
             }
         }
     }
@@ -639,7 +873,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cleanName = name.trim()
         val cleanCur = currency.trim().uppercase()
         if (cleanName.isBlank() || limitMinor <= 0L || cleanCur.length != 3) {
-            _statusMessage.value = "Enter a valid budget name and positive limit"
+            _statusMessage.value = tr("Enter a valid budget name and positive limit")
             return
         }
         viewModelScope.launch {
@@ -658,7 +892,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Budget \"$cleanName\" added"
+            _statusMessage.value = tr("Budget \"%s\" added", cleanName)
         }
     }
 
@@ -676,7 +910,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cleanTitle = title.trim()
         val cleanCur = currency.trim().uppercase()
         if (cleanTitle.isBlank() || amountMinor <= 0L || cleanCur.length != 3) {
-            _statusMessage.value = "Enter valid planned payment title & amount"
+            _statusMessage.value = tr("Enter valid planned payment title & amount")
             return
         }
         val normCadence = when (cadence.trim().uppercase()) {
@@ -692,9 +926,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 ?.takeIf { id -> accounts.value.any { it.id == id && it.deletedAtEpochMs == null } }
                 ?: accounts.value.firstOrNull { !AccountTypeCatalog.isLiability(it.accountType) }?.id
                 ?: accounts.value.firstOrNull()?.id
+            val plannedId = UUID.randomUUID().toString()
+            val anchor = AnalyticsCalculator.dayOfMonth(dueAt)
+            val alreadyMissed = autoPay && PlannedSchedule.missed(
+                PlannedPaymentEntity(
+                    id = plannedId, title = cleanTitle, amountMinor = abs(amountMinor), cadence = normCadence,
+                    nextDueAtEpochMs = dueAt, anchorDay = anchor, createdAtEpochMs = now, updatedAtEpochMs = now,
+                ),
+                now,
+            ).isNotEmpty()
             db.plannedPaymentDao().upsert(
                 PlannedPaymentEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = plannedId,
                     accountId = resolvedAccountId,
                     categoryId = categoryId,
                     title = cleanTitle,
@@ -703,36 +946,42 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     txType = normType,
                     cadence = normCadence,
                     nextDueAtEpochMs = dueAt,
-                    anchorDay = AnalyticsCalculator.dayOfMonth(dueAt),
-                    autoPay = autoPay,
+                    anchorDay = anchor,
+                    autoPay = autoPay && !alreadyMissed,
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                     pendingSync = true,
                 )
             )
-            if (autoPay && dueAt <= now) {
+            if (alreadyMissed) {
+                askAboutDuePayments(plannedId, enable = true)
+            } else if (autoPay && dueAt <= now) {
                 db.processDueAutoPayPlannedPayments(now)
             }
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = if (normType == "INCOME") "Scheduled income added" else "Planned payment added"
+            _statusMessage.value = if (normType == "INCOME") tr("Scheduled income added") else tr("Planned payment added")
         }
     }
 
     fun payPlannedNow(plannedId: String) {
         viewModelScope.launch {
-            val fallback = accounts.value.firstOrNull { !AccountTypeCatalog.isLiability(it.accountType) }?.id
-                ?: accounts.value.firstOrNull()?.id
-            val recorded = db.executePlannedPaymentAtomic(plannedId, fallback)
+            val bill = db.plannedPaymentDao().getById(plannedId) ?: return@launch
+            if (bill.accountId.isNullOrBlank()) {
+                // Money is never taken from an account the user did not choose.
+                _statusMessage.value = tr("Choose an account for this bill first")
+                return@launch
+            }
+            val recorded = db.executePlannedPaymentAtomic(plannedId, null)
             if (recorded) {
                 SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = "Planned payment recorded"
+                _statusMessage.value = tr("Planned payment recorded")
             } else {
                 val linked = db.plannedPaymentDao().getById(plannedId)?.accountId
                     ?.let { db.accountDao().getById(it) }
                 _statusMessage.value = if (linked?.deletedAtEpochMs != null) {
-                    "\"${linked.name}\" was removed. Choose another account for this bill"
+                    tr("\"%s\" was removed. Choose another account for this bill", linked.name)
                 } else {
-                    "Add an active account first to record planned payments"
+                    tr("Add an active account first to record planned payments")
                 }
             }
         }
@@ -742,7 +991,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             if (db.skipPlannedPaymentAtomic(plannedId)) {
                 SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = "Skipped to next due date"
+                _statusMessage.value = tr("Skipped to next due date")
             }
         }
     }
@@ -752,11 +1001,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val existing = db.plannedPaymentDao().getById(plannedId) ?: return@launch
             if (existing.deletedAtEpochMs != null) return@launch
             val linked = existing.accountId?.let { db.accountDao().getById(it) }
-            if (enabled && linked?.deletedAtEpochMs != null) {
-                _statusMessage.value = "Choose an account for this bill before turning on Auto-Pay"
+            if (enabled && (linked == null || linked.deletedAtEpochMs != null)) {
+                _statusMessage.value = tr("Choose an account for this bill before turning on Auto-Pay")
                 return@launch
             }
             val now = System.currentTimeMillis()
+            if (enabled && PlannedSchedule.missed(existing, now).isNotEmpty()) {
+                // Earlier due dates are never recorded without the user saying so.
+                askAboutDuePayments(plannedId, enable = true)
+                return@launch
+            }
             db.plannedPaymentDao().upsert(
                 existing.copy(
                     autoPay = enabled,
@@ -768,7 +1022,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 db.processDueAutoPayPlannedPayments(now)
             }
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = if (enabled) "Auto-Pay enabled" else "Auto-Pay paused"
+            _statusMessage.value = if (enabled) tr("Auto-Pay enabled") else tr("Auto-Pay paused")
         }
     }
 
@@ -785,7 +1039,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val normType = AccountTypeCatalog.normalize(type)
         val cleanName = if (normType == "CASH") name.trim().ifBlank { "Cash Wallet" } else name.trim()
         if (cleanName.isBlank()) {
-            _statusMessage.value = "Account name required"
+            _statusMessage.value = tr("Account name required")
             return
         }
         val cleanCur = currency.trim().uppercase()
@@ -819,7 +1073,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "${AccountTypeCatalog.displayLabel(normType)} \"$cleanName\" added"
+            _statusMessage.value = tr("%s \"%s\" added", AccountTypeCatalog.displayLabel(normType), cleanName)
         }
     }
 
@@ -837,7 +1091,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Credit limit updated for \"${existing.name}\""
+            _statusMessage.value = tr("Credit limit updated for \"%s\"", existing.name)
         }
     }
 
@@ -851,7 +1105,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) {
-            _statusMessage.value = "Account name required"
+            _statusMessage.value = tr("Account name required")
             return
         }
         viewModelScope.launch {
@@ -877,7 +1131,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Account \"$cleanName\" updated"
+            _statusMessage.value = tr("Account \"%s\" updated", cleanName)
         }
     }
 
@@ -909,9 +1163,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val created = outcome.category
                     SyncWorker.enqueueWhenOnline(app)
                     _statusMessage.value = if (created.parentCategoryId != null) {
-                        "Subcategory \"${created.name}\" created"
+                        tr("Subcategory \"%s\" created", created.name)
                     } else {
-                        "Category \"${created.name}\" created"
+                        tr("Category \"%s\" created", created.name)
                     }
                     onCreated(created)
                     onResult(true, null)
@@ -950,7 +1204,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             ) {
                 is LedgerDatabase.CategoryMutationResult.Success -> {
                     SyncWorker.enqueueWhenOnline(app)
-                    _statusMessage.value = "\"${outcome.category.name}\" updated"
+                    _statusMessage.value = tr("Updated \"%s\"", outcome.category.name)
                     onResult(true, null)
                 }
                 is LedgerDatabase.CategoryMutationResult.Error -> {
@@ -983,10 +1237,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             if (res.deletedCount > 0) {
                 SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = buildString {
-                    append("Deleted ${res.deletedCount} category")
+                    append(tr("Deleted %s category", res.deletedCount))
                     if (res.deletedCount > 1) append(" entries")
-                    if (res.movedChildrenCount > 0) append(" • moved ${res.movedChildrenCount} subcategories")
-                    if (res.reassignedUsagesCount > 0) append(" • reassigned ${res.reassignedUsagesCount} linked items")
+                    if (res.movedChildrenCount > 0) append(tr(" • moved %s subcategories", res.movedChildrenCount))
+                    if (res.reassignedUsagesCount > 0) append(tr(" • reassigned %s linked items", res.reassignedUsagesCount))
                 }
             }
             onComplete()
@@ -1003,8 +1257,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             if (result.deletedCount > 0) {
                 SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = buildString {
-                    append(if (result.deletedCount == 1) "Removed 1 category" else "Removed ${result.deletedCount} categories")
-                    if (result.reassignedUsagesCount > 0) append(" • moved ${result.reassignedUsagesCount} linked items")
+                    append(if (result.deletedCount == 1) tr("Removed 1 category") else tr("Removed %s categories", result.deletedCount))
+                    if (result.reassignedUsagesCount > 0) append(tr(" • moved %s linked items", result.reassignedUsagesCount))
                 }
             }
         }
@@ -1027,7 +1281,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.Main) { onShareIntent(chooser) }
             }.onFailure { err ->
                 withContext(Dispatchers.Main) {
-                    _statusMessage.value = "Failed to export report: ${err.message ?: "error"}"
+                    _statusMessage.value = tr("Failed to export report: %s", err.message ?: "error")
                 }
             }
         }
@@ -1041,11 +1295,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 } ?: error("Cannot open destination file")
             }.onSuccess {
                 withContext(Dispatchers.Main) {
-                    _statusMessage.value = "Report saved to Downloads / Drive"
+                    _statusMessage.value = tr("Report saved to Downloads / Drive")
                 }
             }.onFailure { err ->
                 withContext(Dispatchers.Main) {
-                    _statusMessage.value = "Save failed: ${err.message ?: "error"}"
+                    _statusMessage.value = tr("Save failed: %s", err.message ?: "error")
                 }
             }
         }
@@ -1058,7 +1312,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         note: String = "",
     ): Boolean {
         if (amountMinor <= 0L || fromAccountId == debtAccountId) {
-            _statusMessage.value = "Select a source account and positive repayment amount"
+            _statusMessage.value = tr("Select a source account and positive repayment amount")
             return false
         }
         val fromAcc = accounts.value.firstOrNull { it.id == fromAccountId } ?: return false
@@ -1084,7 +1338,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             )
             db.recordTransactionAtomic(tx)
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Repayment recorded for \"${debtAcc.name}\""
+            _statusMessage.value = tr("Repayment recorded for \"%s\"", debtAcc.name)
         }
         return true
     }
@@ -1104,9 +1358,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             SyncWorker.enqueueWhenOnline(app)
             com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
             _statusMessage.value = if (excluded) {
-                "\"${existing.name}\" is left out of statistics"
+                tr("\"%s\" is left out of statistics", existing.name)
             } else {
-                "\"${existing.name}\" is counted in statistics"
+                tr("\"%s\" is counted in statistics", existing.name)
             }
         }
     }
@@ -1122,9 +1376,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 SyncWorker.enqueueWhenOnline(app)
                 val target = moveToAccountId?.let { db.accountDao().getById(it)?.name }
                 _statusMessage.value = if (target != null) {
-                    "\"${acc.name}\" removed. Its records moved to \"$target\""
+                    tr("\"%s\" removed. Its records moved to \"%s\"", acc.name, target)
                 } else {
-                    "\"${acc.name}\" removed. Its history is kept"
+                    tr("\"%s\" removed. Its history is kept", acc.name)
                 }
             }
         }
@@ -1140,7 +1394,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 existing.copy(accountId = accountId, updatedAtEpochMs = now, pendingSync = true)
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Account changed"
+            _statusMessage.value = tr("Account changed")
         }
     }
 
@@ -1150,7 +1404,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val now = System.currentTimeMillis()
             db.budgetDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Budget deleted"
+            _statusMessage.value = tr("Budget deleted")
         }
     }
 
@@ -1160,7 +1414,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val now = System.currentTimeMillis()
             db.plannedPaymentDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Planned bill deleted"
+            _statusMessage.value = tr("Planned bill deleted")
         }
     }
 
@@ -1175,7 +1429,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         currency: String,
     ) {
         if (symbol.isBlank() || !quantity.isFinite() || quantity <= 0.0 || quantity > 1_000_000_000.0 || currentPriceMinor <= 0L) {
-            _statusMessage.value = "Enter valid asset symbol, quantity, and price"
+            _statusMessage.value = tr("Enter valid asset symbol, quantity, and price")
             return
         }
         viewModelScope.launch {
@@ -1198,13 +1452,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Holding ${symbol.trim().uppercase()} saved"
+            _statusMessage.value = tr("Holding %s saved", symbol.trim().uppercase())
         }
     }
 
     fun updateHoldingPrice(holdingId: String, newPriceMinor: Long) {
         if (newPriceMinor <= 0L) {
-            _statusMessage.value = "Enter a valid positive unit price"
+            _statusMessage.value = tr("Enter a valid positive unit price")
             return
         }
         viewModelScope.launch {
@@ -1218,7 +1472,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "${existing.symbol} price updated"
+            _statusMessage.value = tr("%s price updated", existing.symbol)
         }
     }
 
@@ -1228,7 +1482,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val now = System.currentTimeMillis()
             db.holdingDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "${existing.symbol} deleted"
+            _statusMessage.value = tr("%s deleted", existing.symbol)
         }
     }
 
@@ -1249,7 +1503,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Auto-rule saved"
+            _statusMessage.value = tr("Auto-rule saved")
         }
     }
 
@@ -1259,7 +1513,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val now = System.currentTimeMillis()
             db.magicRuleDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = "Auto-rule deleted"
+            _statusMessage.value = tr("Auto-rule deleted")
         }
     }
 
@@ -1278,7 +1532,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cleanPerson = personName.trim()
         val cleanCur = currency.trim().uppercase()
         if (cleanPerson.isBlank() || amountMinor <= 0L || cleanCur.length != 3) {
-            _statusMessage.value = "Enter a valid person name and positive amount"
+            _statusMessage.value = tr("Enter a valid person name and positive amount")
             return
         }
         viewModelScope.launch {
@@ -1301,9 +1555,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             if (db.createDebtAtomic(debt, createInitialTransaction = createInitialTransaction)) {
                 SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = if (debt.direction == "LENT") {
-                    "Logged amount lent to $cleanPerson"
+                    tr("Logged amount lent to %s", cleanPerson)
                 } else {
-                    "Logged amount borrowed from $cleanPerson"
+                    tr("Logged amount borrowed from %s", cleanPerson)
                 }
             }
         }
@@ -1320,32 +1574,29 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanPerson = personName.trim()
         if (cleanPerson.isBlank() || totalAmountMinor <= 0L) {
-            _statusMessage.value = "Enter a valid name and positive amount"
+            _statusMessage.value = tr("Enter a valid name and positive amount")
             return
         }
         viewModelScope.launch {
-            val existing = db.debtDao().getById(debtId) ?: return@launch
-            if (existing.deletedAtEpochMs != null) return@launch
-            val now = System.currentTimeMillis()
-            val cleanTotal = abs(totalAmountMinor)
-            val paidSoFar = (existing.totalAmountMinor - existing.remainingAmountMinor).coerceAtLeast(0L)
-            val newRemaining = (cleanTotal - paidSoFar).coerceAtLeast(0L)
-            val newStatus = if (newRemaining == 0L) "CLOSED" else "ACTIVE"
-            db.debtDao().upsert(
-                existing.copy(
-                    personName = cleanPerson,
-                    direction = if (direction.equals("BORROWED", ignoreCase = true)) "BORROWED" else "LENT",
-                    totalAmountMinor = cleanTotal,
-                    remainingAmountMinor = newRemaining,
-                    accountId = accountId,
-                    dueAtEpochMs = dueAtEpochMs,
-                    note = note.trim(),
-                    status = newStatus,
-                    updatedAtEpochMs = now,
-                    pendingSync = true,
-                )
+            val result = db.updateDebtAtomic(
+                debtId = debtId,
+                personName = cleanPerson,
+                direction = direction,
+                totalAmountMinor = totalAmountMinor,
+                accountId = accountId,
+                dueAtEpochMs = dueAtEpochMs,
+                note = note,
             )
-            _statusMessage.value = "Debt record updated"
+            when (result) {
+                LedgerDatabase.DebtUpdateResult.SAVED -> {
+                    SyncWorker.enqueueWhenOnline(app)
+                    _statusMessage.value = tr("Debt record updated")
+                }
+                LedgerDatabase.DebtUpdateResult.DIRECTION_LOCKED -> {
+                    _statusMessage.value = tr("Part of this debt is repaid, so lent and borrowed cannot be swapped")
+                }
+                LedgerDatabase.DebtUpdateResult.MISSING -> Unit
+            }
         }
     }
 
@@ -1356,7 +1607,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         recordTransaction: Boolean,
     ) {
         if (amountMinor <= 0L) {
-            _statusMessage.value = "Enter a positive repayment amount"
+            _statusMessage.value = tr("Enter a positive repayment amount")
             return
         }
         viewModelScope.launch {
@@ -1370,14 +1621,45 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 SyncWorker.enqueueWhenOnline(app)
                 val updated = db.debtDao().getById(debtId)
                 _statusMessage.value = if (updated?.status == "CLOSED") {
-                    "Debt settled and moved to Closed"
+                    tr("Debt settled and moved to Closed")
                 } else {
-                    "Repayment recorded"
+                    tr("Repayment recorded")
                 }
             } else {
-                _statusMessage.value = "Unable to record repayment"
+                _statusMessage.value = tr("Unable to record repayment")
             }
         }
+    }
+
+    fun splitBill(
+        title: String,
+        accountId: String,
+        categoryId: String?,
+        totalMinor: Long,
+        myShareMinor: Long,
+        friends: List<FriendShare>,
+    ) {
+        viewModelScope.launch {
+            if (db.splitBillAtomic(title, accountId, categoryId, totalMinor, myShareMinor, friends)) {
+                SyncWorker.enqueueWhenOnline(app)
+                _statusMessage.value = tr("Bill split with %s", countOf(friends.size, "friend"))
+            } else {
+                _statusMessage.value = tr("The bill could not be split")
+            }
+        }
+    }
+
+    fun saveDebtUpiId(debtId: String, upiId: String) {
+        if (!UpiLink.isValidId(upiId)) return
+        viewModelScope.launch {
+            db.setDebtUpiIdAtomic(debtId, upiId.trim())
+            SyncWorker.enqueueWhenOnline(app)
+        }
+    }
+
+    fun saveMyUpiId(upiId: String) {
+        if (!UpiLink.isValidId(upiId)) return
+        _vaultState.value = vault.update { it.copy(myUpiId = upiId.trim()) }
     }
 
     fun deleteDebt(debtId: String) {
@@ -1385,7 +1667,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val existing = db.debtDao().getById(debtId) ?: return@launch
             val now = System.currentTimeMillis()
             db.debtDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
-            _statusMessage.value = "Debt deleted"
+            _statusMessage.value = tr("Debt deleted")
         }
     }
 
@@ -1404,7 +1686,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cleanName = name.trim()
         val cleanCur = currency.trim().uppercase()
         if (cleanName.isBlank() || targetAmountMinor <= 0L || cleanCur.length != 3) {
-            _statusMessage.value = "Enter a valid goal name and positive target"
+            _statusMessage.value = tr("Enter a valid goal name and positive target")
             return
         }
         viewModelScope.launch {
@@ -1427,9 +1709,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                     pendingSync = true,
+                    unlinkedSavedMinor = saved,
                 )
             )
-            _statusMessage.value = "Goal \"$cleanName\" created"
+            _statusMessage.value = tr("Goal \"%s\" created", cleanName)
         }
     }
 
@@ -1445,7 +1728,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank() || targetAmountMinor <= 0L) {
-            _statusMessage.value = "Enter a valid goal name and target"
+            _statusMessage.value = tr("Enter a valid goal name and target")
             return
         }
         viewModelScope.launch {
@@ -1459,7 +1742,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 existing.status == "PAUSED" -> "PAUSED"
                 else -> "ACTIVE"
             }
-            db.savingsGoalDao().upsert(
+            db.updateSavingsGoalAtomic(
                 existing.copy(
                     name = cleanName,
                     targetAmountMinor = target,
@@ -1473,7 +1756,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     pendingSync = true,
                 )
             )
-            _statusMessage.value = "Goal updated"
+            SyncWorker.enqueueWhenOnline(app)
+            _statusMessage.value = tr("Goal updated")
         }
     }
 
@@ -1484,7 +1768,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         deductFromAccount: Boolean,
     ) {
         if (amountMinor <= 0L) {
-            _statusMessage.value = "Enter a positive contribution amount"
+            _statusMessage.value = tr("Enter a positive contribution amount")
             return
         }
         viewModelScope.launch {
@@ -1498,9 +1782,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 if (deductFromAccount && accountId != null) SyncWorker.enqueueWhenOnline(app)
                 val updated = db.savingsGoalDao().getById(goalId)
                 _statusMessage.value = if (updated?.status == "REACHED") {
-                    "Goal reached!"
+                    tr("Goal reached!")
                 } else {
-                    "Contribution added to goal"
+                    tr("Contribution added to goal")
                 }
             }
         }
@@ -1523,7 +1807,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     pendingSync = true,
                 )
             )
-            _statusMessage.value = if (nextStatus == "PAUSED") "Goal paused" else "Goal resumed"
+            _statusMessage.value = if (nextStatus == "PAUSED") tr("Goal paused") else tr("Goal resumed")
         }
     }
 
@@ -1532,7 +1816,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val existing = db.savingsGoalDao().getById(goalId) ?: return@launch
             val now = System.currentTimeMillis()
             db.savingsGoalDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
-            _statusMessage.value = "Goal deleted"
+            _statusMessage.value = tr("Goal deleted")
         }
     }
 
@@ -1545,7 +1829,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) {
-            _statusMessage.value = "Enter a checklist name"
+            _statusMessage.value = tr("Enter a checklist name")
             return
         }
         viewModelScope.launch {
@@ -1561,7 +1845,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     pendingSync = true,
                 )
             )
-            _statusMessage.value = "Checklist \"$cleanTitle\" created"
+            _statusMessage.value = tr("Checklist \"%s\" created", cleanTitle)
             onCreated(id)
         }
     }
@@ -1577,7 +1861,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     items.map { it.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true) }
                 )
             }
-            _statusMessage.value = "Checklist deleted"
+            _statusMessage.value = tr("Checklist deleted")
         }
     }
 
@@ -1592,7 +1876,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) {
-            _statusMessage.value = "Enter an item name"
+            _statusMessage.value = tr("Enter an item name")
             onAdded(false)
             return
         }
@@ -1609,7 +1893,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 SyncWorker.enqueueWhenOnline(app)
                 onAdded(true)
             } else {
-                _statusMessage.value = "Could not add item to checklist"
+                _statusMessage.value = tr("Could not add item to checklist")
                 onAdded(false)
             }
         }
@@ -1625,7 +1909,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) {
-            _statusMessage.value = "Enter an item name"
+            _statusMessage.value = tr("Enter an item name")
             onUpdated(false)
             return
         }
@@ -1639,10 +1923,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             )
             if (updated != null) {
                 SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = "Updated \"${updated.name}\""
+                _statusMessage.value = tr("Updated \"%s\"", updated.name)
                 onUpdated(true)
             } else {
-                _statusMessage.value = "Could not update item"
+                _statusMessage.value = tr("Could not update item")
                 onUpdated(false)
             }
         }
@@ -1667,7 +1951,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val removed = db.clearCompletedShoppingItemsAtomic(listId)
             if (removed > 0) {
                 SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = "Cleared ${countOf(removed, "completed item")}"
+                _statusMessage.value = tr("Cleared %s", countOf(removed, "completed item"))
             }
         }
     }
@@ -1677,7 +1961,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val removed = db.clearAllShoppingItemsAtomic(listId)
             if (removed > 0) {
                 SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = "Checklist cleared"
+                _statusMessage.value = tr("Checklist cleared")
             }
         }
     }
@@ -1696,7 +1980,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onSuccess: () -> Unit = {},
     ) {
         if (totalMinor <= 0L || itemIds.isEmpty()) {
-            _statusMessage.value = "Enter a valid positive total to log as expense"
+            _statusMessage.value = tr("Enter a valid positive total to log as expense")
             return
         }
         viewModelScope.launch {
@@ -1715,19 +1999,19 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 LedgerDatabase.ConvertShoppingOutcomeStatus.SUCCESS -> {
                     SyncWorker.enqueueWhenOnline(app)
                     val formatted = MoneyFormatter.formatMinor(totalMinor, currency)
-                    _statusMessage.value = "Logged $formatted expense from checklist"
+                    _statusMessage.value = tr("Logged %s expense from checklist", formatted)
                     onSuccess()
                 }
                 LedgerDatabase.ConvertShoppingOutcomeStatus.DUPLICATE_ALREADY_CONVERTED -> {
-                    _statusMessage.value = "Already logged as an expense (no duplicate created)"
+                    _statusMessage.value = tr("Already logged as an expense (no duplicate created)")
                     onDuplicateBlocked()
                 }
                 LedgerDatabase.ConvertShoppingOutcomeStatus.MISSING_ACCOUNT -> {
-                    _statusMessage.value = "Select an active account first"
+                    _statusMessage.value = tr("Select an active account first")
                 }
                 LedgerDatabase.ConvertShoppingOutcomeStatus.INVALID_INPUT,
                 LedgerDatabase.ConvertShoppingOutcomeStatus.NO_MATCHING_ITEMS -> {
-                    _statusMessage.value = "Select at least one valid item to convert"
+                    _statusMessage.value = tr("Select at least one valid item to convert")
                 }
             }
         }
@@ -1742,7 +2026,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun capturePaymentAlertText(rawText: String, originNote: String = "") {
         val cleaned = rawText.trim()
         if (cleaned.isBlank()) {
-            _statusMessage.value = "Paste a payment SMS or alert containing amount and merchant"
+            _statusMessage.value = tr("Paste a payment SMS or alert containing amount and merchant")
             return
         }
         viewModelScope.launch {
@@ -1759,18 +2043,400 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             _statusMessage.value = when {
                 outcome.captured -> {
                     val formatted = MoneyFormatter.formatMinor(outcome.amountMinor, outcome.currency)
-                    val target = outcome.merchant ?: "Pending Review"
-                    "Detected $formatted ($target) — review on Home"
+                    val target = outcome.merchant ?: tr("Pending Review")
+                    tr("Detected %s (%s) — review on Home", formatted, target)
                 }
                 outcome.action == LedgerDatabase.DetectedCaptureAction.IGNORED_DUPLICATE ->
-                    "Duplicate payment alert skipped"
+                    tr("Duplicate payment alert skipped")
                 outcome.action == LedgerDatabase.DetectedCaptureAction.CANCELLED_BY_FAILURE ->
-                    "Failed/declined alert ignored"
+                    tr("Failed/declined alert ignored")
                 else ->
-                    "Could not extract a completed payment amount"
+                    tr("Could not extract a completed payment amount")
             }
         }
     }
+
+    // ---- Automatic backup ----
+
+    /** A password is needed to open a backup; [wrong] after a failed try. */
+    data class PassphrasePrompt(val wrong: Boolean = false)
+
+    /** The folder just chosen already holds a backup, so the user decides which data wins. */
+    data class FolderChoice(val folder: String, val passphrase: String, val found: String)
+
+    private val _passphrasePrompt = MutableStateFlow<PassphrasePrompt?>(null)
+    val passphrasePrompt: StateFlow<PassphrasePrompt?> = _passphrasePrompt.asStateFlow()
+    private var lockedBackup: ByteArray? = null
+    private var afterUnlock: (suspend (ByteArray) -> Unit)? = null
+
+    private val _folderChoice = MutableStateFlow<FolderChoice?>(null)
+    val folderChoice: StateFlow<FolderChoice?> = _folderChoice.asStateFlow()
+    private var foundInFolder: ByteArray? = null
+
+    /** Runs once the restore that is waiting for confirmation has finished. */
+    private var afterRestore: (suspend () -> Unit)? = null
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
+
+    /** Called with a folder from Android's chooser. Nothing is written until any old backup is dealt with. */
+    fun chooseBackupFolder(uri: Uri, passphrase: String) {
+        viewModelScope.launch {
+            _backupBusy.value = true
+            try {
+                if (!TreeBackupFolder.keepAccess(app, uri)) {
+                    _statusMessage.value = tr("Android did not grant access to that folder")
+                    return@launch
+                }
+                val folder = TreeBackupFolder(app, uri)
+                val (reachable, found) = withContext(Dispatchers.IO) {
+                    (folder.names() != null) to AutoBackup.find(folder)
+                }
+                if (!reachable) {
+                    _statusMessage.value = tr("That folder cannot be opened. Choose another one.")
+                    return@launch
+                }
+                if (found == null) {
+                    startBackups(uri.toString(), passphrase)
+                } else {
+                    foundInFolder = found.bytes
+                    val readable = if (found.encrypted) null else repo.readBackup(found.bytes)
+                    val summary = if (readable != null) {
+                        tr(
+                            "It has %d records across %d accounts, saved %s.",
+                            readable.transactions.size, readable.accounts.size, readable.exportedAt.take(10),
+                        )
+                    } else {
+                        tr("It is protected with a password.")
+                    }
+                    _folderChoice.value = FolderChoice(uri.toString(), passphrase, summary)
+                }
+            } finally {
+                _backupBusy.value = false
+            }
+        }
+    }
+
+    /** Keeps what is on this phone; the folder's older backup stays beside the new one. */
+    fun keepPhoneData() {
+        val choice = _folderChoice.value ?: return
+        _folderChoice.value = null
+        foundInFolder = null
+        viewModelScope.launch { startBackups(choice.folder, choice.passphrase) }
+    }
+
+    fun restoreFromChosenFolder() {
+        val choice = _folderChoice.value ?: return
+        val bytes = foundInFolder ?: return
+        _folderChoice.value = null
+        foundInFolder = null
+        openBackup(bytes, listOf(choice.passphrase)) { plain ->
+            restorePlain(plain) { startBackups(choice.folder, choice.passphrase) }
+        }
+    }
+
+    fun cancelFolderChoice() {
+        val choice = _folderChoice.value ?: return
+        _folderChoice.value = null
+        foundInFolder = null
+        if (choice.folder != _vaultState.value.autoBackupFolder) TreeBackupFolder.releaseAccess(app, choice.folder)
+    }
+
+    private suspend fun startBackups(folder: String, passphrase: String) {
+        val previous = _vaultState.value.autoBackupFolder
+        if (previous.isNotBlank() && previous != folder) TreeBackupFolder.releaseAccess(app, previous)
+        _vaultState.value = vault.update {
+            it.copy(
+                autoBackupFolder = folder, autoBackupPassphrase = passphrase, autoBackupAtEpochMs = 0L,
+                autoBackupDigest = "", autoBackupError = "",
+            )
+        }
+        BackupWorker.scheduleDaily(app)
+        runBackup()
+    }
+
+    fun backupNow() {
+        viewModelScope.launch { runBackup() }
+    }
+
+    private suspend fun runBackup() {
+        _backupBusy.value = true
+        try {
+            val result = withContext(Dispatchers.IO) {
+                // Unchanged data is not rewritten, so pressing again cannot push the earlier copy out.
+                BackupRunner.run(db, repo, vault, { TreeBackupFolder(app, Uri.parse(it)) })
+            }
+            _vaultState.value = vault.read()
+            _statusMessage.value = when (result) {
+                is BackupResult.Written -> tr("Backup saved")
+                is BackupResult.Failed -> result.reason
+                BackupResult.NothingToSave -> tr("Backup is on. It starts once you add your own data.")
+                BackupResult.Unchanged -> tr("Backup is up to date")
+                null -> return
+            }
+        } finally {
+            _backupBusy.value = false
+        }
+    }
+
+    /** An empty password stores readable files. */
+    fun setBackupPassphrase(passphrase: String) {
+        if (_vaultState.value.autoBackupFolder.isBlank()) return
+        _vaultState.value = vault.update { it.copy(autoBackupPassphrase = passphrase, autoBackupDigest = "") }
+        backupNow()
+    }
+
+    fun turnOffBackup() {
+        TreeBackupFolder.releaseAccess(app, _vaultState.value.autoBackupFolder)
+        _vaultState.value = vault.update {
+            it.copy(
+                autoBackupFolder = "", autoBackupPassphrase = "", autoBackupAtEpochMs = 0L,
+                autoBackupDigest = "", autoBackupError = "",
+            )
+        }
+        _statusMessage.value = tr("Automatic backup is off. Files already saved are still in the folder.")
+    }
+
+    fun restoreFromBackupFolder() {
+        val folder = _vaultState.value.autoBackupFolder
+        if (folder.isBlank()) return
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { AutoBackup.find(TreeBackupFolder(app, Uri.parse(folder))) }
+            if (found == null) {
+                _statusMessage.value = tr("No backup was found in the folder")
+                return@launch
+            }
+            openBackup(found.bytes, listOf(_vaultState.value.autoBackupPassphrase)) { restorePlain(it, null) }
+        }
+    }
+
+    /** Hands [then] the readable bytes, asking for the password only if the known ones do not open it. */
+    private fun openBackup(bytes: ByteArray, known: List<String>, then: suspend (ByteArray) -> Unit) {
+        viewModelScope.launch {
+            if (!BackupCrypto.isEncrypted(bytes)) {
+                then(bytes)
+                return@launch
+            }
+            val plain = withContext(Dispatchers.Default) {
+                known.filter { it.isNotEmpty() }.firstNotNullOfOrNull { BackupCrypto.decrypt(bytes, it) }
+            }
+            if (plain != null) {
+                then(plain)
+            } else {
+                lockedBackup = bytes
+                afterUnlock = then
+                _passphrasePrompt.value = PassphrasePrompt()
+            }
+        }
+    }
+
+    fun submitPassphrase(passphrase: String) {
+        val bytes = lockedBackup ?: return
+        viewModelScope.launch {
+            val plain = withContext(Dispatchers.Default) { BackupCrypto.decrypt(bytes, passphrase) }
+            if (plain == null) {
+                _passphrasePrompt.value = PassphrasePrompt(wrong = true)
+                return@launch
+            }
+            val then = afterUnlock
+            cancelPassphrase()
+            then?.invoke(plain)
+        }
+    }
+
+    fun cancelPassphrase() {
+        lockedBackup = null
+        afterUnlock = null
+        _passphrasePrompt.value = null
+    }
+
+    private suspend fun restorePlain(bytes: ByteArray, done: (suspend () -> Unit)?) {
+        try {
+            val outcome = withContext(Dispatchers.IO) {
+                repo.importExternalDataOffline(rawBytes = bytes, defaultCurrency = _vaultState.value.baseCurrency)
+            }
+            if (outcome.needsReplaceConfirmation) {
+                pendingRestore = bytes
+                afterRestore = done
+                _restorePrompt.value = outcome.message
+                return
+            }
+            _statusMessage.value = outcome.message
+            runCatching { SyncWorker.enqueueWhenOnline(app) }
+            done?.invoke()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            _statusMessage.value = tr("Restore failed: %s", t.message ?: "")
+        }
+    }
+
+    // ---- Bank statement PDF ----
+
+    /** A statement being read: waiting for a password, being read, or ready to preview. */
+    data class StatementImport(
+        val password: PdfTextResult.NeedsPassword? = null,
+        val parsed: ParsedStatement? = null,
+        val saving: Boolean = false,
+    )
+
+    private val _statementImport = MutableStateFlow<StatementImport?>(null)
+    val statementImport: StateFlow<StatementImport?> = _statementImport.asStateFlow()
+
+    /** Held in memory only while the preview is open. */
+    private var statementBytes: ByteArray? = null
+    private var statementJob: Job? = null
+
+    private fun readStatement(password: String) {
+        val bytes = statementBytes ?: return
+        _statementImport.value = StatementImport()
+        statementJob?.cancel()
+        statementJob = viewModelScope.launch {
+            val (result, parsed) = withContext(Dispatchers.Default) {
+                val result = PdfText.read(app, bytes, password)
+                result to (result as? PdfTextResult.Text)?.let { StatementParser.parse(it.text) }
+            }
+            when (result) {
+                is PdfTextResult.NeedsPassword -> _statementImport.value = StatementImport(password = result)
+                is PdfTextResult.Failed -> {
+                    cancelStatement()
+                    _statusMessage.value = when (result.reason) {
+                        PdfTextResult.Reason.TOO_LONG -> tr("That PDF is too large. Download a shorter period.")
+                        PdfTextResult.Reason.NO_TEXT ->
+                            tr("That PDF is a picture of a page. Download the statement from your bank instead of a scan.")
+                        PdfTextResult.Reason.DAMAGED -> tr("That PDF could not be opened")
+                    }
+                }
+                is PdfTextResult.Text -> {
+                    if (parsed == null || parsed.rows.isEmpty()) {
+                        cancelStatement()
+                        _statusMessage.value = tr("No transactions were recognised in that PDF. Try your bank's CSV export.")
+                    } else {
+                        _statementImport.value = StatementImport(parsed = parsed)
+                    }
+                }
+            }
+        }
+    }
+
+    fun unlockStatement(password: String) = readStatement(password)
+
+    fun cancelStatement() {
+        statementJob?.cancel()
+        statementBytes = null
+        _statementImport.value = null
+    }
+
+    fun importStatement(accountId: String, rows: List<StatementRow>, balance: StatementBalance, closingMinor: Long?) {
+        val state = _statementImport.value ?: return
+        if (state.saving) return
+        _statementImport.value = state.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                val added = withContext(Dispatchers.IO) {
+                    val account = db.accountDao().getById(accountId) ?: return@withContext 0
+                    val categories = db.categoryDao().getAllActive()
+                    val suggester = CategorySuggester(
+                        db.transactionDao().getAllActive(), categories, db.magicRuleDao().getAllActive(),
+                    )
+                    val now = System.currentTimeMillis()
+                    val entries = rows.map { row ->
+                        val type = if (row.amountMinor > 0L) "INCOME" else "EXPENSE"
+                        val suggestion = suggester.suggest(row.payee, type)
+                        val general = categories.firstOrNull {
+                            it.name.equals("General", ignoreCase = true) && (it.kind == "INCOME") == (type == "INCOME")
+                        } ?: categories.firstOrNull { (it.kind == "INCOME") == (type == "INCOME") }
+                        val categoryId = suggestion?.categoryId ?: general?.id
+                        TransactionEntity(
+                            id = UUID.randomUUID().toString(),
+                            accountId = account.id,
+                            categoryId = categoryId,
+                            categoryIdsCsv = categoryId.orEmpty(),
+                            txType = type,
+                            amountMinor = row.amountMinor,
+                            currency = account.currency,
+                            merchant = row.payee,
+                            note = row.description,
+                            sourceTag = "IMPORT",
+                            autoRuleApplied = suggestion?.source == SuggestionSource.RULE,
+                            // Midday keeps the date the same in neighbouring time zones.
+                            occurredAtEpochMs = row.date.atTime(12, 0).atZone(ZoneId.systemDefault())
+                                .toInstant().toEpochMilli(),
+                            createdAtEpochMs = now,
+                            updatedAtEpochMs = now,
+                            pendingSync = true,
+                        )
+                    }
+                    db.importStatementAtomic(account.id, entries, balance, closingMinor, now)
+                }
+                cancelStatement()
+                _statusMessage.value = if (added > 0) {
+                    SyncWorker.enqueueWhenOnline(app)
+                    tr("Imported %d entries. Check their categories in Records.", added)
+                } else {
+                    tr("Nothing was imported")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statementImport.value = state.copy(saving = false)
+                _statusMessage.value = tr("Import failed: %s", t.message ?: "")
+            }
+        }
+    }
+
+    /** Sets up a new phone from a backup file instead of starting empty. */
+    fun restoreAtStart(uri: Uri) {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) { readLimited(uri) }
+            if (bytes == null) {
+                _statusMessage.value = tr("That file could not be read")
+                return@launch
+            }
+            openBackup(bytes, emptyList()) { plain ->
+                val backup = repo.readBackup(plain)
+                if (backup == null) {
+                    _statusMessage.value = tr("That file is not a LedgerFlow backup")
+                    return@openBackup
+                }
+                val currency = backup.baseCurrency.ifBlank { "INR" }
+                _vaultState.value = vault.update { it.copy(baseCurrency = currency) }
+                // Nothing of the user's is on this phone yet, so there is nothing to ask about.
+                val outcome = try {
+                    withContext(Dispatchers.IO) {
+                        repo.importExternalDataOffline(
+                            rawBytes = plain, defaultCurrency = currency, replaceExisting = true,
+                        )
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    // Setup stays open, so the user can pick another file or start fresh.
+                    _statusMessage.value = tr("Restore failed: %s", t.message ?: tr("Unsupported file"))
+                    return@openBackup
+                }
+                _vaultState.value = vault.update {
+                    it.copy(onboardingCompleted = true, userName = backup.userName)
+                }
+                _statusMessage.value = outcome.message
+                com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
+            }
+        }
+    }
+
+    private fun readLimited(uri: Uri): ByteArray? = runCatching {
+        app.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                if (out.size() > MAX_IMPORT_BYTES) return null
+            }
+            out.toByteArray()
+        }
+    }.getOrNull()
 
     private var pendingRestore: ByteArray? = null
     private val _restorePrompt = MutableStateFlow<String?>(null)
@@ -1795,10 +2461,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching { SyncWorker.enqueueWhenOnline(app) }
                 com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
                 _statusMessage.value = outcome.message
+                val done = afterRestore
+                afterRestore = null
+                done?.invoke()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _statusMessage.value = "Restore failed: ${t.message ?: "Unsupported file"}"
+                _statusMessage.value = tr("Restore failed: %s", t.message ?: tr("Unsupported file"))
             } finally {
                 _importInProgress.value = false
             }
@@ -1806,6 +2475,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cancelRestore() {
+        afterRestore = null
         pendingRestore = null
         _restorePrompt.value = null
     }
@@ -1823,11 +2493,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val rawBytes = try {
                         val stream = app.contentResolver.openInputStream(uri)
                         if (stream == null) {
-                            readError = "Unable to open selected file."
+                            readError = tr("Unable to open selected file.")
                             null
                         } else {
                             stream.use { input ->
-                                val maxBytes = 10 * 1024 * 1024
+                                val maxBytes = MAX_IMPORT_BYTES
                                 val buf = ByteArray(8192)
                                 val out = java.io.ByteArrayOutputStream()
                                 var total = 0
@@ -1847,15 +2517,26 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (t: Throwable) {
-                        readError = "Unable to read selected file (${t.message ?: "access error"})"
+                        readError = tr("Unable to read selected file (%s)", t.message ?: "access error")
                         null
                     }
 
                     if (exceededLimit) {
-                        return@withContext "Selected file exceeds 10 MB import limit."
+                        return@withContext tr("Selected file exceeds 40 MB import limit.")
                     }
                     if (rawBytes == null) {
-                        return@withContext readError ?: "Unable to read selected file."
+                        return@withContext readError ?: tr("Unable to read selected file.")
+                    }
+                    if (PdfText.isPdf(rawBytes)) {
+                        withContext(Dispatchers.Main) {
+                            statementBytes = rawBytes
+                            readStatement("")
+                        }
+                        return@withContext ""
+                    }
+                    if (BackupCrypto.isEncrypted(rawBytes)) {
+                        openBackup(rawBytes, listOf(_vaultState.value.autoBackupPassphrase)) { restorePlain(it, null) }
+                        return@withContext ""
                     }
 
                     val outcome = repo.importExternalDataOffline(
@@ -1877,7 +2558,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _statusMessage.value = "Import failed: ${t.message ?: "Unsupported file"}"
+                _statusMessage.value = tr("Import failed: %s", t.message ?: tr("Unsupported file"))
             } finally {
                 _importInProgress.value = false
             }
@@ -1899,11 +2580,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
-                onUriReady(Intent.createChooser(intent, if (asCsv) "Export Ledger CSV" else "Export Vault Backup"))
+                onUriReady(Intent.createChooser(intent, if (asCsv) tr("Export Ledger CSV") else tr("Export Vault Backup")))
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                _statusMessage.value = "Export failed: ${t.message ?: "Unable to write file"}"
+                _statusMessage.value = tr("Export failed: %s", t.message ?: tr("Unable to write file"))
             }
         }
     }
@@ -1930,6 +2611,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val baseCur = state.baseCurrency
             val linked = !state.userId.isNullOrBlank() || !state.lastCloudUserId.isNullOrBlank()
             val everything = ClearDataSection.withRequired(sections).containsAll(ClearDataSection.entries)
+            // After a full reset, new entries must not quietly overwrite the backup of the old ones.
+            if (everything && state.autoBackupFolder.isNotBlank()) turnOffBackup()
             val reachCloud = linked && (deleteFromCloud || !everything)
             val result = db.clearSelectedDataAtomic(
                 sections = sections,
@@ -1946,9 +2629,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 _searchQuery.value = ""
                 _recordsFilter.value = "ALL"
                 _statusMessage.value = when {
-                    !cloudDone -> "Deleted on this device. The cloud copy will be deleted at the next sync."
-                    linked && !deleteFromCloud -> "Deleted on this device and signed out. Your cloud copy was kept."
-                    else -> "Deleted all data — started fresh (${MoneyFormatter.formatMinor(0L, baseCur)})"
+                    !cloudDone -> tr("Deleted on this device. The cloud copy will be deleted at the next sync.")
+                    linked && !deleteFromCloud -> tr("Deleted on this device and signed out. Your cloud copy was kept.")
+                    else -> tr("Deleted all data — started fresh (%s)", MoneyFormatter.formatMinor(0L, baseCur))
                 }
             } else {
                 if (ClearDataSection.SHOPPING_LISTS in sections) {
@@ -1961,9 +2644,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 _statusMessage.value = if (sections.size == 1) {
-                    "Cleared ${sections.first().title}"
+                    tr("Cleared %s", tr(sections.first().title))
                 } else {
-                    "Cleared ${sections.size} data sections"
+                    tr("Cleared %s data sections", sections.size)
                 }
             }
             com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
@@ -1977,7 +2660,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             when (val outcome = repo.syncNow()) {
                 is SyncOutcome.Success -> {
                     _vaultState.value = vault.read()
-                    _statusMessage.value = "Synced (${outcome.pushedCount} up, ${outcome.pulledCount} down)"
+                    _statusMessage.value = tr("Synced (%s up, %s down)", outcome.pushedCount, outcome.pulledCount)
                 }
                 is SyncOutcome.LocalOnly -> {
                     _vaultState.value = vault.read()
@@ -1998,7 +2681,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _syncInProgress.value = true
             _statusMessage.value = when (val outcome = repo.syncNow(confirmAccountSwitch = true)) {
-                is SyncOutcome.Success -> "Switched account. A copy of the previous data was saved on this device."
+                is SyncOutcome.Success -> tr("Switched account. A copy of the previous data was saved on this device.")
                 is SyncOutcome.LocalOnly -> outcome.reason
                 is SyncOutcome.Error -> outcome.message
                 SyncOutcome.AccountSwitchRequired -> null
@@ -2017,7 +2700,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun shareSavedBackup(onShareIntent: (Intent) -> Unit) {
         val file = repo.latestDeviceBackup()
         if (file == null) {
-            _statusMessage.value = "No saved backup yet"
+            _statusMessage.value = tr("No saved backup yet")
             return
         }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
@@ -2026,17 +2709,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        onShareIntent(Intent.createChooser(intent, "Share saved backup"))
+        onShareIntent(Intent.createChooser(intent, tr("Share saved backup")))
     }
 
     fun signInSupabase(email: String, password: String) {
         if (email.isBlank() || password.length < 6) {
-            _statusMessage.value = "Enter email and 6+ character password"
+            _statusMessage.value = tr("Enter email and 6+ character password")
             return
         }
         viewModelScope.launch {
             if (!isOnline.value) {
-                _statusMessage.value = "Internet required for cloud sign-in (local mode still works offline)"
+                _statusMessage.value = tr("Internet required for cloud sign-in (local mode still works offline)")
                 return@launch
             }
             _syncInProgress.value = true
@@ -2053,19 +2736,19 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 syncNow()
             } else {
-                _statusMessage.value = res.message ?: "Sign-in failed"
+                _statusMessage.value = res.message ?: tr("Sign-in failed")
             }
         }
     }
 
     fun signUpSupabase(email: String, password: String) {
         if (email.isBlank() || password.length < 6) {
-            _statusMessage.value = "Enter email and 6+ character password"
+            _statusMessage.value = tr("Enter email and 6+ character password")
             return
         }
         viewModelScope.launch {
             if (!isOnline.value) {
-                _statusMessage.value = "Internet required to register cloud account"
+                _statusMessage.value = tr("Internet required to register cloud account")
                 return@launch
             }
             _syncInProgress.value = true
@@ -2082,14 +2765,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 syncNow()
             } else {
-                _statusMessage.value = res.message ?: "Sign-up failed"
+                _statusMessage.value = res.message ?: tr("Sign-up failed")
             }
         }
     }
 
     fun signOutSupabase() {
         _vaultState.value = vault.clearAuth()
-        _statusMessage.value = "Signed out of cloud sync (local Room data preserved)"
+        _statusMessage.value = tr("Signed out of cloud sync (local Room data preserved)")
     }
 
     fun setPayAndTrackEnabled(enabled: Boolean) {
@@ -2114,11 +2797,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun configurePinLock(pin: String) {
         if (pin.length < 4) {
-            _statusMessage.value = "PIN must be at least 4 digits"
+            _statusMessage.value = tr("PIN must be at least 4 digits")
             return
         }
         _vaultState.value = vault.setPin(pin)
-        _statusMessage.value = "Biometric & PIN lock enabled"
+        _statusMessage.value = tr("Biometric & PIN lock enabled")
     }
 
     fun disablePinLock() {
@@ -2126,7 +2809,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(appLockEnabled = false, pinHashBase64 = null, pinSaltBase64 = null)
         }
         _isLocked.value = false
-        _statusMessage.value = "App Lock disabled"
+        _statusMessage.value = tr("App Lock disabled")
     }
 
     fun unlockViaBiometric() {
@@ -2134,13 +2817,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onAppBackgrounded() {
-        lastBackgroundedAtMs = System.currentTimeMillis()
+        lastBackgroundedAtMs = SystemClock.elapsedRealtime()
     }
 
     fun onAppForegrounded() {
+        // Background work may have written settings, such as the time of the last backup.
+        _vaultState.value = vault.read()
+        clock.value = System.currentTimeMillis()
         val state = _vaultState.value
         if (state.appLockEnabled && lastBackgroundedAtMs > 0L) {
-            val elapsedMs = System.currentTimeMillis() - lastBackgroundedAtMs
+            val elapsedMs = SystemClock.elapsedRealtime() - lastBackgroundedAtMs
             if (elapsedMs >= state.autoLockSeconds * 1000L) {
                 _isLocked.value = true
             }
@@ -2168,7 +2854,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         if (_updateCheckInProgress.value) return
         if (!NetworkMonitor.isOnline(app)) {
             if (manual) {
-                _statusMessage.value = "Offline — will check automatically when online"
+                _statusMessage.value = tr("Offline — will check automatically when online")
             }
             return
         }
@@ -2184,14 +2870,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 is UpdateCheckOutcome.UpToDate -> {
                     _availableUpdate.value = null
                     if (manual) {
-                        _statusMessage.value = "You are on the latest version (v${outcome.versionName})"
+                        _statusMessage.value = tr("You are on the latest version (v%s)", outcome.versionName)
                     }
                 }
                 is UpdateCheckOutcome.Snoozed -> {
                     if (!manual) _availableUpdate.value = null
                 }
                 is UpdateCheckOutcome.Offline -> {
-                    if (manual) _statusMessage.value = "Offline — will check automatically when online"
+                    if (manual) _statusMessage.value = tr("Offline — will check automatically when online")
                 }
                 is UpdateCheckOutcome.Error -> {
                     if (manual) _statusMessage.value = outcome.message
@@ -2275,7 +2961,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             _vaultState.value = vault.update { it.copy(pendingInstallResumeVersionCode = 0L) }
             _updateInstallState.value = UpdateInstallProgress.Failed(
-                "Enable 'Install unknown apps' for LedgerFlow in Android Settings, then tap Retry."
+                tr("Enable 'Install unknown apps' for LedgerFlow in Android Settings, then tap Retry.")
             )
         }
     }

@@ -7,6 +7,9 @@ import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.LedgerDatabase.DetectedCaptureAction
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.AccountMatcher
+import com.ledgerflow.app.domain.CategorySuggester
+import com.ledgerflow.app.notify.Notifier
+import com.ledgerflow.app.security.VaultSessionState
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.NotificationParser
 import com.ledgerflow.app.domain.SupportedPaymentApps
@@ -183,6 +186,9 @@ object PayAndTrackCapture {
         if (capturedOk && dbOverride == null) {
             LedgerWidgetCoordinator.requestRefresh(context)
         }
+        // A payment the user pasted in is already in front of them; a detected one is announced.
+        val saved = result.transaction
+        if (capturedOk && !manualEntry && saved != null) announce(context, db, saved, state)
 
         return CaptureOutcome(
             captured = capturedOk,
@@ -195,6 +201,21 @@ object PayAndTrackCapture {
             appName = resolvedAppName,
             isRefundOrReversal = parsed.isRefundOrReversal,
         )
+    }
+
+    private suspend fun announce(
+        context: Context,
+        db: LedgerDatabase,
+        tx: TransactionEntity,
+        state: VaultSessionState,
+    ) {
+        if (!state.nudgesEnabled || !state.nudgeCaptured) return
+        val categories = db.categoryDao().getAllActive()
+        val suggestion = CategorySuggester(
+            db.transactionDao().getAllActive(), categories, db.magicRuleDao().getAllActive(),
+        ).suggest(tx.merchant, tx.txType, tx.note)
+        val name = suggestion?.let { found -> categories.firstOrNull { it.id == found.categoryId }?.name }
+        Notifier.captured(context, tx, suggestion?.categoryId, name, state)
     }
 
     private fun sha256Hex(input: String): String {

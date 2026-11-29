@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,12 +52,12 @@ fun LazyListScope.debtSection(
     item(key = "debt_utilisation") {
         val overall = report.overallUtilizationPct
         ChartCard(
-            title = "Credit in use",
+            title = tr("Credit in use"),
             headline = overall?.let { percentText(it) } ?: money.of(report.totalCreditUsedMinor),
             caption = when {
-                report.cards.isEmpty() -> "Add a credit card in Accounts to track this."
-                overall == null -> "Set a card limit below to see this as a share of your credit."
-                else -> "${money.of(report.totalCreditUsedMinor)} of ${money.of(report.totalCreditLimitMinor)} • ${utilisationWord(overall)}"
+                report.cards.isEmpty() -> tr("Add a credit card in Accounts to track this.")
+                overall == null -> tr("Set a card limit below to see this as a share of your credit.")
+                else -> tr("%s of %s • %s", money.of(report.totalCreditUsedMinor), money.of(report.totalCreditLimitMinor), utilisationWord(overall))
             },
             content = if (report.cards.isEmpty()) {
                 null
@@ -72,13 +73,13 @@ fun LazyListScope.debtSection(
                                 ratio = (percent ?: 0f) / 100f,
                                 color = utilisationColor(percent ?: 0f),
                                 detail = if (card.limitBaseMinor > 0L) {
-                                    "${money.of(card.usedBaseMinor)} of ${money.of(card.limitBaseMinor)}"
+                                    tr("%s of %s", money.of(card.usedBaseMinor), money.of(card.limitBaseMinor))
                                 } else {
-                                    "No limit set"
+                                    tr("No limit set")
                                 },
                             )
                             TextButton(onClick = { onEditLimit(card) }) {
-                                Text(if (card.limitBaseMinor > 0L) "Edit limit" else "Set limit", fontSize = 13.sp)
+                                Text(if (card.limitBaseMinor > 0L) tr("Edit limit") else tr("Set limit"), fontSize = 13.sp)
                             }
                         }
                     }
@@ -90,26 +91,27 @@ fun LazyListScope.debtSection(
     item(key = "debt_income") {
         val ratio = report.debtToIncomePct
         ChartCard(
-            title = "Debt payments against income",
+            title = tr("Debt payments against income"),
             headline = ratio?.let { percentText(it) } ?: "—",
             caption = when {
-                ratio == null -> "Record income to calculate this."
-                ratio <= 20f -> "Healthy: 20% or less"
-                ratio <= 36f -> "Moderate: 21% to 36%"
-                else -> "High: above 36%"
+                !report.averagesAvailable -> tr("Needs 30 days of records.")
+                ratio == null -> tr("Record income to calculate this.")
+                ratio <= 20f -> tr("Healthy: 20% or less")
+                ratio <= 36f -> tr("Moderate: 21% to 36%")
+                else -> tr("High: above 36%")
             },
         ) {
             FigureRow(
-                Figure("Debt payments a month", money.of(report.monthlyDebtServiceMinor)),
-                Figure("Income a month", money.of(report.avgMonthlyIncomeMinor)),
+                Figure(tr("Debt payments a month"), money.of(report.monthlyDebtServiceMinor)),
+                Figure(tr("Income a month"), if (report.averagesAvailable) money.of(report.avgMonthlyIncomeMinor) else "—"),
             )
         }
     }
 
     item(key = "debt_list") {
-        ChartCard(title = "What you owe") {
+        ChartCard(title = tr("What you owe")) {
             if (report.recurringDebtItems.isEmpty()) {
-                EmptyNote("No card balances, loans or instalments.")
+                EmptyNote(tr("No card balances, loans or instalments."))
             } else {
                 ShortList(report.recurringDebtItems, limit = 4, divided = true) { debt ->
                     Row(
@@ -130,7 +132,7 @@ fun LazyListScope.debtSection(
                             )
                             if (debt.monthlyEquivalentMinor > 0L) {
                                 Text(
-                                    "${money.of(debt.monthlyEquivalentMinor)} a month",
+                                    tr("%s a month", money.of(debt.monthlyEquivalentMinor)),
                                     style = TabularStyle,
                                     fontSize = 11.sp,
                                     color = MutedSlate,
@@ -147,14 +149,21 @@ fun LazyListScope.debtSection(
         val health = bundle.financialHealth
         val runway = health.emergencyRunwayMonths
         ChartCard(
-            title = "How long your savings would last",
-            headline = runway?.let { "${String.format(Locale.US, "%.1f", it)} months" } ?: "—",
-            caption = if (runway == null) "Record spending to calculate this." else "At your current spending",
+            title = tr("How long your savings would last"),
+            headline = runway?.let { tr("%s months", String.format(Locale.US, "%.1f", it)) } ?: "—",
+            caption = when {
+                !health.averagesAvailable -> tr("Needs 30 days of records.")
+                runway == null -> tr("Record spending to calculate this.")
+                else -> tr("At your average spending")
+            },
         ) {
             FigureRow(
-                Figure("Cash and bank", money.of(health.liquidAssetsMinor)),
-                Figure("Net worth", money.of(health.netWorthMinor), if (health.netWorthMinor < 0L) RoseOutflow else null),
+                Figure(tr("Cash and bank"), money.of(health.liquidAssetsMinor)),
+                Figure(tr("Net worth"), money.of(health.netWorthMinor), if (health.netWorthMinor < 0L) RoseOutflow else null),
             )
+            if (health.netWorthWithInvestmentsMinor != health.netWorthMinor) {
+                FigureRow(Figure(tr("Net worth with investments"), money.of(health.netWorthWithInvestmentsMinor)))
+            }
         }
     }
 }

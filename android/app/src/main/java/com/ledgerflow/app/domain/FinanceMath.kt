@@ -1,5 +1,6 @@
 package com.ledgerflow.app.domain
 
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.data.local.AccountEntity
 import com.ledgerflow.app.data.local.BudgetEntity
 import com.ledgerflow.app.data.local.CategoryEntity
@@ -75,8 +76,12 @@ object MoneyFormatter {
 
     private const val maxSafeMinor = 1_000_000_000_000_00L
 
-    fun parseDecimalToMinor(input: String, currency: String = "USD"): Long? {
-        val clean = input.trim().replace(",", "").replace(" ", "")
+    fun parseDecimalToMinor(
+        input: String,
+        currency: String = "USD",
+        decimalComma: Boolean = AmountText.localeUsesDecimalComma(),
+    ): Long? {
+        val clean = AmountText.normalizeTyped(input.trim(), decimalComma, decimalPlaces(currency) == 0)
         if (clean.isEmpty()) return null
         val bd = clean.toBigDecimalOrNull() ?: return null
         val scaleFactor = if (currency.equals("JPY", ignoreCase = true)) BigDecimal.ONE else BigDecimal(100)
@@ -91,12 +96,13 @@ object MoneyFormatter {
         currency: String = "USD",
         allowNegative: Boolean = false,
         maxDecimalsOverride: Int? = null,
+        decimalComma: Boolean = AmountText.localeUsesDecimalComma(),
     ): String {
         val maxDecimals = maxDecimalsOverride ?: if (currency.equals("JPY", ignoreCase = true)) 0 else 2
         val sb = StringBuilder()
         var seenDot = false
         var decimals = 0
-        for ((idx, ch) in raw.withIndex()) {
+        for ((idx, ch) in AmountText.normalizeTyped(raw, decimalComma, maxDecimals == 0).withIndex()) {
             when {
                 ch == '-' && allowNegative && idx == 0 && sb.isEmpty() -> sb.append('-')
                 ch.isDigit() -> {
@@ -158,6 +164,9 @@ object FxConverter {
         private set
 
     fun supportedCurrencies(): List<String> = defaultUsdRates.keys.toList()
+
+    /** Without a rate an amount cannot be converted, so such currencies must not be let in. */
+    fun hasRate(code: String): Boolean = code.trim().uppercase(Locale.US) in usdRates
 
     fun updateRatesFromUsdBase(rates: Map<String, Double>, sourceLabel: String? = null) {
         if (rates.isEmpty()) return
@@ -308,7 +317,7 @@ object MagicRuleEngine {
 object NotificationParser {
     // Balances and card limits quoted in an alert are not the amount that moved.
     private val balanceClausePattern = Regex(
-        """(?i)\b(?:avl\.?\s*(?:bal(?:ance)?|lmt|limit)|avail(?:able)?\.?\s*(?:credit\s*)?(?:bal(?:ance)?|lmt|limit)|(?:total\s+)?credit\s+(?:lmt|limit)|closing\s*bal(?:ance)?|total\s*bal(?:ance)?|cur\.?\s*bal(?:ance)?|updated\s*bal(?:ance)?)\b(?:\s*is)?\s*[:\-]?\s*(?:Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*[0-9,]+(?:\.[0-9]{1,2})?"""
+        """(?i)\b(?:avl\.?\s*(?:bal(?:ance)?|lmt|limit)|avail(?:able)?\.?\s*(?:credit\s*)?(?:bal(?:ance)?|lmt|limit)|(?:total\s+)?credit\s+(?:lmt|limit)|closing\s*bal(?:ance)?|total\s*bal(?:ance)?|cur\.?\s*bal(?:ance)?|updated\s*bal(?:ance)?)\b(?:\s*is)?\s*[:\-]?\s*(?:Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*(?:${AmountText.ALERT_NUMBER}|[0-9,]+(?:\.[0-9]{1,2})?)"""
     )
 
     // Safety and helpline wording banks append to real alerts.
@@ -320,12 +329,29 @@ object NotificationParser {
     )
 
     private val failurePattern = Regex(
-        """(?i)\b(failed|declined|unsuccessful|could\s+not\s+(?:be\s+)?complete(?:d)?|couldn't\s+complete|not\s+completed|rejected|cancelled|canceled|timed\s*out|expired|insufficient\s+(?:balance|funds)|wrong\s+pin|incorrect\s+pin|invalid\s+pin|unable\s+to\s+process|is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|scratch\s+card|weekly\s+summary|monthly\s+statement)\b"""
+        """(?i)\b(failed|declined|unsuccessful|could\s+not\s+(?:be\s+)?complete(?:d)?|couldn't\s+complete|not\s+completed|rejected|cancelled|canceled|timed\s*out|expired|insufficient\s+(?:balance|funds)|wrong\s+pin|incorrect\s+pin|invalid\s+pin|unable\s+to\s+process|is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|weekly\s+summary|monthly\s+statement)\b"""
     )
 
-    // Reminders, future debits and advertising mention money that has not moved.
+    // Reminders and future debits mention money that has not moved.
     private val notYetAPaymentPattern = Regex(
-        """(?i)(\bis\s+due\b|\bdue\s+(?:on|by|date)\b|\bwill\s+be\s+(?:auto[-\s]?)?(?:debited|credited|deducted|charged|paid)\b|\bscheduled\s+(?:for|on)\b|\breminder\b|\bto\s+avoid\s+(?:late\s+)?(?:charges|fees?|penalty)\b|\bget\b[^.!?]{0,40}\b(?:cashback|discount|reward|off)\b|\bwin\b[^.!?]{0,30}\b(?:cashback|rewards?|up\s*to)\b|\bup\s*to\s*(?:rs\.?|inr|₹|\$)|\bon\s+your\s+next\b|\boffer\s+(?:valid|on|ends)\b|\bapply\s+now\b|\bpre-?approved\b|\beligible\s+for\b|\buse\s+code\b)"""
+        """(?i)(\bis\s+due\b|\bdue\s+(?:on|by|date)\b|\bwill\s+be\s+(?:auto[-\s]?)?(?:debited|credited|deducted|charged|paid)\b|\bscheduled\s+(?:for|on)\b|\breminder\b|\bto\s+avoid\s+(?:late\s+)?(?:charges|fees?|penalty)\b)"""
+    )
+
+    // Advertising that banks and payment apps add around, and often after, a real alert.
+    private val promotionPattern = Regex(
+        """(?i)(\bget\b[^.!?]{0,40}\b(?:cashback|discount|reward|off)\b|\bwin\b[^.!?]{0,30}\b(?:cashback|rewards?|up\s*to)\b|\bup\s*to\s*(?:rs\.?|inr|₹|\$)|\bon\s+your\s+next\b|\boffer\s+(?:valid|on|ends)\b|\bapply\s+now\b|\bpre-?approved\b|\beligible\s+for\b|\buse\s+code\b|\bscratch\s+card\b)"""
+    )
+
+    private val completedPaymentVerb = Regex(
+        """(?i)\b(paid|spent|charged|debited|auto-?debited|credited|received|sent|withdrawn|deducted|deposited|refunded|reversed|transferred|purchased)\b"""
+    )
+
+    // What is left hanging when the rest of a sentence is cut away: "to Swiggy and" becomes "to Swiggy".
+    private val danglingJoin = Regex("""(?i)(?:\s+(?:and|also|plus|&))?[\s,;:\-]*$""")
+
+    // Splits after . ! ? but not after the abbreviations bank alerts are full of.
+    private val sentenceBreak = Regex(
+        """(?<=[.!?])(?<![Rr][Ss]\.)(?<![Nn][Oo]\.)(?<![Rr]ef\.)(?<![Aa]vl\.)(?<![Aa]cct\.)\s+"""
     )
 
     private val refundReversalPattern = Regex(
@@ -343,19 +369,19 @@ object NotificationParser {
     )
 
     private val paidVerbAmountPattern = Regex(
-        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|debit|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)"""
+        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|debit|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*(${AmountText.ALERT_NUMBER})"""
     )
 
     private val amountBeforeVerbPattern = Regex(
-        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)\s+(?:has\s+been\s+|was\s+|is\s+)?(?:paid|spent|charged|debited|credited|received|refunded|reversed|sent|deducted|withdrawn|deposited)"""
+        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})\s+(?:has\s+been\s+|was\s+|is\s+)?(?:paid|spent|charged|debited|credited|received|refunded|reversed|sent|deducted|withdrawn|deposited)"""
     )
 
     private val currencyBeforeAmountPattern = Regex(
-        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)"""
+        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})"""
     )
 
     private val currencyAfterAmountPattern = Regex(
-        """(?i)\b([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)\s*(INR|USD|EUR|GBP|JPY)\b"""
+        """(?i)\b(${AmountText.ALERT_NUMBER})\s*(INR|USD|EUR|GBP|JPY)\b"""
     )
 
     private val merchantIncomeFromPattern = Regex(
@@ -428,18 +454,21 @@ object NotificationParser {
         if (fullCombined.isBlank()) return ParseInspection(NotificationParseKind.IGNORED)
 
         val refId = extractReferenceId(fullCombined)
-        val statement = listOf(cleanTitle, cleanText, cleanSub)
-            .map(::withoutSafetyFooter)
-            .filter { it.isNotEmpty() }
-            .joinToString(" . ")
+        // Advertising is cut away first, so its words and amounts cannot decide anything.
+        val parts = listOf(cleanTitle, cleanText, cleanSub)
+            .map { cutSentences(withoutSafetyFooter(it), promotionPattern).first }
 
-        if (failurePattern.containsMatchIn(statement)) {
+        if (failurePattern.containsMatchIn(parts.filter { it.isNotEmpty() }.joinToString(" . "))) {
             return ParseInspection(
                 kind = NotificationParseKind.FAILURE_OR_DECLINED,
                 referenceId = refId,
             )
         }
-        if (notYetAPaymentPattern.containsMatchIn(statement)) {
+        val happened = parts.map { cutSentences(it, notYetAPaymentPattern) }
+        val (titlePart, textPart, subPart) = happened.map { it.first }
+        val statement = listOf(titlePart, textPart, subPart).filter { it.isNotEmpty() }.joinToString(" . ")
+        // Once part of an alert is about the future, only a completed payment elsewhere in it counts.
+        if (happened.any { it.second } && !completedPaymentVerb.containsMatchIn(statement)) {
             return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
         }
 
@@ -453,9 +482,9 @@ object NotificationParser {
         val txType = if (isCredit) "INCOME" else "EXPENSE"
 
         // Strip balances so we parse the transaction amount rather than an account balance
-        val titleNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanTitle), " ")
-        val textNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanText), " ")
-        val subNoBal = balanceClausePattern.replace(withoutSafetyFooter(cleanSub), " ")
+        val titleNoBal = balanceClausePattern.replace(titlePart, " ")
+        val textNoBal = balanceClausePattern.replace(textPart, " ")
+        val subNoBal = balanceClausePattern.replace(subPart, " ")
         val amountSearchText = listOf(titleNoBal, textNoBal, subNoBal).filter { it.isNotBlank() }.joinToString(" ")
 
         val amountMatch = amountBeforeVerbPattern.find(amountSearchText)
@@ -467,11 +496,11 @@ object NotificationParser {
         val rawSym: String
         val rawNumStr: String
         if (amountMatch.groupValues[1].firstOrNull()?.isDigit() == true) {
-            rawNumStr = amountMatch.groupValues[1].replace(",", "")
+            rawNumStr = AmountText.fromAlert(amountMatch.groupValues[1])
             rawSym = amountMatch.groupValues[2].trim().uppercase(Locale.US)
         } else {
             rawSym = amountMatch.groupValues[1].trim().uppercase(Locale.US)
-            rawNumStr = amountMatch.groupValues[2].replace(",", "")
+            rawNumStr = AmountText.fromAlert(amountMatch.groupValues[2])
         }
 
         val currency = when (rawSym) {
@@ -495,7 +524,7 @@ object NotificationParser {
         }
 
         val signedMinor = if (txType == "INCOME") magMinor else -magMinor
-        val merchant = extractMerchant(cleanTitle, cleanText, isCredit)
+        val merchant = extractMerchant(titlePart, textPart, isCredit)
         val lastFour = extractLastFour(fullCombined)
         val bankHint = extractBankHint(fullCombined) ?: defaultBankHint?.takeIf { it.isNotBlank() }
 
@@ -537,6 +566,22 @@ object NotificationParser {
 
     private fun withoutSafetyFooter(text: String): String =
         safetyFooterPatterns.fold(text) { current, pattern -> pattern.replace(current, " ") }.trim()
+
+    /**
+     * Removes from each sentence everything from the first match of [pattern]. When the match is a
+     * statement about the future, the words before it survive only if they report a completed
+     * payment. The second value says whether anything was cut.
+     */
+    private fun cutSentences(text: String, pattern: Regex): Pair<String, Boolean> {
+        var cut = false
+        val kept = text.split(sentenceBreak).mapNotNull { sentence ->
+            val match = pattern.find(sentence) ?: return@mapNotNull sentence
+            cut = true
+            val before = sentence.substring(0, match.range.first).trim().replace(danglingJoin, "")
+            before.takeIf { it.isNotEmpty() && (pattern === promotionPattern || completedPaymentVerb.containsMatchIn(it)) }
+        }
+        return kept.joinToString(" ").trim() to cut
+    }
 
     private fun extractReferenceId(text: String): String? {
         val m = referenceIdPattern.find(text) ?: return null
@@ -1140,6 +1185,7 @@ object AnalyticsCalculator {
         when (cadence.uppercase(Locale.US)) {
             "DAILY" -> cal.add(Calendar.DAY_OF_YEAR, 1)
             "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7)
+            "QUARTERLY" -> cal.add(Calendar.MONTH, 3)
             "YEARLY" -> cal.add(Calendar.YEAR, 1)
             else -> cal.add(Calendar.MONTH, 1)
         }
@@ -1389,7 +1435,9 @@ object AccountTypeCatalog {
             else -> enteredMinor
         }
 
-    fun displayLabel(accountType: String): String = when (normalize(accountType)) {
+    fun displayLabel(accountType: String): String = tr(englishLabel(accountType))
+
+    private fun englishLabel(accountType: String): String = when (normalize(accountType)) {
         "CASH" -> "Cash"
         "DEBIT_CARD" -> "Debit Card"
         "CREDIT_CARD" -> "Credit Card"

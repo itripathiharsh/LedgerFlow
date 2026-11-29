@@ -7,7 +7,10 @@ import com.ledgerflow.app.data.local.BudgetEntity
 import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.DebtEntity
 import com.ledgerflow.app.data.local.HoldingEntity
+import com.ledgerflow.app.backup.AutoBackup
+import com.ledgerflow.app.backup.BackupSnapshot
 import com.ledgerflow.app.data.local.LedgerDatabase
+import com.ledgerflow.app.data.local.ReminderEntity
 import com.ledgerflow.app.data.local.MagicRuleEntity
 import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.data.local.SavingsGoalEntity
@@ -30,6 +33,8 @@ import com.ledgerflow.app.domain.ImportParser
 import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.domain.CsvSafety
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.NameMatch
+import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.domain.ParsedImportResult
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.util.NetworkMonitor
@@ -44,6 +49,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
 sealed class SyncOutcome {
@@ -80,6 +86,26 @@ data class VaultDebtDto(
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
+    val unlinkedPaidMinor: Long? = null,
+    val upiId: String = "",
+)
+
+@Serializable
+data class VaultReminderDto(
+    val id: String,
+    val title: String,
+    val kind: String = ReminderEntity.KIND_OTHER,
+    val dueAtEpochMs: Long,
+    val repeat: String = ReminderEntity.REPEAT_NONE,
+    val anchorDay: Int = 0,
+    val amountMinor: Long = 0L,
+    val currency: String,
+    val accountId: String? = null,
+    val note: String = "",
+    val remindDaysBefore: Int = 3,
+    val completedAtEpochMs: Long? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
 )
 
 @Serializable
@@ -97,6 +123,7 @@ data class VaultSavingsGoalDto(
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
+    val unlinkedSavedMinor: Long? = null,
 )
 
 @Serializable
@@ -165,6 +192,8 @@ data class LedgerVaultBackup(
     val shoppingItems: List<VaultShoppingItemDto> = emptyList(),
     val categoryHierarchy: List<VaultCategoryHierarchyDto> = emptyList(),
     val transactionDetails: List<VaultTransactionDetailDto> = emptyList(),
+    val reminders: List<VaultReminderDto> = emptyList(),
+    val userName: String = "",
 )
 
 class LedgerSyncRepository(
@@ -183,6 +212,7 @@ class LedgerSyncRepository(
         const val PUSH_BATCH = 500
         const val DEVICE_BACKUP_DIR = "backups"
         const val MAX_DEVICE_BACKUPS = 5
+        const val MAX_ACCOUNTS_FROM_IMPORT = 25
     }
 
     suspend fun countPendingChanges(): Int =
@@ -332,6 +362,8 @@ class LedgerSyncRepository(
                 )
             }
             SyncOutcome.Success(pushedCount = pending, pulledCount = pull.pulledCount)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             SyncOutcome.LocalOnly(e.message ?: "Cloud unreachable — changes saved on this device", countPendingChanges())
         }
@@ -473,6 +505,20 @@ class LedgerSyncRepository(
         return report
     }
 
+    /** What payments still awaiting review have moved on each account. They never leave this phone. */
+    private suspend fun pendingAmountsByAccount(): Map<String, Long> {
+        val totals = HashMap<String, Long>()
+        db.transactionDao().getAllActive()
+            .filter { it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW }
+            .forEach { tx ->
+                tx.appliedMinor?.let { totals.merge(tx.accountId, it, Long::plus) }
+                val destination = tx.transferAccountId
+                val received = tx.appliedTransferMinor
+                if (destination != null && received != null) totals.merge(destination, received, Long::plus)
+            }
+        return totals
+    }
+
     private suspend fun accountIdsWithTransactions(): Set<String> =
         db.transactionDao().getAllActive()
             .flatMap { listOfNotNull(it.accountId, it.transferAccountId) }
@@ -536,8 +582,11 @@ class LedgerSyncRepository(
         db.withTransaction {
             // Both are read before any pulled row lands, so they reflect only what was done on this device.
             db.ensureOpeningBalances()
+            db.ensureLinkedBases()
+            val openingAmounts = db.debtOpeningAmounts()
             val usedAccountIds = if (replaceUntouchedStarters) accountIdsWithTransactions() else emptySet()
             val accountsWithoutOpening = mutableSetOf<String>()
+            val awaitingReview = pendingAmountsByAccount()
 
             acc.rows.forEach { note(it.updatedAt, it.serverUpdatedAt) }
             total += mergePulledRows(
@@ -550,7 +599,16 @@ class LedgerSyncRepository(
                 localPendingOf = { it.pendingSync },
                 toEntity = { dto, local ->
                     if (dto.openingBalanceMinor == null) accountsWithoutOpening += dto.id
-                    dto.toEntity(now, local)
+                    val incoming = dto.toEntity(now, local)
+                    val mine = local?.openingBalanceMinor
+                    val unreviewed = awaitingReview[dto.id] ?: 0L
+                    if (mine != null && unreviewed != 0L && incoming.openingBalanceMinor == mine + unreviewed) {
+                        // Another phone worked its opening balance out from a total that included the
+                        // payments still waiting for review here, which would count them twice.
+                        incoming.copy(openingBalanceMinor = mine, updatedAtEpochMs = now, pendingSync = true)
+                    } else {
+                        incoming
+                    }
                 },
                 upsertAll = { db.accountDao().upsertAll(it) },
                 isReplaceable = { replaceUntouchedStarters && SeedData.isUntouchedStarterWallet(it, it.id in usedAccountIds) },
@@ -638,6 +696,8 @@ class LedgerSyncRepository(
             }
             db.ensureOpeningBalances()
             db.recomputeBalances()
+            db.applyDebtOpeningChanges(openingAmounts, now)
+            db.refreshLinkedRecords()
         }
         return PullResult(
             statusCode = 200,
@@ -748,6 +808,22 @@ class LedgerSyncRepository(
                 var imported = 0
                 var duplicates = 0
                 var unmatchedTransfers = 0
+                val noRate = sortedMapOf<String, Int>()
+                val created = LinkedHashMap<String, AccountEntity>()
+
+                val unknownNames = parsed.drafts
+                    .flatMap { listOfNotNull(it.accountHint, it.transferAccountHint) }
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && NameMatch.find(it, activeAccounts, AccountEntity::name) == null }
+                    .distinctBy { it.lowercase() }
+                if (unknownNames.size > MAX_ACCOUNTS_FROM_IMPORT) {
+                    return DataImportOutcome(
+                        0,
+                        formatLabel = parsed.formatLabel,
+                        message = "Nothing imported: the file names ${unknownNames.size} accounts that are not " +
+                            "here, such as \"${unknownNames.first()}\". Add those accounts first or remove that column.",
+                    )
+                }
 
                 db.withTransaction {
                     // Rows already on the device. Each can absorb one identical row from the file, so
@@ -762,25 +838,49 @@ class LedgerSyncRepository(
                             duplicates++
                             continue
                         }
-                        val accountId = resolveAccountId(draft.accountHint, activeAccounts) ?: fallbackAccountId
-                        val destinationId = if (draft.txType == "TRANSFER") {
-                            resolveAccountId(draft.transferAccountHint, activeAccounts)?.takeIf { it != accountId }
-                        } else {
-                            null
+                        if (!FxConverter.hasRate(draft.currency)) {
+                            noRate.merge(draft.currency, 1, Int::plus)
+                            continue
                         }
+                        val sourceName = draft.accountHint?.trim()?.takeIf { it.isNotEmpty() }
+                        val targetName = draft.transferAccountHint?.trim()?.takeIf { it.isNotEmpty() }
+                        val isPending = draft.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+                        val known = NameMatch.find(sourceName, activeAccounts, AccountEntity::name)?.id
+                            ?: sourceName?.let { created[it.lowercase()]?.id }
+                            // A row that names no account goes where the user is importing to, except a
+                            // payment still waiting for review, which stays unassigned.
+                            ?: if (sourceName == null) (if (isPending) "" else fallbackAccountId) else null
                         // A transfer without its destination would only take money out.
-                        if (draft.txType == "TRANSFER" && destinationId == null) {
+                        if (draft.txType == "TRANSFER" &&
+                            (targetName == null || targetName.equals(sourceName, ignoreCase = true))
+                        ) {
                             unmatchedTransfers++
                             continue
                         }
-                        if (ownId == null) {
-                            val key = importKey(accountId, draft.amountMinor, draft.currency, draft.merchant, draft.occurredAtEpochMs)
+                        if (ownId == null && known != null) {
+                            val key = importKey(known, draft.amountMinor, draft.currency, draft.merchant, draft.occurredAtEpochMs)
                             val left = alreadyHere[key] ?: 0
                             if (left > 0) {
                                 alreadyHere[key] = left - 1
                                 duplicates++
                                 continue
                             }
+                        }
+                        // An account the file names and this phone lacks is added, never merged into another.
+                        suspend fun accountFor(name: String): String =
+                            NameMatch.find(name, activeAccounts, AccountEntity::name)?.id
+                                ?: created.getOrPut(name.lowercase()) {
+                                    importedAccount(name, draft.currency, now).also { db.accountDao().upsert(it) }
+                                }.id
+                        val accountId = known ?: accountFor(sourceName.orEmpty())
+                        val destinationId = if (draft.txType == "TRANSFER") {
+                            accountFor(targetName.orEmpty()).takeIf { it != accountId }
+                        } else {
+                            null
+                        }
+                        if (draft.txType == "TRANSFER" && destinationId == null) {
+                            unmatchedTransfers++
+                            continue
                         }
                         val ruleMatch = MagicRuleEngine.apply(draft.merchant, draft.note, rules)
                         // The app's own export already names the category the user chose.
@@ -825,16 +925,23 @@ class LedgerSyncRepository(
                 val skipped = buildList {
                     if (duplicates > 0) add("$duplicates already here")
                     if (unmatchedTransfers > 0) add("$unmatchedTransfers transfers with no matching destination account")
+                    noRate.forEach { (code, count) -> add("$count in $code, which has no exchange rate here") }
                     if (parsed.unreadableDates > 0) {
                         add("${parsed.unreadableDates} with an unreadable date such as \"${parsed.unreadableExample}\"")
                     }
                 }
                 val dated = if (parsed.undated > 0) ". ${parsed.undated} rows had no date and are dated today" else ""
+                val added = if (created.isEmpty()) {
+                    ""
+                } else {
+                    ". Added ${countOf(created.size, "account")}: ${created.values.joinToString { it.name }}. " +
+                        "They start from zero, so check their balances"
+                }
                 DataImportOutcome(
                     importedTransactions = imported,
                     formatLabel = parsed.formatLabel,
                     message = "Imported $imported transactions (${parsed.formatLabel})" +
-                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + dated,
+                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + added + dated,
                 )
             }
         }
@@ -888,11 +995,18 @@ class LedgerSyncRepository(
         val debts = backup.debts.map { it.toEntity(nowMs) }
         val goals = backup.savingsGoals.map { it.toEntity(nowMs) }
         val lists = backup.shoppingLists.map { it.toEntity(nowMs) }
-        val items = backup.shoppingItems.map { it.toEntity(nowMs) }
+        val reminders = backup.reminders.map { it.toEntity() }
+        // Shopping prices are read in this phone's base currency, which may differ from the backup's.
+        val items = backup.shoppingItems.map { it.toEntity(nowMs) }.map { item ->
+            val from = backup.baseCurrency.ifBlank { defaultCurrency }
+            item.copy(estimatedPriceMinor = FxConverter.convertMinor(item.estimatedPriceMinor, from, defaultCurrency))
+        }
 
         db.withTransaction {
             if (replacing) {
                 removeRowsMissingFrom(backup, nowMs)
+            } else if (backup.accounts.isNotEmpty()) {
+                removeUnusedStarterWallet(backup)
             }
             // A replacement has to win over the cloud copy, so it counts as edited now.
             fun editedNow(original: Long) = if (replacing) nowMs else original
@@ -917,12 +1031,17 @@ class LedgerSyncRepository(
             if (goals.isNotEmpty()) db.savingsGoalDao().upsertAll(goals)
             if (lists.isNotEmpty()) db.shoppingListDao().upsertAll(lists)
             if (items.isNotEmpty()) db.shoppingItemDao().upsertAll(items)
+            if (reminders.isNotEmpty()) {
+                db.reminderDao().upsertAll(reminders.map { it.copy(updatedAtEpochMs = editedNow(it.updatedAtEpochMs)) })
+            }
             if (txs.isNotEmpty()) db.transactionDao().upsertAll(txs)
             if (db.accountDao().getAllActive().isEmpty() || db.categoryDao().getAllActive().isEmpty()) {
                 SeedData.ensureMinimalSetup(db, defaultCurrency = backup.baseCurrency.ifBlank { defaultCurrency }, nowMs = nowMs)
             }
             // Backups from older versions carry balances but no opening balances.
             db.ensureOpeningBalances()
+            db.restoreMissingAccounts()
+            db.refreshLinkedRecords()
         }
 
         val activeTxCount = txs.count { it.deletedAtEpochMs == null }
@@ -934,7 +1053,8 @@ class LedgerSyncRepository(
             debts.count { it.deletedAtEpochMs == null } +
             goals.count { it.deletedAtEpochMs == null } +
             lists.count { it.deletedAtEpochMs == null } +
-            items.count { it.deletedAtEpochMs == null }
+            items.count { it.deletedAtEpochMs == null } +
+            reminders.size
 
         return DataImportOutcome(
             importedTransactions = activeTxCount,
@@ -943,6 +1063,20 @@ class LedgerSyncRepository(
             formatLabel = "JSON",
             message = "Imported $activeTxCount transactions across $activeAccCount accounts (JSON backup)",
         )
+    }
+
+    /**
+     * Restoring onto a new phone must not bring back the empty starter wallet the user had removed.
+     * It is only hidden here, never sent anywhere as a deletion.
+     */
+    private suspend fun removeUnusedStarterWallet(backup: LedgerVaultBackup) {
+        val inBackup = backup.accounts.mapTo(HashSet()) { it.id }
+        val used = accountIdsWithTransactions()
+        db.accountDao().getAllActive()
+            .filter { it.id !in inBackup && SeedData.isUntouchedStarterWallet(it, it.id in used) }
+            .forEach {
+                db.accountDao().upsert(it.copy(deletedAtEpochMs = it.createdAtEpochMs, pendingSync = false))
+            }
     }
 
     /** Marks everything the backup does not contain as deleted, so the restore replaces the data. */
@@ -998,6 +1132,11 @@ class LedgerSyncRepository(
             db.shoppingListDao().getAllActive().filter { listIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
+        val reminderIds = backup.reminders.map { it.id }.toSet()
+        db.reminderDao().upsertAll(
+            db.reminderDao().getAllActive().filter { reminderIds.lacks(it.id) }
+                .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
+        )
         val itemIds = backup.shoppingItems.map { it.id }.toSet()
         db.shoppingItemDao().upsertAll(
             db.shoppingItemDao().getAllActive().filter { itemIds.lacks(it.id) }
@@ -1005,48 +1144,100 @@ class LedgerSyncRepository(
         )
     }
 
-    private fun resolveAccountId(hint: String?, accounts: List<AccountEntity>): String? {
-        val clean = hint?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return accounts.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.id
-            ?: accounts.firstOrNull { it.name.contains(clean, ignoreCase = true) || clean.contains(it.name, ignoreCase = true) }?.id
-    }
+    private fun importedAccount(name: String, currency: String, nowMs: Long) = AccountEntity(
+        id = UUID.randomUUID().toString(),
+        name = name.take(60),
+        accountType = if (name.equals("cash", ignoreCase = true)) "CASH" else "CHECKING",
+        currency = currency,
+        createdAtEpochMs = nowMs,
+        updatedAtEpochMs = nowMs,
+        pendingSync = true,
+    )
 
     private fun resolveCategoryId(hint: String?, txType: String, categories: List<CategoryEntity>): String? {
-        val clean = hint?.trim()?.takeIf { it.isNotEmpty() }
-        if (clean != null) {
-            categories.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { return it.id }
-            categories.firstOrNull { it.name.contains(clean, ignoreCase = true) || clean.contains(it.name, ignoreCase = true) }?.let { return it.id }
-        }
+        val sameKind = categories.filter { (it.kind == "INCOME") == (txType == "INCOME") }
+        NameMatch.find(hint, sameKind, CategoryEntity::name)?.let { return it.id }
         return when (txType) {
             "INCOME" -> categories.firstOrNull { it.kind == "INCOME" }?.id
             else -> categories.firstOrNull { it.name.equals("General", ignoreCase = true) }?.id
         }
     }
 
-    suspend fun exportVaultJson(): String {
+    suspend fun exportVaultJson(): String =
+        exportJson.encodeToString(LedgerVaultBackup.serializer(), buildVaultBackup())
+
+    /** The export together with a fingerprint that stays the same while the data does. */
+    suspend fun backupSnapshot(): BackupSnapshot {
+        val backup = buildVaultBackup()
+        return BackupSnapshot(
+            json = exportJson.encodeToString(LedgerVaultBackup.serializer(), backup),
+            digest = AutoBackup.digestOf(
+                exportJson.encodeToString(LedgerVaultBackup.serializer(), backup.copy(exportedAt = ""))
+            ),
+        )
+    }
+
+    /** Reads the contents of a backup file without changing anything. */
+    fun readBackup(bytes: ByteArray): LedgerVaultBackup? = runCatching {
+        importJson.decodeFromString(LedgerVaultBackup.serializer(), ImportParser.decodeTextBytes(bytes).trim())
+    }.getOrNull()?.takeIf { it.accounts.isNotEmpty() || it.transactions.isNotEmpty() }
+
+    private suspend fun buildVaultBackup(): LedgerVaultBackup {
         val state = vault.read()
         val uid = state.userId ?: "local-offline"
+        db.ensureLinkedBases()
         val transactions = db.transactionDao().getAllActive()
-        val backup = LedgerVaultBackup(
+        val budgets = db.budgetDao().getAllActive()
+        val planned = db.plannedPaymentDao().getAllActive()
+        val rules = db.magicRuleDao().getAllActive()
+        val debts = db.debtDao().getAllActive()
+        val goals = db.savingsGoalDao().getAllActive()
+        val lists = db.shoppingListDao().getAllActive()
+
+        // Removed accounts and categories travel too while something still refers to them.
+        val usedAccountIds = HashSet<String>()
+        transactions.forEach { usedAccountIds += listOfNotNull(it.accountId, it.transferAccountId) }
+        usedAccountIds += planned.mapNotNull { it.accountId }
+        usedAccountIds += debts.mapNotNull { it.accountId }
+        usedAccountIds += goals.mapNotNull { it.linkedAccountId }
+        val reminders = db.reminderDao().getAllActive()
+        usedAccountIds += reminders.mapNotNull { it.accountId }
+        val accounts = db.accountDao().getAllIncludingDeleted()
+            .filter { it.deletedAtEpochMs == null || it.id in usedAccountIds }
+
+        val everyCategory = db.categoryDao().getAllIncludingDeleted()
+        val categoryById = everyCategory.associateBy { it.id }
+        val usedCategoryIds = HashSet<String>()
+        val referenced = transactions.flatMap { listOfNotNull(it.categoryId) + it.categoryIdsCsv.split(',') } +
+            budgets.mapNotNull { it.categoryId } + planned.mapNotNull { it.categoryId } +
+            rules.mapNotNull { it.targetCategoryId } + lists.mapNotNull { it.defaultCategoryId }
+        referenced.forEach { start ->
+            var id: String? = start.trim()
+            while (id != null && usedCategoryIds.add(id)) id = categoryById[id]?.parentCategoryId
+        }
+        val categories = everyCategory.filter { it.deletedAtEpochMs == null || it.id in usedCategoryIds }
+
+        return LedgerVaultBackup(
+            userName = state.userName,
             exportedAt = IsoTime.format(System.currentTimeMillis()),
             baseCurrency = state.baseCurrency,
-            accounts = db.accountDao().getAllActive().map { it.toDto(uid) },
-            categories = db.categoryDao().getAllActive().map { it.toDto(uid) },
+            accounts = accounts.map { it.toDto(uid) },
+            categories = categories.map { it.toDto(uid) },
             transactions = transactions.map { it.toDto(uid) },
-            budgets = db.budgetDao().getAllActive().map { it.toDto(uid) },
-            plannedPayments = db.plannedPaymentDao().getAllActive().map { it.toDto(uid) },
+            budgets = budgets.map { it.toDto(uid) },
+            plannedPayments = planned.map { it.toDto(uid) },
             holdings = db.holdingDao().getAllActive().map { it.toDto(uid) },
-            magicRules = db.magicRuleDao().getAllActive().map { it.toDto(uid) },
-            debts = db.debtDao().getAllActive().map { it.toBackupDto() },
-            savingsGoals = db.savingsGoalDao().getAllActive().map { it.toBackupDto() },
-            shoppingLists = db.shoppingListDao().getAllActive().map { it.toBackupDto() },
+            magicRules = rules.map { it.toDto(uid) },
+            debts = debts.map { it.toBackupDto() },
+            savingsGoals = goals.map { it.toBackupDto() },
+            shoppingLists = lists.map { it.toBackupDto() },
             shoppingItems = db.shoppingItemDao().getAllActive().map { it.toBackupDto() },
-            categoryHierarchy = db.categoryDao().getAllActive()
+            categoryHierarchy = categories
                 .filter { it.parentCategoryId != null || it.description.isNotBlank() }
                 .map { VaultCategoryHierarchyDto(it.id, it.parentCategoryId, it.description) },
             transactionDetails = transactions.map { it.toBackupDetail() },
+            reminders = reminders.map { it.toBackupDto() },
         )
-        return exportJson.encodeToString(LedgerVaultBackup.serializer(), backup)
     }
 
     suspend fun exportLedgerCsv(): String {
@@ -1346,6 +1537,21 @@ private fun DebtEntity.toBackupDto() = VaultDebtDto(
     remainingAmountMinor = remainingAmountMinor, currency = currency, accountId = accountId,
     dueAtEpochMs = dueAtEpochMs, note = note, status = status,
     createdAtEpochMs = createdAtEpochMs, updatedAtEpochMs = updatedAtEpochMs, deletedAtEpochMs = deletedAtEpochMs,
+    unlinkedPaidMinor = unlinkedPaidMinor, upiId = upiId,
+)
+
+private fun ReminderEntity.toBackupDto() = VaultReminderDto(
+    id = id, title = title, kind = kind, dueAtEpochMs = dueAtEpochMs, repeat = repeat, anchorDay = anchorDay,
+    amountMinor = amountMinor, currency = currency, accountId = accountId, note = note,
+    remindDaysBefore = remindDaysBefore, completedAtEpochMs = completedAtEpochMs,
+    createdAtEpochMs = createdAtEpochMs, updatedAtEpochMs = updatedAtEpochMs,
+)
+
+private fun VaultReminderDto.toEntity() = ReminderEntity(
+    id = id, title = title, kind = kind, dueAtEpochMs = dueAtEpochMs, repeat = repeat, anchorDay = anchorDay,
+    amountMinor = amountMinor, currency = currency, accountId = accountId, note = note,
+    remindDaysBefore = remindDaysBefore, completedAtEpochMs = completedAtEpochMs,
+    createdAtEpochMs = createdAtEpochMs, updatedAtEpochMs = updatedAtEpochMs,
 )
 
 private fun VaultDebtDto.toEntity(now: Long) = DebtEntity(
@@ -1356,6 +1562,8 @@ private fun VaultDebtDto.toEntity(now: Long) = DebtEntity(
     updatedAtEpochMs = updatedAtEpochMs.takeIf { it > 0L } ?: now,
     deletedAtEpochMs = deletedAtEpochMs,
     pendingSync = true,
+    unlinkedPaidMinor = unlinkedPaidMinor,
+    upiId = upiId,
 )
 
 private fun SavingsGoalEntity.toBackupDto() = VaultSavingsGoalDto(
@@ -1363,6 +1571,7 @@ private fun SavingsGoalEntity.toBackupDto() = VaultSavingsGoalDto(
     currency = currency, targetDateEpochMs = targetDateEpochMs, iconKey = iconKey, colorHex = colorHex,
     linkedAccountId = linkedAccountId, status = status,
     createdAtEpochMs = createdAtEpochMs, updatedAtEpochMs = updatedAtEpochMs, deletedAtEpochMs = deletedAtEpochMs,
+    unlinkedSavedMinor = unlinkedSavedMinor,
 )
 
 private fun VaultSavingsGoalDto.toEntity(now: Long) = SavingsGoalEntity(
@@ -1373,6 +1582,7 @@ private fun VaultSavingsGoalDto.toEntity(now: Long) = SavingsGoalEntity(
     updatedAtEpochMs = updatedAtEpochMs.takeIf { it > 0L } ?: now,
     deletedAtEpochMs = deletedAtEpochMs,
     pendingSync = true,
+    unlinkedSavedMinor = unlinkedSavedMinor,
 )
 
 private fun ShoppingListEntity.toBackupDto() = VaultShoppingListDto(

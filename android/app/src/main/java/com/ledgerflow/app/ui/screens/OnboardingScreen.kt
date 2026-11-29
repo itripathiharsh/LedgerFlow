@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.ui.theme.SurfaceCard
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.BorderStroke
@@ -57,6 +58,10 @@ import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.ledgerflow.app.i18n.tr
+import com.ledgerflow.app.ui.theme.EmeraldDark
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
 import com.ledgerflow.app.ui.theme.EmeraldSoft
 import com.ledgerflow.app.ui.theme.MutedSlate
@@ -67,7 +72,12 @@ import com.ledgerflow.app.ui.theme.SlateInk
 fun OnboardingScreen(
     isOnline: Boolean,
     onComplete: (name: String, email: String, password: String, currency: String) -> Unit,
+    onRestore: (android.net.Uri) -> Unit = {},
+    onLanguage: (String) -> Unit = {},
 ) {
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onRestore(uri)
+    }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -93,6 +103,16 @@ fun OnboardingScreen(
     ) {
         Spacer(Modifier.height(8.dp))
 
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            I18n.languages.filter { it.tag.isNotBlank() }.forEach { language ->
+                androidx.compose.material3.FilterChip(
+                    selected = I18n.current == language.tag,
+                    onClick = { onLanguage(language.tag) },
+                    label = { Text(language.label, fontSize = 13.sp) },
+                )
+            }
+        }
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -112,13 +132,13 @@ fun OnboardingScreen(
             }
             Column {
                 Text(
-                    text = "Welcome to LedgerFlow",
+                    text = tr("Welcome to LedgerFlow"),
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = SlateInk,
                 )
                 Text(
-                    text = "Set up your profile and choose your currency",
+                    text = tr("Set up your profile and choose your currency"),
                     fontSize = 13.sp,
                     color = MutedSlate,
                 )
@@ -126,24 +146,24 @@ fun OnboardingScreen(
         }
 
         CleanCard(padding = 18.dp) {
-            Text("YOUR PROFILE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
+            Text(tr("YOUR PROFILE"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
             Spacer(Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Full Name") },
+                label = { Text(tr("Full Name")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(14.dp))
-            Text("CLOUD SYNC (OPTIONAL)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
+            Text(tr("CLOUD SYNC (OPTIONAL)"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedSlate)
             Text(
                 text = if (isOnline) {
-                    "Add an email and password to sync across devices, or leave both empty."
+                    tr("Add an email and password to sync across devices, or leave both empty.")
                 } else {
-                    "You're offline, so no account can be created now. Leave these empty and sign in from Settings later."
+                    tr("You're offline, so no account can be created now. Leave these empty and sign in from Settings later.")
                 },
                 fontSize = 12.sp,
                 color = MutedSlate,
@@ -153,7 +173,7 @@ fun OnboardingScreen(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email (optional)") },
+                label = { Text(tr("Email (optional)")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -166,14 +186,14 @@ fun OnboardingScreen(
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Password (min 6 characters)") },
+                label = { Text(tr("Password (min 6 characters)")) },
                 singleLine = true,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Icon(
                             imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                            contentDescription = if (showPassword) tr("Hide password") else tr("Show password"),
                         )
                     }
                 },
@@ -197,7 +217,7 @@ fun OnboardingScreen(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "SELECT CURRENCY",
+                    text = tr("SELECT CURRENCY"),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = MutedSlate,
@@ -205,7 +225,7 @@ fun OnboardingScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Totals, budgets and reports are shown in this currency. Each account can use its own, and you can change this later in Settings.",
+                text = tr("Totals, budgets and reports are shown in this currency. Each account can use its own, and you can change this later in Settings."),
                 fontSize = 12.sp,
                 color = MutedSlate,
                 lineHeight = 17.sp,
@@ -244,7 +264,7 @@ fun OnboardingScreen(
             border = BorderStroke(1.dp, BorderSubtle),
         ) {
             Text(
-                text = "Everything works offline. Your records stay on this phone unless you sign in to cloud sync.",
+                text = tr("Everything works offline. Your records stay on this phone unless you sign in to cloud sync."),
                 fontSize = 12.sp,
                 color = MutedSlate,
                 lineHeight = 17.sp,
@@ -266,10 +286,16 @@ fun OnboardingScreen(
             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
         ) {
             Text(
-                text = if (selectedCurrency != null) "Continue with $selectedCurrency" else "Choose Currency to Continue",
+                text = if (selectedCurrency != null) tr("Continue with %s", selectedCurrency) else tr("Choose Currency to Continue"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
+        }
+        androidx.compose.material3.TextButton(
+            onClick = { runCatching { pickBackup.launch(arrayOf("*/*")) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(tr("Used LedgerFlow before? Restore a backup file"), fontSize = 13.sp, color = EmeraldDark)
         }
     }
 }

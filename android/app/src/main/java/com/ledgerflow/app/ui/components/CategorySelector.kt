@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -80,8 +81,8 @@ fun HierarchicalCategorySelectorField(
     label: String,
     selectedCategoryId: String?,
     allCategories: List<CategoryEntity>,
-    nullOptionLabel: String = "Select category",
-    placeholder: String = "Choose category",
+    nullOptionLabel: String = tr("Select category"),
+    placeholder: String = tr("Choose category"),
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -166,7 +167,7 @@ fun HierarchicalCategorySelectorField(
                 }
                 Icon(
                     imageVector = Icons.Outlined.ExpandMore,
-                    contentDescription = "Choose category",
+                    contentDescription = tr("Choose category"),
                     tint = MutedSlate,
                     modifier = Modifier.size(18.dp),
                 )
@@ -178,7 +179,7 @@ fun HierarchicalCategorySelectorField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HierarchicalCategoryPickerSheet(
-    title: String = "Select Category",
+    title: String = tr("Select Category"),
     categories: List<CategoryEntity>,
     kindFilter: String? = null, // null = show both EXPENSE & INCOME
     selectedIds: Set<String> = emptySet(),
@@ -267,7 +268,7 @@ fun HierarchicalCategoryPickerSheet(
                     )
                     if (multiSelect) {
                         Text(
-                            text = "${workingMultiIds.size} selected",
+                            text = tr("%s selected", workingMultiIds.size),
                             fontSize = 11.sp,
                             color = EmeraldPrimary,
                             fontWeight = FontWeight.SemiBold,
@@ -291,19 +292,19 @@ fun HierarchicalCategoryPickerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, tint = EmeraldDark, modifier = Modifier.size(14.dp))
-                                Text("New", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
+                                Text(tr("New"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
                             }
                         }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = MutedSlate, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = tr("Close"), tint = MutedSlate, modifier = Modifier.size(18.dp))
                     }
                 }
             }
 
             if (kindFilter == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ALL" to "All", "EXPENSE" to "Expense", "INCOME" to "Income").forEach { (key, label) ->
+                    listOf("ALL" to tr("All"), "EXPENSE" to tr("Expense"), "INCOME" to tr("Income")).forEach { (key, label) ->
                         val active = activeKindTab == key
                         Surface(
                             onClick = { activeKindTab = key },
@@ -326,12 +327,12 @@ fun HierarchicalCategoryPickerSheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search categories or subcategories...", fontSize = 13.sp) },
+                placeholder = { Text(tr("Search categories or subcategories..."), fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MutedSlate, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = MutedSlate, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = tr("Clear"), tint = MutedSlate, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
@@ -396,7 +397,7 @@ fun HierarchicalCategoryPickerSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "No matching categories found",
+                                text = tr("No matching categories found"),
                                 fontSize = 13.sp,
                                 color = MutedSlate,
                             )
@@ -453,7 +454,7 @@ fun HierarchicalCategoryPickerSheet(
                                     ) {
                                         Icon(
                                             imageVector = if (row.isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                            contentDescription = if (row.isExpanded) "Collapse" else "Expand",
+                                            contentDescription = if (row.isExpanded) tr("Collapse") else tr("Expand"),
                                             tint = MutedSlate,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -516,7 +517,7 @@ fun HierarchicalCategoryPickerSheet(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Add,
-                                            contentDescription = "Add subcategory",
+                                            contentDescription = tr("Add subcategory"),
                                             tint = EmeraldPrimary,
                                             modifier = Modifier.size(15.dp),
                                         )
@@ -526,7 +527,7 @@ fun HierarchicalCategoryPickerSheet(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = if (multiSelect) Icons.Outlined.Check else Icons.Outlined.CheckCircle,
-                                        contentDescription = "Selected",
+                                        contentDescription = tr("Selected"),
                                         tint = EmeraldPrimary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -551,7 +552,7 @@ fun HierarchicalCategoryPickerSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 ) {
                     Text(
-                        text = if (workingMultiIds.isEmpty()) "Done" else "Apply (${workingMultiIds.size})",
+                        text = if (workingMultiIds.isEmpty()) tr("Done") else tr("Apply (%s)", workingMultiIds.size),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = OnEmerald,

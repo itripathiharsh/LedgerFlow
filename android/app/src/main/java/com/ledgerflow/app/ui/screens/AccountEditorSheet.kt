@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -75,15 +76,15 @@ private data class TypeCopy(
 )
 
 private fun copyFor(type: String): TypeCopy = when (type) {
-    "CASH" -> TypeCopy("Label (optional)", "Cash Wallet", null, "Cash amount", "Notes and coins you carry.")
-    "DEBIT_CARD" -> TypeCopy("Card name", "HDFC Debit Card", "Bank (optional)", "Available balance", "Spending comes straight out of this balance.")
-    "CREDIT_CARD" -> TypeCopy("Card name", "SBI Cashback Card", "Issuer (optional)", "Amount owed now", "Purchases add to what you owe; repayments reduce it.")
-    "LOAN" -> TypeCopy("Loan name", "Home loan", "Lender (optional)", "Amount still owed", "Counted as debt. Repayments reduce it.")
-    "SAVINGS" -> TypeCopy("Account name", "Emergency fund", "Bank (optional)", "Current balance", "Money put aside. Transfers into it count as saving.")
-    "OVERDRAFT" -> TypeCopy("Account name", "Business current account", "Bank (optional)", "Current balance", "A bank account that can go below zero, up to the agreed limit.")
-    "INVESTMENT" -> TypeCopy("Account name", "Mutual funds", "Broker or platform (optional)", "Current value", "Part of net worth, but not money you can spend today.")
-    "INSURANCE" -> TypeCopy("Policy name", "LIC endowment policy", "Insurer (optional)", "Current policy value", "Part of net worth. Record premiums as a transfer into it, or as an expense.")
-    else -> TypeCopy("Account name", "Main bank account", "Bank (optional)", "Current balance", "An everyday bank account.")
+    "CASH" -> TypeCopy(tr("Label (optional)"), tr("Cash Wallet"), null, tr("Cash amount"), tr("Notes and coins you carry."))
+    "DEBIT_CARD" -> TypeCopy(tr("Card name"), tr("HDFC Debit Card"), tr("Bank (optional)"), tr("Available balance"), tr("Spending comes straight out of this balance."))
+    "CREDIT_CARD" -> TypeCopy(tr("Card name"), tr("SBI Cashback Card"), tr("Issuer (optional)"), tr("Amount owed now"), tr("Purchases add to what you owe; repayments reduce it."))
+    "LOAN" -> TypeCopy(tr("Loan name"), tr("Home loan"), tr("Lender (optional)"), tr("Amount still owed"), tr("Counted as debt. Repayments reduce it."))
+    "SAVINGS" -> TypeCopy(tr("Account name"), tr("Emergency fund"), tr("Bank (optional)"), tr("Current balance"), tr("Money put aside. Transfers into it count as saving."))
+    "OVERDRAFT" -> TypeCopy(tr("Account name"), tr("Business current account"), tr("Bank (optional)"), tr("Current balance"), tr("A bank account that can go below zero, up to the agreed limit."))
+    "INVESTMENT" -> TypeCopy(tr("Account name"), tr("Mutual funds"), tr("Broker or platform (optional)"), tr("Current value"), tr("Part of net worth, but not money you can spend today."))
+    "INSURANCE" -> TypeCopy(tr("Policy name"), tr("LIC endowment policy"), tr("Insurer (optional)"), tr("Current policy value"), tr("Part of net worth. Record premiums as a transfer into it, or as an expense."))
+    else -> TypeCopy(tr("Account name"), tr("Main bank account"), tr("Bank (optional)"), tr("Current balance"), tr("An everyday bank account."))
 }
 
 /** Adds an account, or edits [editing]. The type, currency and balance are set only when adding. */
@@ -139,7 +140,7 @@ fun AccountEditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                if (editing == null) "Add account" else "Edit account",
+                if (editing == null) tr("Add account") else tr("Edit account"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -185,7 +186,7 @@ fun AccountEditorSheet(
                 OutlinedTextField(
                     value = lastFour,
                     onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) lastFour = it },
-                    label = { Text("Last 4 digits (optional)") },
+                    label = { Text(tr("Last 4 digits (optional)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -194,7 +195,7 @@ fun AccountEditorSheet(
 
             if (editing == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Currency", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Currency"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -225,8 +226,8 @@ fun AccountEditorSheet(
                     CheckRow(
                         checked = overdrawn,
                         onCheckedChange = { overdrawn = it },
-                        title = "The account is overdrawn",
-                        subtitle = "The balance above is money you owe the bank.",
+                        title = tr("The account is overdrawn"),
+                        subtitle = tr("The balance above is money you owe the bank."),
                     )
                 }
             }
@@ -236,7 +237,7 @@ fun AccountEditorSheet(
                     value = limit,
                     onValueChange = { limit = amountText(it) },
                     label = {
-                        Text(if (type == "OVERDRAFT") "Overdraft limit ($currency)" else "Credit limit, optional ($currency)")
+                        Text(if (type == "OVERDRAFT") tr("Overdraft limit (%s)", currency) else tr("Credit limit, optional (%s)", currency))
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -247,12 +248,12 @@ fun AccountEditorSheet(
             CheckRow(
                 checked = excluded,
                 onCheckedChange = { excluded = it },
-                title = "Exclude from statistics and analytics",
-                subtitle = "Its balance and records stay out of Analytics, reports and spending summaries. You can change this at any time.",
+                title = tr("Exclude from statistics and analytics"),
+                subtitle = tr("Its balance and records stay out of Analytics, reports and spending summaries. You can change this at any time."),
             )
 
             PrimaryButton(
-                text = if (editing == null) "Add account" else "Save changes",
+                text = if (editing == null) tr("Add account") else tr("Save changes"),
                 enabled = canSave,
                 onClick = {
                     val entered = parsedBalance ?: 0L

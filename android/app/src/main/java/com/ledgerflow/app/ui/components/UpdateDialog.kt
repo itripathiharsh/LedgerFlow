@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -94,13 +95,13 @@ fun AppUpdateDialog(
                 }
                 Column {
                     Text(
-                        text = "New Version Available",
+                        text = tr("New Version Available"),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = SlateInk,
                     )
                     Text(
-                        text = "v${manifest.versionName} (build ${manifest.versionCode})",
+                        text = tr("v%s (build %s)", manifest.versionName, manifest.versionCode),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = EmeraldDark,
@@ -121,7 +122,7 @@ fun AppUpdateDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Installed: v$currentVersionName ($currentVersionCode)",
+                        text = tr("Installed: v%s (%s)", currentVersionName, currentVersionCode),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -150,7 +151,7 @@ fun AppUpdateDialog(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Verified HTTPS download + SHA-256 & APK signing key check before install.",
+                            text = tr("Verified HTTPS download + SHA-256 & APK signing key check before install."),
                             fontSize = 11.sp,
                             color = EmeraldDark,
                             lineHeight = 15.sp,
@@ -167,7 +168,7 @@ fun AppUpdateDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "WHAT'S NEW",
+                            text = tr("WHAT'S NEW"),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = MutedSlate,
@@ -186,7 +187,7 @@ fun AppUpdateDialog(
 
                 when (installState) {
                     is UpdateInstallProgress.CheckingPermission -> {
-                        ProgressStatusBlock("Checking install permission...", progress = null)
+                        ProgressStatusBlock(tr("Checking install permission..."), progress = null)
                     }
                     is UpdateInstallProgress.NeedsInstallPermission -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,7 +197,7 @@ fun AppUpdateDialog(
                                 border = BorderStroke(1.dp, BorderSubtle),
                             ) {
                                 Text(
-                                    text = "Grant 'Install unknown apps' permission in Android Settings to install verified LedgerFlow updates.",
+                                    text = tr("Grant 'Install unknown apps' permission in Android Settings to install verified LedgerFlow updates."),
                                     fontSize = 12.sp,
                                     color = SlateInk,
                                     modifier = Modifier.padding(10.dp),
@@ -208,7 +209,7 @@ fun AppUpdateDialog(
                                 shape = RoundedCornerShape(10.dp),
                             ) {
                                 Text(
-                                    text = "Open Settings",
+                                    text = tr("Open Settings"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = EmeraldDark,
@@ -222,26 +223,26 @@ fun AppUpdateDialog(
                         val dlMb = String.format(Locale.US, "%.1f", installState.bytesRead / 1_048_576.0)
                         val label = if (total > 0L) {
                             val totalMb = String.format(Locale.US, "%.1f", total / 1_048_576.0)
-                            "Downloading APK... $dlMb / $totalMb MB"
+                            tr("Downloading APK... %s / %s MB", dlMb, totalMb)
                         } else {
-                            "Downloading APK... $dlMb MB"
+                            tr("Downloading APK... %s MB", dlMb)
                         }
                         ProgressStatusBlock(label, progress = ratio)
                     }
                     is UpdateInstallProgress.VerifyingSignature -> {
-                        ProgressStatusBlock("Verifying SHA-256 digest & APK signature...", progress = null)
+                        ProgressStatusBlock(tr("Verifying SHA-256 digest & APK signature..."), progress = null)
                     }
                     is UpdateInstallProgress.Installing,
                     is UpdateInstallProgress.AwaitingUserConfirmation -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ProgressStatusBlock("Installing update & preparing auto-reopen...", progress = null)
+                            ProgressStatusBlock(tr("Installing update & preparing auto-reopen..."), progress = null)
                             OutlinedButton(
                                 onClick = onOpenSystemInstaller,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
                                 Text(
-                                    text = "Open System Installer",
+                                    text = tr("Open System Installer"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = EmeraldDark,
@@ -271,7 +272,7 @@ fun AppUpdateDialog(
                                     shape = RoundedCornerShape(10.dp),
                                 ) {
                                     Text(
-                                        text = "Open Install Permission Settings",
+                                        text = tr("Open Install Permission Settings"),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = EmeraldDark,
@@ -295,7 +296,7 @@ fun AppUpdateDialog(
                     enabled = !busy && !awaitingConfirmation,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Text("Later", color = MutedSlate, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Later"), color = MutedSlate, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = onUpdateNow,
@@ -310,11 +311,11 @@ fun AppUpdateDialog(
                     val buttonText = when (installState) {
                         is UpdateInstallProgress.Downloading,
                         is UpdateInstallProgress.VerifyingSignature,
-                        is UpdateInstallProgress.CheckingPermission -> "Updating..."
+                        is UpdateInstallProgress.CheckingPermission -> tr("Updating...")
                         is UpdateInstallProgress.Installing,
-                        is UpdateInstallProgress.AwaitingUserConfirmation -> "Awaiting OS..."
-                        is UpdateInstallProgress.Failed -> "Retry"
-                        else -> "Update Now"
+                        is UpdateInstallProgress.AwaitingUserConfirmation -> tr("Awaiting OS...")
+                        is UpdateInstallProgress.Failed -> tr("Retry")
+                        else -> tr("Update Now")
                     }
                     Text(buttonText, fontWeight = FontWeight.SemiBold)
                 }

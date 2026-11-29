@@ -1,5 +1,6 @@
 package com.ledgerflow.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.Index
@@ -217,6 +218,57 @@ data class DebtEntity(
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
     val pendingSync: Boolean = true,
+    // Repaid without a ledger record. remaining = total - this - linked repayments. Null until derived.
+    val unlinkedPaidMinor: Long? = null,
+    /** The other person's UPI id, for paying or asking to be paid. Blank when unknown. */
+    @ColumnInfo(defaultValue = "") val upiId: String = "",
+)
+
+/** A date the user wants to be reminded of: a last day to pay, renew or submit something. */
+@Entity(
+    tableName = "reminders",
+    indices = [Index("dueAtEpochMs")]
+)
+data class ReminderEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val kind: String = KIND_OTHER,
+    val dueAtEpochMs: Long,
+    val repeat: String = REPEAT_NONE,
+    /** Day of month a monthly or longer repeat is meant to fall on. 0 = unknown. */
+    val anchorDay: Int = 0,
+    val amountMinor: Long = 0L,
+    val currency: String = "INR",
+    val accountId: String? = null,
+    val note: String = "",
+    val remindDaysBefore: Int = 3,
+    /** Set once a reminder that does not repeat has been dealt with. */
+    val completedAtEpochMs: Long? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val deletedAtEpochMs: Long? = null,
+) {
+    companion object {
+        const val KIND_CARD_DUE = "CARD_DUE"
+        const val KIND_EMI = "EMI"
+        const val KIND_BILL = "BILL"
+        const val KIND_INSURANCE = "INSURANCE"
+        const val KIND_TAX = "TAX"
+        const val KIND_SUBSCRIPTION = "SUBSCRIPTION"
+        const val KIND_DOCUMENT = "DOCUMENT"
+        const val KIND_OTHER = "OTHER"
+        const val REPEAT_NONE = "NONE"
+        const val REPEAT_MONTHLY = "MONTHLY"
+        const val REPEAT_QUARTERLY = "QUARTERLY"
+        const val REPEAT_YEARLY = "YEARLY"
+    }
+}
+
+/** Which notifications were already sent, so none is sent twice. */
+@Entity(tableName = "nudge_log", indices = [Index("sentAtEpochMs")])
+data class NudgeLogEntity(
+    @PrimaryKey val key: String,
+    val sentAtEpochMs: Long,
 )
 
 @Entity(
@@ -238,6 +290,8 @@ data class SavingsGoalEntity(
     val updatedAtEpochMs: Long,
     val deletedAtEpochMs: Long? = null,
     val pendingSync: Boolean = true,
+    // Saved without a ledger record. saved = this + linked contributions. Null until derived.
+    val unlinkedSavedMinor: Long? = null,
 )
 
 @Entity(

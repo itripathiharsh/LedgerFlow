@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.ads
 
+import com.ledgerflow.app.i18n.tr
 import com.google.android.ump.UserMessagingPlatform
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
@@ -201,7 +202,7 @@ fun OnlineOnlyAdBanner(
         ) {
             if (adLoaded) {
                 Text(
-                    text = "Sponsored",
+                    text = tr("Sponsored"),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     color = MutedSlate,

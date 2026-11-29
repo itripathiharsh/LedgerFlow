@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.theme
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Shapes
@@ -34,10 +35,10 @@ object ThemeModes {
     }
 
     fun displayLabel(mode: String): String = when (normalize(mode)) {
-        LIGHT -> "Light"
-        FLOW_DARK -> "Flow Dark"
-        PREMIUM_DARK -> "Premium Black"
-        else -> "System"
+        LIGHT -> tr("Light")
+        FLOW_DARK -> tr("Flow Dark")
+        PREMIUM_DARK -> tr("Premium Black")
+        else -> tr("System")
     }
 }
 

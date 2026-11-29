@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.ui.theme.AmberWarn
@@ -182,12 +183,12 @@ fun CategoriesScreen(
     ) {
         // Header
         item {
-            ScreenHeader(title = "Categories", onNavigate = onNavigateBackOrDrawer) {
+            ScreenHeader(title = tr("Categories"), onNavigate = onNavigateBackOrDrawer) {
                 if (allExpandableIds.isNotEmpty()) {
                     IconButton(onClick = { expandedIds = if (anyExpanded) emptySet() else allExpandableIds }) {
                         Icon(
                             imageVector = if (anyExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-                            contentDescription = if (anyExpanded) "Collapse all" else "Expand all",
+                            contentDescription = if (anyExpanded) tr("Collapse all") else tr("Expand all"),
                             tint = SlateInk,
                         )
                     }
@@ -200,7 +201,7 @@ fun CategoriesScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Checklist,
-                        contentDescription = "Select several",
+                        contentDescription = tr("Select several"),
                         tint = if (selectMode) EmeraldPrimary else SlateInk,
                     )
                 }
@@ -212,7 +213,7 @@ fun CategoriesScreen(
                         showEditor = true
                     },
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "New category", tint = EmeraldPrimary)
+                    Icon(Icons.Outlined.Add, contentDescription = tr("New category"), tint = EmeraldPrimary)
                 }
             }
         }
@@ -227,7 +228,7 @@ fun CategoriesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (selectedIds.isEmpty()) "Tap categories to select for removal" else "${selectedIds.size} selected (includes nested subcategories)",
+                            text = if (selectedIds.isEmpty()) tr("Tap categories to select for removal") else tr("%s selected (includes nested subcategories)", selectedIds.size),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = SlateInk,
@@ -245,7 +246,7 @@ fun CategoriesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow, modifier = Modifier.size(15.dp))
-                                    Text("Delete", color = RoseOutflow, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(tr("Delete"), color = RoseOutflow, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -261,8 +262,8 @@ fun CategoriesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    Triple("EXPENSE", "Expense", expenseCount),
-                    Triple("INCOME", "Income", incomeCount),
+                    Triple("EXPENSE", tr("Expense"), expenseCount),
+                    Triple("INCOME", tr("Income"), incomeCount),
                 ).forEach { (kind, label, count) ->
                     val active = kindFilter == kind
                     Surface(
@@ -305,12 +306,12 @@ fun CategoriesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search categories", fontSize = 13.sp, color = MutedSlate) },
+                placeholder = { Text(tr("Search categories"), fontSize = 13.sp, color = MutedSlate) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MutedSlate, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "Clear search", tint = MutedSlate, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Clear, contentDescription = tr("Clear search"), tint = MutedSlate, modifier = Modifier.size(18.dp))
                         }
                     }
                 },
@@ -323,11 +324,11 @@ fun CategoriesScreen(
         if (visibleRows.isEmpty()) {
             item {
                 EmptyPlaceholder(
-                    title = if (searchQuery.isBlank()) "No $kindFilter categories" else "No matching categories",
+                    title = if (searchQuery.isBlank()) tr("No %s categories", kindFilter) else tr("No matching categories"),
                     subtitle = if (searchQuery.isBlank()) {
-                        "Tap + New to create a top-level category or nested subcategory."
+                        tr("Tap + New to create a top-level category or nested subcategory.")
                     } else {
-                        "No categories or subcategories match \"$searchQuery\"."
+                        tr("No categories or subcategories match \"%s\".", searchQuery)
                     },
                 )
             }
@@ -399,7 +400,7 @@ fun CategoriesScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (row.isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                        contentDescription = if (row.isExpanded) "Collapse" else "Expand",
+                                        contentDescription = if (row.isExpanded) tr("Collapse") else tr("Expand"),
                                         tint = SlateInk,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -481,7 +482,7 @@ fun CategoriesScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Add,
-                                        contentDescription = "Add child under ${cat.name}",
+                                        contentDescription = tr("Add child under %s", cat.name),
                                         tint = EmeraldPrimary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -497,7 +498,7 @@ fun CategoriesScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Edit,
-                                        contentDescription = "Edit ${cat.name}",
+                                        contentDescription = tr("Edit %s", cat.name),
                                         tint = MutedSlate,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -631,30 +632,30 @@ private fun BatchCategoryDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
-        title = { Text("Delete ${current?.deletedIds?.size ?: selectedIds.size} categories?", color = SlateInk) },
+        title = { Text(tr("Delete %s categories?", current?.deletedIds?.size ?: selectedIds.size), color = SlateInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Nested subcategories of the selected ones are removed too.", color = MutedSlate, fontSize = 13.sp)
+                Text(tr("Nested subcategories of the selected ones are removed too."), color = MutedSlate, fontSize = 13.sp)
                 if (linked > 0) {
                     Text(
-                        if (linked == 1) "1 item uses them." else "$linked items use them.",
+                        if (linked == 1) tr("1 item uses them.") else tr("%s items use them.", linked),
                         color = SlateInk,
                         fontSize = 13.sp,
                     )
                     FilterChip(
                         selected = reassign,
                         onClick = { reassign = true },
-                        label = { Text("Move them to another category") },
+                        label = { Text(tr("Move them to another category")) },
                     )
                     if (reassign) {
                         TextButton(onClick = { showPicker = true }) {
-                            Text(categories.firstOrNull { it.id == targetId }?.name ?: "Choose category")
+                            Text(categories.firstOrNull { it.id == targetId }?.name ?: tr("Choose category"))
                         }
                     }
                     FilterChip(
                         selected = !reassign,
                         onClick = { reassign = false },
-                        label = { Text("Keep their old labels") },
+                        label = { Text(tr("Keep their old labels")) },
                     )
                 }
             }
@@ -665,15 +666,15 @@ private fun BatchCategoryDeleteDialog(
                 onClick = { onConfirm(targetId.takeIf { reassign && linked > 0 }) },
                 colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
             ) {
-                Text("Delete", color = OnRose, fontWeight = FontWeight.Bold)
+                Text(tr("Delete"), color = OnRose, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 
     if (showPicker) {
         HierarchicalCategoryPickerSheet(
-            title = "Move items to",
+            title = tr("Move items to"),
             categories = replacements,
             kindFilter = null,
             selectedIds = listOfNotNull(targetId).toSet(),
@@ -691,5 +692,5 @@ private fun PriorityPill(priority: SpendingPriority) {
         SpendingPriority.NEED -> SkySoft to SkySync
         SpendingPriority.WANT -> AmberSoft to AmberWarn
     }
-    StatusPill(priority.label, container, content)
+    StatusPill(tr(priority.label), container, content)
 }

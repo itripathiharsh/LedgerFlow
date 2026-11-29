@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,10 +37,10 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
             ""
         }
         ChartCard(
-            title = "Balance",
+            title = tr("Balance"),
             headline = money.of(trend.endBalanceMinor),
             headlineColor = if (trend.endBalanceMinor < 0L) RoseOutflow else SlateInk,
-            caption = "${money.signed(change)}$percent in this period",
+            caption = tr("%s%s in this period", money.signed(change), percent),
         ) {
             BalanceTrendLineChart(
                 points = trend.points,
@@ -48,9 +49,9 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
             )
             Spacer(Modifier.height(16.dp))
             FigureRow(
-                Figure("Started at", money.of(trend.startBalanceMinor)),
-                Figure("Lowest", money.of(trend.minMinor)),
-                Figure("Highest", money.of(trend.maxMinor)),
+                Figure(tr("Started at"), money.of(trend.startBalanceMinor)),
+                Figure(tr("Lowest"), money.of(trend.minMinor)),
+                Figure(tr("Highest"), money.of(trend.maxMinor)),
             )
         }
     }
@@ -58,18 +59,18 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
     item(key = "balance_accounts") {
         val rows = bundle.accountBalances
         ChartCard(
-            title = "By account",
+            title = tr("By account"),
             caption = if (rows.isEmpty()) null else countOf(rows.size, "account"),
         ) {
             if (rows.isEmpty()) {
-                EmptyNote("Add an account to see where your money is.")
+                EmptyNote(tr("Add an account to see where your money is."))
             } else {
                 val largest = rows.maxOf { abs(it.baseBalanceMinor) }.coerceAtLeast(1L)
                 ShortList(rows, limit = 5) { row ->
                     val owed = AccountTypeCatalog.showsAsOwed(row.accountType, row.baseBalanceMinor)
                     BarRow(
                         label = row.name,
-                        value = if (owed) "Owed ${money.of(abs(row.baseBalanceMinor))}" else money.of(row.baseBalanceMinor),
+                        value = if (owed) tr("Owed %s", money.of(abs(row.baseBalanceMinor))) else money.of(row.baseBalanceMinor),
                         ratio = abs(row.baseBalanceMinor).toFloat() / largest,
                         color = if (row.baseBalanceMinor < 0L) RoseOutflow else LedgerThemeColors.chartSeries[0],
                         detail = if (row.currency != money.currency) "${row.typeLabel} • ${row.currency}" else row.typeLabel,
@@ -82,9 +83,9 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
 
     item(key = "balance_categories") {
         val rows = bundle.categoryNetBalances
-        ChartCard(title = "Money in and out by category", caption = bundle.range.label) {
+        ChartCard(title = tr("Money in and out by category"), caption = tr(bundle.range.label)) {
             if (rows.isEmpty()) {
-                EmptyNote("No categorised activity in this period.")
+                EmptyNote(tr("No categorised activity in this period."))
             } else {
                 val largest = rows.maxOf { abs(it.netMinor) }.coerceAtLeast(1L)
                 ShortList(rows, limit = 5) { row ->
@@ -103,11 +104,11 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
     item(key = "balance_forecast") {
         val forecast = bundle.balanceForecast
         ChartCard(
-            title = "Forecast",
+            title = tr("Forecast"),
             headline = money.of(forecast.projectedEndBalanceMinor),
             // Coloured by the sign of the figure shown, so a negative projection never looks healthy.
             headlineColor = if (forecast.projectedEndBalanceMinor < 0L) RoseOutflow else SlateInk,
-            caption = "Expected in ${forecast.horizonDays} days, ${money.signed(forecast.netProjectedDeltaMinor)} from scheduled items",
+            caption = tr("Expected in %s days, %s from scheduled items", forecast.horizonDays, money.signed(forecast.netProjectedDeltaMinor)),
         ) {
             if (forecast.curvePoints.size >= 2) {
                 BalanceTrendLineChart(
@@ -118,17 +119,17 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
                 Spacer(Modifier.height(16.dp))
             }
             FigureRow(
-                Figure("Scheduled in", money.of(forecast.scheduledInflowMinor)),
-                Figure("Scheduled out", money.of(forecast.scheduledOutflowMinor)),
+                Figure(tr("Scheduled in"), money.of(forecast.scheduledInflowMinor)),
+                Figure(tr("Scheduled out"), money.of(forecast.scheduledOutflowMinor)),
             )
         }
     }
 
     item(key = "balance_upcoming") {
         val upcoming = bundle.balanceForecast.timeline
-        ChartCard(title = "Coming up") {
+        ChartCard(title = tr("Coming up")) {
             if (upcoming.isEmpty()) {
-                EmptyNote("Nothing scheduled in the next ${bundle.balanceForecast.horizonDays} days.")
+                EmptyNote(tr("Nothing scheduled in the next %s days.", bundle.balanceForecast.horizonDays))
             } else {
                 ShortList(upcoming, limit = 4, divided = true) { entry ->
                     val income = entry.txType == "INCOME"
@@ -139,8 +140,8 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(entry.title, fontSize = 14.sp, color = SlateInk)
                             val state = when {
-                                entry.isOverdue -> "Overdue"
-                                entry.autoPay -> "Auto-pay"
+                                entry.isOverdue -> tr("Overdue")
+                                entry.autoPay -> tr("Auto-pay")
                                 else -> null
                             }
                             Text(

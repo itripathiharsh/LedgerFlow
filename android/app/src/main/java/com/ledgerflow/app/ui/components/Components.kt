@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Shield
 import androidx.core.graphics.toColorInt
@@ -152,10 +153,10 @@ fun SyncBadge(
     pendingCount: Int,
 ) {
     val (label, bg, fg, dot) = when {
-        !isOnline -> Quad("Offline Local", SlateTint, MutedSlate, MutedSlate)
-        hasCloudSession && pendingCount == 0 -> Quad("Vault Synced", EmeraldSoft, EmeraldDark, EmeraldPrimary)
-        hasCloudSession -> Quad("Syncing ($pendingCount)", SkySoft, SkySync, SkySync)
-        else -> Quad("Local Vault", EmeraldSoft, EmeraldDark, EmeraldPrimary)
+        !isOnline -> Quad(tr("Offline Local"), SlateTint, MutedSlate, MutedSlate)
+        hasCloudSession && pendingCount == 0 -> Quad(tr("Vault Synced"), EmeraldSoft, EmeraldDark, EmeraldPrimary)
+        hasCloudSession -> Quad(tr("Syncing (%s)", pendingCount), SkySoft, SkySync, SkySync)
+        else -> Quad(tr("Local Vault"), EmeraldSoft, EmeraldDark, EmeraldPrimary)
     }
     StatusPill(text = label, containerColor = bg, contentColor = fg, dotColor = dot)
 }
@@ -166,10 +167,10 @@ fun SourceTagBadge(sourceTag: String, paymentAppName: String = "") {
     val cleanApp = paymentAppName.trim()
     val (label, bg, fg) = when {
         cleanApp.isNotEmpty() -> Triple(cleanApp, SkySoft, SkySync)
-        sourceTag == "GPAY_AUTO" -> Triple("Auto-Detected", SkySoft, SkySync)
-        sourceTag == "BANK_SYNC" -> Triple("Bank Auto", EmeraldSoft, EmeraldDark)
-        sourceTag == "PLANNED" -> Triple("Planned", palette.indigoSoft, palette.indigoStrong)
-        sourceTag == "IMPORT" -> Triple("Imported", AmberSoft, AmberWarn)
+        sourceTag == "GPAY_AUTO" -> Triple(tr("Auto-Detected"), SkySoft, SkySync)
+        sourceTag == "BANK_SYNC" -> Triple(tr("Bank Auto"), EmeraldSoft, EmeraldDark)
+        sourceTag == "PLANNED" -> Triple(tr("Planned"), palette.indigoSoft, palette.indigoStrong)
+        sourceTag == "IMPORT" -> Triple(tr("Imported"), AmberSoft, AmberWarn)
         else -> return
     }
     StatusPill(text = label, containerColor = bg, contentColor = fg)

@@ -17,3 +17,6 @@
 -keep class androidx.core.content.FileProvider { *; }
 -keep class androidx.activity.result.** { *; }
 -keep class androidx.activity.compose.** { *; }
+
+# PDF text is all that is read, so the optional JPEG 2000 image decoder is not shipped.
+-dontwarn com.gemalto.jp2.JP2Decoder

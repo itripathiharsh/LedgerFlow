@@ -471,10 +471,11 @@ class FinanceMathTest {
         assertEquals(200_000L, bundle.periodComparison.previousOutflowMinor)
         assertEquals(-50.0f, bundle.periodComparison.outflowDeltaPct ?: 0f, 0.5f)
 
-        // Financial health includes Liquid (500k) + Holdings (250k) - Debt (300k) = 450k net worth
+        // Net worth is the accounts (200k), as on Home; with holdings (250k) it is 450k.
         assertEquals(500_000L, bundle.financialHealth.liquidAssetsMinor)
         assertEquals(250_000L, bundle.financialHealth.investmentValueMinor)
-        assertEquals(450_000L, bundle.financialHealth.netWorthMinor)
+        assertEquals(200_000L, bundle.financialHealth.netWorthMinor)
+        assertEquals(450_000L, bundle.financialHealth.netWorthWithInvestmentsMinor)
 
         // CSV reports serialize real metrics cleanly without empty gaps
         val cfCsv = ReportExporter.buildCashFlowReportCsv(bundle, "INR")

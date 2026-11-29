@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.theme.LedgerThemeColors
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
@@ -76,11 +78,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import com.ledgerflow.app.data.local.AccountEntity
+import com.ledgerflow.app.data.local.BudgetEntity
 import com.ledgerflow.app.data.local.SavingsGoalEntity
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.PlannedSchedule
+import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.ui.components.CategoryIconBadge
@@ -181,7 +186,7 @@ fun BudgetsScreen(
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val allAccounts by vm.accountsIncludingDeleted.collectAsState()
     var reassignBill by remember { mutableStateOf<PlannedPaymentEntity?>(null) }
-    val dateFmt = remember { SimpleDateFormat("MMM d", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("MMM d", I18n.dateLocale()) }
     val todayBounds = remember(dayKey) {
         val startCal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
@@ -227,14 +232,14 @@ fun BudgetsScreen(
         verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
     ) {
         item {
-            ScreenHeader(title = "Budgets & goals", onNavigate = onOpenDrawer)
+            ScreenHeader(title = tr("Budgets & goals"), onNavigate = onOpenDrawer)
         }
 
         // Segmented switcher: Budgets | Goals | Planned
         item {
             Surface(shape = RoundedCornerShape(14.dp), color = SlateTint, modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(4.dp)) {
-                    listOf("Budgets", "Goals", "Planned").forEachIndexed { idx, label ->
+                    listOf(tr("Budgets"), tr("Goals"), tr("Planned")).forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Surface(
                             onClick = { selectedTab = idx },
@@ -257,21 +262,21 @@ fun BudgetsScreen(
                     item {
                         CleanCard(padding = 18.dp) {
                             Text(
-                                text = "Create your first monthly budget",
+                                text = tr("Create your first monthly budget"),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = SlateInk,
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Set an overall spending cap or per-category limit to track daily safe spend.",
+                                text = tr("Set an overall spending cap or per-category limit to track daily safe spend."),
                                 fontSize = 13.sp,
                                 color = MutedSlate,
                             )
                             if (totalPlanned > 0L) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "Upcoming planned bills: ${MoneyFormatter.formatMinor(totalPlanned, baseCurrency, masked = masked)}",
+                                    text = tr("Upcoming planned bills: %s", MoneyFormatter.formatMinor(totalPlanned, baseCurrency, masked = masked)),
                                     style = TabularStyle,
                                     fontSize = 12.sp,
                                     color = SkySync,
@@ -283,7 +288,7 @@ fun BudgetsScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("Create Budget", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Create Budget"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -291,13 +296,13 @@ fun BudgetsScreen(
                     // Safe-to-Spend Hero Card (strictly shown when at least 1 budget exists)
                     item {
                         CleanCard(padding = 16.dp) {
-                            Text("Monthly Safe-to-Spend", fontSize = 12.sp, color = MutedSlate, fontWeight = FontWeight.Medium)
+                            Text(tr("Monthly Safe-to-Spend"), fontSize = 12.sp, color = MutedSlate, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(6.dp))
                             StatusPill(
                                 text = when {
-                                    isOverTotalBudget -> "Over monthly budget"
-                                    allBudgetsOnTrack -> "Within monthly budget pace"
-                                    else -> "Ahead of monthly budget pace"
+                                    isOverTotalBudget -> tr("Over monthly budget")
+                                    allBudgetsOnTrack -> tr("Within monthly budget pace")
+                                    else -> tr("Ahead of monthly budget pace")
                                 },
                                 containerColor = when {
                                     isOverTotalBudget -> RoseSoft
@@ -313,9 +318,9 @@ fun BudgetsScreen(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = if (isOverTotalBudget) {
-                                    "${MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked)} over"
+                                    tr("%s over", MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked))
                                 } else {
-                                    "${MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked)} left"
+                                    tr("%s left", MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked))
                                 },
                                 style = TabularStyle,
                                 fontSize = 28.sp,
@@ -324,9 +329,9 @@ fun BudgetsScreen(
                             )
                             Text(
                                 text = if (isOverTotalBudget) {
-                                    "Monthly spending exceeded budgeted limit by ${MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked)}"
+                                    tr("Monthly spending exceeded budgeted limit by %s", MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked))
                                 } else {
-                                    "${MoneyFormatter.formatMinor(dailySafe, baseCurrency, masked = masked)} / day for remaining $daysRemaining days"
+                                    tr("%s / day for remaining %s days", MoneyFormatter.formatMinor(dailySafe, baseCurrency, masked = masked), daysRemaining)
                                 },
                                 style = TabularStyle,
                                 fontSize = 12.sp,
@@ -349,15 +354,15 @@ fun BudgetsScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Spent ${MoneyFormatter.formatMinor(totalSpent, baseCurrency, masked = masked)}", fontSize = 11.sp, color = SlateInk)
-                                Text("Bills ${MoneyFormatter.formatMinor(totalPlanned, baseCurrency, masked = masked)}", fontSize = 11.sp, color = SkySync)
-                                Text("Safe ${MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked)}", fontSize = 11.sp, color = EmeraldDark)
+                                Text(tr("Spent %s", MoneyFormatter.formatMinor(totalSpent, baseCurrency, masked = masked)), fontSize = 11.sp, color = SlateInk)
+                                Text(tr("Bills %s", MoneyFormatter.formatMinor(totalPlanned, baseCurrency, masked = masked)), fontSize = 11.sp, color = SkySync)
+                                Text(tr("Safe %s", MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked)), fontSize = 11.sp, color = EmeraldDark)
                             }
                         }
                     }
 
                     item {
-                        SectionHeader(title = "Active budgets (${progressList.size})")
+                        SectionHeader(title = tr("Active budgets (%s)", progressList.size))
                     }
 
                     items(progressList, key = { it.budget.id }) { bp ->
@@ -375,7 +380,7 @@ fun BudgetsScreen(
                                     Column {
                                         Text(bp.budget.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                                         Text(
-                                            text = "${MoneyFormatter.formatMinor(bp.spentMinor, baseCurrency, masked = masked)} of ${MoneyFormatter.formatMinor(limitBase, baseCurrency, masked = masked)}",
+                                            text = tr("%s of %s", MoneyFormatter.formatMinor(bp.spentMinor, baseCurrency, masked = masked), MoneyFormatter.formatMinor(limitBase, baseCurrency, masked = masked)),
                                             style = TabularStyle,
                                             fontSize = 12.sp,
                                             color = MutedSlate,
@@ -385,9 +390,9 @@ fun BudgetsScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = if (isOver) {
-                                            "${MoneyFormatter.formatMinor(abs(bp.remainingMinor), baseCurrency, masked = masked)} over"
+                                            tr("%s over", MoneyFormatter.formatMinor(abs(bp.remainingMinor), baseCurrency, masked = masked))
                                         } else {
-                                            "${MoneyFormatter.formatMinor(bp.remainingMinor, baseCurrency, masked = masked)} left"
+                                            tr("%s left", MoneyFormatter.formatMinor(bp.remainingMinor, baseCurrency, masked = masked))
                                         },
                                         style = TabularStyle,
                                         fontSize = 14.sp,
@@ -415,7 +420,7 @@ fun BudgetsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 StatusPill(
-                                    text = if (isOver) "Over budget" else if (bp.onTrack) "On track" else "Ahead of pace",
+                                    text = if (isOver) tr("Over budget") else if (bp.onTrack) tr("On track") else tr("Ahead of pace"),
                                     containerColor = if (isOver) RoseSoft else if (bp.onTrack) EmeraldSoft else AmberSoft,
                                     contentColor = if (isOver) RoseOutflow else if (bp.onTrack) EmeraldDark else AmberWarn,
                                 )
@@ -423,19 +428,19 @@ fun BudgetsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("${(monthFraction * 100).toInt()}% of month gone", fontSize = 12.sp, color = MutedSlate)
+                                    Text(tr("%s%% of month gone", (monthFraction * 100).toInt()), fontSize = 12.sp, color = MutedSlate)
                                     IconButton(
                                         onClick = {
                                             pendingDeleteConfirm = PendingDelete(
-                                                title = "Remove \"${bp.budget.name}\"?",
-                                                message = "The budget is removed. Your transactions are not affected.",
-                                                confirmLabel = "Remove",
+                                                title = tr("Remove \"%s\"?", bp.budget.name),
+                                                message = tr("The budget is removed. Your transactions are not affected."),
+                                                confirmLabel = tr("Remove"),
                                             ) { vm.deleteBudget(bp.budget.id) }
                                         },
                                     ) {
                                         Icon(
                                             Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Remove ${bp.budget.name}",
+                                            contentDescription = tr("Remove %s", bp.budget.name),
                                             tint = MutedSlate,
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -458,9 +463,9 @@ fun BudgetsScreen(
                         val pausedCount = savingsGoals.count { it.status == "PAUSED" }
                         val reachedCount = savingsGoals.count { it.status == "REACHED" }
                         listOf(
-                            Triple("ACTIVE", "Active ($activeCount)", activeCount),
-                            Triple("PAUSED", "Paused ($pausedCount)", pausedCount),
-                            Triple("REACHED", "Reached ($reachedCount)", reachedCount),
+                            Triple("ACTIVE", tr("Active (%s)", activeCount), activeCount),
+                            Triple("PAUSED", tr("Paused (%s)", pausedCount), pausedCount),
+                            Triple("REACHED", tr("Reached (%s)", reachedCount), reachedCount),
                         ).forEach { (key, label, _) ->
                             FilterChip(
                                 selected = goalStatusFilter == key,
@@ -472,7 +477,7 @@ fun BudgetsScreen(
                 }
 
                 item {
-                    SectionHeader(title = "Savings goals (${filteredGoals.size})")
+                    SectionHeader(title = tr("Savings goals (%s)", filteredGoals.size))
                 }
 
                 if (filteredGoals.isEmpty()) {
@@ -486,9 +491,9 @@ fun BudgetsScreen(
                                 Spacer(Modifier.height(12.dp))
                                 Text(
                                     text = when (goalStatusFilter) {
-                                        "PAUSED" -> "No paused goals"
-                                        "REACHED" -> "No reached goals yet"
-                                        else -> "Save for your goals"
+                                        "PAUSED" -> tr("No paused goals")
+                                        "REACHED" -> tr("No reached goals yet")
+                                        else -> tr("Save for your goals")
                                     },
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
@@ -497,9 +502,9 @@ fun BudgetsScreen(
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = when (goalStatusFilter) {
-                                        "PAUSED" -> "Paused goals keep your progress saved until you are ready to resume."
-                                        "REACHED" -> "Keep contributing to active goals and they move here once target is met."
-                                        else -> "Set a target for your Emergency Fund, New Laptop, or trip and track contributions."
+                                        "PAUSED" -> tr("Paused goals keep your progress saved until you are ready to resume.")
+                                        "REACHED" -> tr("Keep contributing to active goals and they move here once target is met.")
+                                        else -> tr("Set a target for your Emergency Fund, New Laptop, or trip and track contributions.")
                                     },
                                     fontSize = 13.sp,
                                     color = MutedSlate,
@@ -514,7 +519,7 @@ fun BudgetsScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                         shape = RoundedCornerShape(12.dp),
                                     ) {
-                                        Text("+ New Goal", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(tr("+ New Goal"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -527,7 +532,7 @@ fun BudgetsScreen(
                         val linkedAcc = goal.linkedAccountId?.let { accMap[it] }
                         val metaLine = listOfNotNull(
                             linkedAcc?.name,
-                            goal.targetDateEpochMs?.let { "Target ${dateFmt.format(Date(it))}" },
+                            goal.targetDateEpochMs?.let { tr("Target %s", dateFmt.format(Date(it))) },
                         ).joinToString(" • ")
 
                         CleanCard(
@@ -594,7 +599,7 @@ fun BudgetsScreen(
                                     color = SlateInk,
                                 )
                                 Text(
-                                    text = if (gp.remainingBaseMinor == 0L) "Target reached!" else "${MoneyFormatter.formatMinor(gp.remainingBaseMinor, baseCurrency, masked = masked)} left",
+                                    text = if (gp.remainingBaseMinor == 0L) tr("Target reached!") else tr("%s left", MoneyFormatter.formatMinor(gp.remainingBaseMinor, baseCurrency, masked = masked)),
                                     style = TabularStyle,
                                     fontSize = 12.sp,
                                     color = if (gp.remainingBaseMinor == 0L) EmeraldDark else MutedSlate,
@@ -614,7 +619,7 @@ fun BudgetsScreen(
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                         ) {
                                             Text(
-                                                text = if (goal.status == "PAUSED") "Resume" else "Pause",
+                                                text = if (goal.status == "PAUSED") tr("Resume") else tr("Pause"),
                                                 fontSize = 12.sp,
                                                 color = MutedSlate,
                                             )
@@ -623,14 +628,14 @@ fun BudgetsScreen(
                                     TextButton(
                                         onClick = {
                                             pendingDeleteConfirm = PendingDelete(
-                                                title = "Remove \"${goal.name}\"?",
-                                                message = "The goal and its progress are removed. Recorded contributions stay in your records.",
-                                                confirmLabel = "Remove",
+                                                title = tr("Remove \"%s\"?", goal.name),
+                                                message = tr("The goal and its progress are removed. Recorded contributions stay in your records."),
+                                                confirmLabel = tr("Remove"),
                                             ) { vm.deleteSavingsGoal(goal.id) }
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
-                                        Text("Remove", fontSize = 12.sp, color = RoseOutflow)
+                                        Text(tr("Remove"), fontSize = 12.sp, color = RoseOutflow)
                                     }
                                 }
                                 if (goal.status != "REACHED") {
@@ -641,7 +646,7 @@ fun BudgetsScreen(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
                                     ) {
-                                        Text("+ Add Funds", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
+                                        Text(tr("+ Add Funds"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)
                                     }
                                 }
                             }
@@ -652,16 +657,16 @@ fun BudgetsScreen(
 
             else -> {
                 item {
-                    SectionHeader(title = "Scheduled bills and income (${planned.size})")
+                    SectionHeader(title = tr("Scheduled bills and income (%s)", planned.size))
                 }
                 // Planned Payments Timeline
                 if (planned.isEmpty()) {
                     item {
                         CleanCard(padding = 18.dp) {
-                            Text("No planned bills", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = SlateInk)
+                            Text(tr("No planned bills"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = SlateInk)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Schedule rent, utilities, EMI, or recurring income to track due dates.",
+                                tr("Schedule rent, utilities, EMI, or recurring income to track due dates."),
                                 fontSize = 13.sp,
                                 color = MutedSlate,
                             )
@@ -671,7 +676,7 @@ fun BudgetsScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("Add Planned Bill", fontSize = 13.sp)
+                                Text(tr("Add Planned Bill"), fontSize = 13.sp)
                             }
                         }
                     }
@@ -685,9 +690,9 @@ fun BudgetsScreen(
                         val isOverdue = p.nextDueAtEpochMs < todayStartMs
                         val isDueToday = p.nextDueAtEpochMs in todayStartMs until tomorrowStartMs
                         val dueText = when {
-                            isOverdue -> "Overdue • ${dateFmt.format(Date(p.nextDueAtEpochMs))}"
-                            isDueToday -> "Due Today"
-                            else -> "Due ${dateFmt.format(Date(p.nextDueAtEpochMs))}"
+                            isOverdue -> tr("Overdue • %s", dateFmt.format(Date(p.nextDueAtEpochMs)))
+                            isDueToday -> tr("Due Today")
+                            else -> tr("Due %s", dateFmt.format(Date(p.nextDueAtEpochMs)))
                         }
                         val dueBg = when {
                             isOverdue -> RoseSoft
@@ -721,13 +726,14 @@ fun BudgetsScreen(
                                             fontSize = 11.sp,
                                             color = MutedSlate,
                                         )
-                                        if (removedAcc != null) {
+                                        if (removedAcc != null || p.accountId.isNullOrBlank()) {
                                             TextButton(
                                                 onClick = { reassignBill = p },
                                                 contentPadding = PaddingValues(horizontal = 0.dp),
                                             ) {
                                                 Text(
-                                                    "\"${removedAcc.name}\" was removed. Choose account",
+                                                    removedAcc?.let { tr("\"%s\" was removed. Choose account", it.name) }
+                                                        ?: tr("No account. Choose one"),
                                                     fontSize = 12.sp,
                                                     color = RoseOutflow,
                                                     fontWeight = FontWeight.SemiBold,
@@ -736,6 +742,20 @@ fun BudgetsScreen(
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         StatusPill(dueText, dueBg, dueFg)
+                                        val waiting = PlannedSchedule.waiting(p, System.currentTimeMillis())
+                                        if (waiting.isNotEmpty() && removedAcc == null && !p.accountId.isNullOrBlank()) {
+                                            TextButton(
+                                                onClick = { vm.askAboutDuePayments(p.id) },
+                                                contentPadding = PaddingValues(horizontal = 0.dp),
+                                            ) {
+                                                Text(
+                                                    tr("%s waiting for your OK", countOf(waiting.size, "payment")),
+                                                    fontSize = 12.sp,
+                                                    color = RoseOutflow,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
@@ -759,10 +779,10 @@ fun BudgetsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 OutlinedButton(onClick = { vm.payPlannedNow(p.id) }) {
-                                    Text("Record", fontSize = 13.sp, color = EmeraldPrimary)
+                                    Text(tr("Record"), fontSize = 13.sp, color = EmeraldPrimary)
                                 }
                                 TextButton(onClick = { vm.skipPlannedPayment(p.id) }) {
-                                    Text("Skip", fontSize = 13.sp, color = MutedSlate)
+                                    Text(tr("Skip"), fontSize = 13.sp, color = MutedSlate)
                                 }
                                 Spacer(Modifier.weight(1f))
                                 Row(
@@ -776,20 +796,20 @@ fun BudgetsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Text("Auto-pay", fontSize = 12.sp, color = MutedSlate)
+                                    Text(tr("Auto-pay"), fontSize = 12.sp, color = MutedSlate)
                                     Switch(checked = p.autoPay, onCheckedChange = null)
                                 }
                                 IconButton(
                                     onClick = {
                                         pendingDeleteConfirm = PendingDelete(
-                                            title = "Delete \"${p.title}\"?",
-                                            message = "This scheduled item is removed. Payments already recorded stay.",
+                                            title = tr("Delete \"%s\"?", p.title),
+                                            message = tr("This scheduled item is removed. Payments already recorded stay."),
                                         ) { vm.deletePlannedPayment(p.id) }
                                     },
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Delete planned bill",
+                                        contentDescription = tr("Delete planned bill"),
                                         tint = RoseOutflow,
                                     )
                                 }
@@ -801,13 +821,41 @@ fun BudgetsScreen(
         }
     }
 
+    val autoPayDecision by vm.autoPayDecision.collectAsState()
+    autoPayDecision?.let { decision ->
+        val each = MoneyFormatter.formatMinor(decision.amountMinor, decision.currency, masked = masked)
+        AlertDialog(
+            onDismissRequest = { vm.dismissAutoPayDecision() },
+            title = { Text(tr("%s already due", countOf(decision.count, "payment"))) },
+            text = {
+                Text(
+                    tr("\"%s\" has %s up to today, %s each. Record them only if the money really moved. Skipping records nothing and moves to the next due date.", decision.title, countOf(decision.count, "due date"), each),
+                    color = MutedSlate,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { vm.resolveAutoPayDecision(record = true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                ) { Text(tr("Record %s", decision.count)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.dismissAutoPayDecision() }) { Text(tr("Cancel")) }
+                    TextButton(onClick = { vm.resolveAutoPayDecision(record = false) }) { Text(tr("Skip")) }
+                }
+            },
+        )
+    }
+
     reassignBill?.let { bill ->
         AlertDialog(
             onDismissRequest = { reassignBill = null },
-            title = { Text("Account for ${bill.title}") },
+            title = { Text(tr("Account for %s", bill.title)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    if (accounts.isEmpty()) Text("Add an account first.", color = MutedSlate, fontSize = 13.sp)
+                    if (accounts.isEmpty()) Text(tr("Add an account first."), color = MutedSlate, fontSize = 13.sp)
                     accounts.forEach { acc ->
                         TextButton(
                             onClick = {
@@ -820,7 +868,7 @@ fun BudgetsScreen(
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { reassignBill = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { reassignBill = null }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -830,54 +878,54 @@ fun BudgetsScreen(
         var selectedCatId by remember { mutableStateOf<String?>(null) }
         var showBudgetCatPicker by remember { mutableStateOf(false) }
         val parsedLimit = MoneyFormatter.parseDecimalToMinor(amount, baseCurrency) ?: 0L
+        // The preview counts exactly as the budget will once it exists.
         val existingCatSpent = remember(transactions, selectedCatId, baseCurrency, monthStart, catMap) {
-            transactions
-                .filter {
-                    com.ledgerflow.app.domain.CashFlow.counts(it) &&
-                        it.txType == "EXPENSE" &&
-                        it.occurredAtEpochMs >= monthStart &&
-                        (selectedCatId == null || com.ledgerflow.app.domain.CategoryTree.isDescendantOrSelf(it.categoryId, selectedCatId, catMap))
-                }
-                .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
+            val preview = BudgetEntity(
+                id = "preview", categoryId = selectedCatId, name = "preview", limitMinor = 1L,
+                currency = baseCurrency, createdAtEpochMs = 0L, updatedAtEpochMs = 0L,
+            )
+            AnalyticsCalculator.computeBudgets(
+                listOf(preview), transactions, baseCurrency, monthStart, 0f, catMap.values.toList(),
+            ).first().spentMinor
         }
 
         AlertDialog(
             onDismissRequest = { showNewBudget = false },
-            title = { Text("Create Monthly Budget") },
+            title = { Text(tr("Create Monthly Budget")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Budget Name") },
-                        placeholder = { Text(selectedCatId?.let { catMap[it]?.name } ?: "Monthly Budget") },
+                        label = { Text(tr("Budget Name")) },
+                        placeholder = { Text(selectedCatId?.let { catMap[it]?.name } ?: tr("Monthly Budget")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = amount,
                         onValueChange = { amount = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                        label = { Text("Limit ($baseCurrency)") },
+                        label = { Text(tr("Limit (%s)", baseCurrency)) },
                         placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
                     if (amount.isNotBlank() && parsedLimit <= 0L) {
-                        Text("Enter a positive budget limit greater than 0.", fontSize = 11.sp, color = RoseOutflow)
+                        Text(tr("Enter a positive budget limit greater than 0."), fontSize = 11.sp, color = RoseOutflow)
                     }
                     com.ledgerflow.app.ui.components.HierarchicalCategorySelectorField(
-                        label = "Budget Scope (includes nested subcategories)",
+                        label = tr("Budget Scope (includes nested subcategories)"),
                         selectedCategoryId = selectedCatId,
                         allCategories = categories,
-                        nullOptionLabel = "All Categories (Overall)",
+                        nullOptionLabel = tr("All Categories (Overall)"),
                         onClick = { showBudgetCatPicker = true },
                     )
                     if (existingCatSpent > 0L) {
-                        val scopeLabel = selectedCatId?.let { catMap[it]?.name } ?: "all expenses"
+                        val scopeLabel = selectedCatId?.let { catMap[it]?.name } ?: tr("all expenses")
                         Text(
                             text = if (parsedLimit in 1L until existingCatSpent) {
-                                "Already spent ${MoneyFormatter.formatMinor(existingCatSpent, baseCurrency)} on $scopeLabel this month (${MoneyFormatter.formatMinor(existingCatSpent - parsedLimit, baseCurrency)} over this limit)."
+                                tr("Already spent %s on %s this month (%s over this limit).", MoneyFormatter.formatMinor(existingCatSpent, baseCurrency), scopeLabel, MoneyFormatter.formatMinor(existingCatSpent - parsedLimit, baseCurrency))
                             } else {
-                                "Already spent ${MoneyFormatter.formatMinor(existingCatSpent, baseCurrency)} on $scopeLabel this month."
+                                tr("Already spent %s on %s this month.", MoneyFormatter.formatMinor(existingCatSpent, baseCurrency), scopeLabel)
                             },
                             fontSize = 11.sp,
                             color = if (parsedLimit in 1L until existingCatSpent) AmberWarn else MutedSlate,
@@ -898,19 +946,19 @@ fun BudgetsScreen(
                         showNewBudget = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Create") }
+                ) { Text(tr("Create")) }
             },
-            dismissButton = { TextButton(onClick = { showNewBudget = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showNewBudget = false }) { Text(tr("Cancel")) } },
         )
 
         if (showBudgetCatPicker) {
             com.ledgerflow.app.ui.components.HierarchicalCategoryPickerSheet(
-                title = "Select Budget Scope",
+                title = tr("Select Budget Scope"),
                 categories = categories,
                 kindFilter = "EXPENSE",
                 selectedIds = listOfNotNull(selectedCatId).toSet(),
                 multiSelect = false,
-                nullOptionLabel = "All Categories (Overall)",
+                nullOptionLabel = tr("All Categories (Overall)"),
                 nullSelected = selectedCatId == null,
                 onSelectNull = { selectedCatId = null },
                 onSelectSingle = { selectedCatId = it.id },
@@ -949,35 +997,35 @@ fun BudgetsScreen(
 
         AlertDialog(
             onDismissRequest = { showNewPlanned = false },
-            title = { Text("New Scheduled Payment") },
+            title = { Text(tr("New Scheduled Payment")) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = txType == "EXPENSE", onClick = { txType = "EXPENSE" }, label = { Text("Bill / Expense", fontSize = 11.sp) })
-                        FilterChip(selected = txType == "INCOME", onClick = { txType = "INCOME" }, label = { Text("Scheduled Income", fontSize = 11.sp) })
+                        FilterChip(selected = txType == "EXPENSE", onClick = { txType = "EXPENSE" }, label = { Text(tr("Bill / Expense"), fontSize = 11.sp) })
+                        FilterChip(selected = txType == "INCOME", onClick = { txType = "INCOME" }, label = { Text(tr("Scheduled Income"), fontSize = 11.sp) })
                     }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(if (txType == "INCOME") "Income Name" else "Bill Name") },
-                        placeholder = { Text(if (txType == "INCOME") "e.g. Monthly Salary" else "e.g. Rent, Wifi, Home EMI") },
+                        label = { Text(if (txType == "INCOME") tr("Income Name") else tr("Bill Name")) },
+                        placeholder = { Text(if (txType == "INCOME") tr("e.g. Monthly Salary") else tr("e.g. Rent, Wifi, Home EMI")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = amount,
                         onValueChange = { amount = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                        label = { Text("Amount ($baseCurrency)") },
+                        label = { Text(tr("Amount (%s)", baseCurrency)) },
                         placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
                     if (amount.isNotBlank() && parsedAmount <= 0L) {
-                        Text("Enter a positive amount greater than 0.", fontSize = 11.sp, color = RoseOutflow)
+                        Text(tr("Enter a positive amount greater than 0."), fontSize = 11.sp, color = RoseOutflow)
                     }
-                    Text("Account", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Account"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         accounts.forEach { acc ->
                             FilterChip(
@@ -988,36 +1036,36 @@ fun BudgetsScreen(
                         }
                     }
                     com.ledgerflow.app.ui.components.HierarchicalCategorySelectorField(
-                        label = "Category",
+                        label = tr("Category"),
                         selectedCategoryId = selectedCatId,
                         allCategories = categories,
-                        nullOptionLabel = "Select category",
+                        nullOptionLabel = tr("Select category"),
                         onClick = { showPlannedCatPicker = true },
                     )
-                    Text("Repeat Cadence", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Repeat Cadence"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("WEEKLY", "MONTHLY", "YEARLY").forEach { c ->
                             FilterChip(selected = cadence == c, onClick = { cadence = c }, label = { Text(c, fontSize = 11.sp) })
                         }
                     }
-                    Text("First Due Date", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("First Due Date"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val cycleLabel = when (cadence) {
-                            "WEEKLY" -> "In 1 Week"
-                            "YEARLY" -> "In 1 Year"
-                            else -> "In 1 Month"
+                            "WEEKLY" -> tr("In 1 Week")
+                            "YEARLY" -> tr("In 1 Year")
+                            else -> tr("In 1 Month")
                         }
-                        FilterChip(selected = startMode == "TODAY", onClick = { startMode = "TODAY" }, label = { Text("Today", fontSize = 11.sp) })
-                        FilterChip(selected = startMode == "PLUS_7D", onClick = { startMode = "PLUS_7D" }, label = { Text("+7 Days", fontSize = 11.sp) })
+                        FilterChip(selected = startMode == "TODAY", onClick = { startMode = "TODAY" }, label = { Text(tr("Today"), fontSize = 11.sp) })
+                        FilterChip(selected = startMode == "PLUS_7D", onClick = { startMode = "PLUS_7D" }, label = { Text(tr("+7 Days"), fontSize = 11.sp) })
                         FilterChip(selected = startMode == "CYCLE", onClick = { startMode = "CYCLE" }, label = { Text(cycleLabel, fontSize = 11.sp) })
                         FilterChip(
                             selected = startMode == "CUSTOM",
                             onClick = { showStartPicker = true },
                             label = {
                                 val picked = customStart?.let {
-                                    SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(it))
+                                    SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()).format(Date(it))
                                 }
-                                Text(picked ?: "Pick date", fontSize = 11.sp)
+                                Text(picked ?: tr("Pick date"), fontSize = 11.sp)
                             },
                         )
                     }
@@ -1037,8 +1085,8 @@ fun BudgetsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Pay when due", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                            Text("Posts automatically when due date arrives", fontSize = 10.sp, color = MutedSlate)
+                            Text(tr("Auto-Pay when due"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                            Text(tr("Posts automatically when due date arrives"), fontSize = 10.sp, color = MutedSlate)
                         }
                         Switch(
                             checked = autoPay,
@@ -1073,14 +1121,14 @@ fun BudgetsScreen(
                         showNewPlanned = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save") }
+                ) { Text(tr("Save")) }
             },
-            dismissButton = { TextButton(onClick = { showNewPlanned = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showNewPlanned = false }) { Text(tr("Cancel")) } },
         )
 
         if (showPlannedCatPicker) {
             com.ledgerflow.app.ui.components.HierarchicalCategoryPickerSheet(
-                title = "Select Category",
+                title = tr("Select Category"),
                 categories = categories,
                 kindFilter = txType,
                 selectedIds = listOfNotNull(selectedCatId).toSet(),
@@ -1130,9 +1178,9 @@ fun BudgetsScreen(
             },
             onDelete = { id ->
                 pendingDeleteConfirm = PendingDelete(
-                    title = "Remove this goal?",
-                    message = "The goal and its progress are removed. Recorded contributions stay in your records.",
-                    confirmLabel = "Remove",
+                    title = tr("Remove this goal?"),
+                    message = tr("The goal and its progress are removed. Recorded contributions stay in your records."),
+                    confirmLabel = tr("Remove"),
                 ) {
                     vm.deleteSavingsGoal(id)
                     showGoalEditor = false
@@ -1197,7 +1245,7 @@ private fun GoalEditorBottomSheet(
     var showDeadlinePicker by remember { mutableStateOf(false) }
     val parsedTarget = MoneyFormatter.parseDecimalToMinor(targetText, baseCurrency) ?: 0L
     val parsedSaved = MoneyFormatter.parseDecimalToMinor(savedText, baseCurrency) ?: 0L
-    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1213,13 +1261,13 @@ private fun GoalEditorBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (isEdit) "Edit Savings Goal" else "New Savings Goal", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(if (isEdit) tr("Edit Savings Goal") else tr("New Savings Goal"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
 
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Goal Name") },
-                placeholder = { Text("e.g. Emergency Fund, New Laptop") },
+                label = { Text(tr("Goal Name")) },
+                placeholder = { Text(tr("e.g. Emergency Fund, New Laptop")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -1227,7 +1275,7 @@ private fun GoalEditorBottomSheet(
             OutlinedTextField(
                 value = targetText,
                 onValueChange = { targetText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                label = { Text("Target Amount ($baseCurrency)") },
+                label = { Text(tr("Target Amount (%s)", baseCurrency)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1236,19 +1284,19 @@ private fun GoalEditorBottomSheet(
             OutlinedTextField(
                 value = savedText,
                 onValueChange = { savedText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                label = { Text("Already Saved ($baseCurrency)") },
+                label = { Text(tr("Already Saved (%s)", baseCurrency)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             )
 
-            Text("Target Date (Optional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Target Date (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(selected = deadlineMode == "NONE", onClick = { deadlineMode = "NONE" }, label = { Text("No deadline", fontSize = 11.sp) })
+                FilterChip(selected = deadlineMode == "NONE", onClick = { deadlineMode = "NONE" }, label = { Text(tr("No deadline"), fontSize = 11.sp) })
                 if (existing?.targetDateEpochMs != null) {
                     FilterChip(
                         selected = deadlineMode == "KEEP",
@@ -1256,13 +1304,13 @@ private fun GoalEditorBottomSheet(
                         label = { Text(dateFmt.format(Date(existing.targetDateEpochMs)), fontSize = 11.sp) },
                     )
                 }
-                FilterChip(selected = deadlineMode == "M3", onClick = { deadlineMode = "M3" }, label = { Text("+3 Months", fontSize = 11.sp) })
-                FilterChip(selected = deadlineMode == "M6", onClick = { deadlineMode = "M6" }, label = { Text("+6 Months", fontSize = 11.sp) })
-                FilterChip(selected = deadlineMode == "Y1", onClick = { deadlineMode = "Y1" }, label = { Text("+1 Year", fontSize = 11.sp) })
+                FilterChip(selected = deadlineMode == "M3", onClick = { deadlineMode = "M3" }, label = { Text(tr("+3 Months"), fontSize = 11.sp) })
+                FilterChip(selected = deadlineMode == "M6", onClick = { deadlineMode = "M6" }, label = { Text(tr("+6 Months"), fontSize = 11.sp) })
+                FilterChip(selected = deadlineMode == "Y1", onClick = { deadlineMode = "Y1" }, label = { Text(tr("+1 Year"), fontSize = 11.sp) })
                 FilterChip(
                     selected = deadlineMode == "CUSTOM",
                     onClick = { showDeadlinePicker = true },
-                    label = { Text(customDeadline?.let { dateFmt.format(Date(it)) } ?: "Pick date", fontSize = 11.sp) },
+                    label = { Text(customDeadline?.let { dateFmt.format(Date(it)) } ?: tr("Pick date"), fontSize = 11.sp) },
                 )
             }
             if (showDeadlinePicker) {
@@ -1276,12 +1324,13 @@ private fun GoalEditorBottomSheet(
                 )
             }
 
-            Text("Icon & Accent", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Icon & Accent"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                goalIconChoices.forEach { (key, label) ->
+                goalIconChoices.forEach { (key, english) ->
+                    val label = tr(english)
                     val active = selectedIcon == key
                     Surface(
                         onClick = { selectedIcon = key },
@@ -1326,12 +1375,12 @@ private fun GoalEditorBottomSheet(
                 }
             }
 
-            Text("Linked Account (Optional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Linked Account (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(selected = linkedAccountId == null, onClick = { linkedAccountId = null }, label = { Text("None", fontSize = 11.sp) })
+                FilterChip(selected = linkedAccountId == null, onClick = { linkedAccountId = null }, label = { Text(tr("None"), fontSize = 11.sp) })
                 accounts.forEach { acc ->
                     FilterChip(selected = linkedAccountId == acc.id, onClick = { linkedAccountId = acc.id }, label = { Text(acc.name, fontSize = 11.sp) })
                 }
@@ -1346,10 +1395,10 @@ private fun GoalEditorBottomSheet(
                     TextButton(onClick = { onDelete(existing.id) }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Delete", color = RoseOutflow)
+                        Text(tr("Delete"), color = RoseOutflow)
                     }
                 } else {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 }
 
                 Button(
@@ -1369,7 +1418,7 @@ private fun GoalEditorBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text(if (isEdit) "Save Goal" else "Create Goal", fontWeight = FontWeight.SemiBold)
+                    Text(if (isEdit) tr("Save Goal") else tr("Create Goal"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1405,12 +1454,12 @@ private fun AddGoalFundsBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Add Funds • ${goal.name}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(tr("Add Funds • %s", goal.name), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
             Text(
                 text = if (remaining > 0L) {
-                    "${MoneyFormatter.formatMinor(remaining, goal.currency)} left to reach target"
+                    tr("%s left to reach target", MoneyFormatter.formatMinor(remaining, goal.currency))
                 } else {
-                    "Goal target already reached!"
+                    tr("Goal target already reached!")
                 },
                 style = TabularStyle,
                 fontSize = 13.sp,
@@ -1420,7 +1469,7 @@ private fun AddGoalFundsBottomSheet(
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, goal.currency, allowNegative = false) },
-                label = { Text("Contribution (${goal.currency})") },
+                label = { Text(tr("Contribution (%s)", goal.currency)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1436,11 +1485,11 @@ private fun AddGoalFundsBottomSheet(
                     },
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("Fill Remaining (${MoneyFormatter.formatMinor(remaining, goal.currency)})", fontSize = 12.sp)
+                    Text(tr("Fill Remaining (%s)", MoneyFormatter.formatMinor(remaining, goal.currency)), fontSize = 12.sp)
                 }
             }
 
-            Text("Source Account (Optional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Source Account (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1451,7 +1500,7 @@ private fun AddGoalFundsBottomSheet(
                         selectedAccountId = null
                         deductFromAccount = false
                     },
-                    label = { Text("None (Progress only)", fontSize = 11.sp) },
+                    label = { Text(tr("None (Progress only)"), fontSize = 11.sp) },
                 )
                 accounts.forEach { acc ->
                     FilterChip(
@@ -1472,8 +1521,8 @@ private fun AddGoalFundsBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Deduct from selected account", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                        Text("Records an Expense entry in your ledger", fontSize = 11.sp, color = MutedSlate)
+                        Text(tr("Deduct from selected account"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                        Text(tr("Records an Expense entry in your ledger"), fontSize = 11.sp, color = MutedSlate)
                     }
                     Switch(
                         checked = deductFromAccount,
@@ -1487,7 +1536,7 @@ private fun AddGoalFundsBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 Spacer(Modifier.width(8.dp))
                 Button(
                     enabled = parsedAmount > 0L,
@@ -1495,7 +1544,7 @@ private fun AddGoalFundsBottomSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Add Funds", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Add Funds"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.domain.countOf
@@ -99,13 +100,13 @@ fun InvestScreen(
             val sum = summary.totalValueMinor.toFloat()
             listOfNotNull(
                 summary.stocksValueMinor.takeIf { it > 0L }?.let {
-                    PieChartSlice("stocks", "Stocks", it, stocksColor, it / sum)
+                    PieChartSlice("stocks", tr("Stocks"), it, stocksColor, it / sum)
                 },
                 summary.cryptoValueMinor.takeIf { it > 0L }?.let {
-                    PieChartSlice("crypto", "Crypto", it, cryptoColor, it / sum)
+                    PieChartSlice("crypto", tr("Crypto"), it, cryptoColor, it / sum)
                 },
                 summary.forexValueMinor.takeIf { it > 0L }?.let {
-                    PieChartSlice("forex", "Forex Cash", it, forexColor, it / sum)
+                    PieChartSlice("forex", tr("Forex Cash"), it, forexColor, it / sum)
                 },
             )
         }
@@ -120,7 +121,7 @@ fun InvestScreen(
     ) {
         item {
             ScreenHeader(
-                title = "Investments",
+                title = tr("Investments"),
                 subtitle = "${countOf(holdings.size, "holding")} • $baseCurrency",
                 onNavigate = onOpenDrawer,
             )
@@ -129,7 +130,7 @@ fun InvestScreen(
         // Hero Portfolio Card (strictly real numbers from Room holdings)
         item {
             CleanCard(padding = 18.dp) {
-                Text("Total Portfolio Value", fontSize = 12.sp, color = MutedSlate, fontWeight = FontWeight.Medium)
+                Text(tr("Total Portfolio Value"), fontSize = 12.sp, color = MutedSlate, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = MoneyFormatter.formatMinor(summary.totalValueMinor, baseCurrency, masked = masked),
@@ -142,7 +143,7 @@ fun InvestScreen(
                 val gainStr = MoneyFormatter.formatMinor(summary.gainMinor, baseCurrency, showPlus = true, masked = masked)
                 val pctStr = String.format(Locale.US, "%s%.2f%%", if (summary.gainPercent >= 0) "+" else "", summary.gainPercent)
                 StatusPill(
-                    text = if (holdings.isEmpty()) "No holdings yet" else "$gainStr ($pctStr) vs Cost Basis",
+                    text = if (holdings.isEmpty()) tr("No holdings yet") else tr("%s (%s) vs Cost Basis", gainStr, pctStr),
                     containerColor = when {
                         holdings.isEmpty() -> SlateTint
                         summary.gainMinor >= 0 -> EmeraldSoft
@@ -157,7 +158,7 @@ fun InvestScreen(
                 if (holdings.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Cost Basis: ${MoneyFormatter.formatMinor(summary.totalCostMinor, baseCurrency, masked = masked)}",
+                        text = tr("Cost Basis: %s", MoneyFormatter.formatMinor(summary.totalCostMinor, baseCurrency, masked = masked)),
                         style = TabularStyle,
                         fontSize = 12.sp,
                         color = MutedSlate,
@@ -170,8 +171,8 @@ fun InvestScreen(
         item {
             CleanCard(padding = 16.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Allocation", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                    Text("$activeClasses Active Classes", fontSize = 12.sp, color = MutedSlate)
+                    Text(tr("Allocation"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("%s Active Classes", activeClasses), fontSize = 12.sp, color = MutedSlate)
                 }
                 Spacer(Modifier.height(12.dp))
                 CategoryDonutChart(
@@ -179,8 +180,8 @@ fun InvestScreen(
                     totalMinor = total,
                     currency = baseCurrency,
                     masked = masked,
-                    centerSubtitle = "Portfolio",
-                    emptyMessage = "No portfolio allocation yet.",
+                    centerSubtitle = tr("Portfolio"),
+                    emptyMessage = tr("No portfolio allocation yet."),
                 )
             }
         }
@@ -188,14 +189,14 @@ fun InvestScreen(
         // Holdings List
         item {
             SectionHeader(
-                title = "Holdings (${holdings.size})",
-                actionText = "+ Add Holding",
+                title = tr("Holdings (%s)", holdings.size),
+                actionText = tr("+ Add Holding"),
                 onActionClick = { showAddHolding = true },
             )
         }
 
         if (holdings.isEmpty()) {
-            item { EmptyPlaceholder("No holdings tracked", "Tap + Add Holding above to track stocks, crypto, or FX reserves.") }
+            item { EmptyPlaceholder(tr("No holdings tracked"), tr("Tap + Add Holding above to track stocks, crypto, or FX reserves.")) }
         } else {
             items(holdings, key = { it.id }) { h ->
                 val valLocal = AnalyticsCalculator.safeMultiplyMinor(h.quantity, h.currentPriceMinor)
@@ -249,7 +250,7 @@ fun InvestScreen(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "${formatQty(h.quantity)} units • ${MoneyFormatter.formatMinor(valBase, baseCurrency, masked = masked)}",
+                                    text = tr("%s units • %s", formatQty(h.quantity), MoneyFormatter.formatMinor(valBase, baseCurrency, masked = masked)),
                                     style = TabularStyle,
                                     fontSize = 12.sp,
                                     color = MutedSlate,
@@ -293,7 +294,7 @@ fun InvestScreen(
 
         AlertDialog(
             onDismissRequest = { showAddHolding = false },
-            title = { Text("Add Holding") },
+            title = { Text(tr("Add Holding")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -304,26 +305,26 @@ fun InvestScreen(
                     OutlinedTextField(
                         value = symbol,
                         onValueChange = { symbol = it },
-                        label = { Text("Symbol") },
-                        placeholder = { Text("Ticker / asset code") },
+                        label = { Text(tr("Symbol")) },
+                        placeholder = { Text(tr("Ticker / asset code")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Name (optional)") },
+                        label = { Text(tr("Name (optional)")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = exchange,
                         onValueChange = { exchange = it },
-                        label = { Text("Exchange / Wallet (optional)") },
+                        label = { Text(tr("Exchange / Wallet (optional)")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = qty,
                         onValueChange = { qty = MoneyFormatter.sanitizeDecimalInput(it, maxDecimalsOverride = 6) },
-                        label = { Text("Quantity") },
+                        label = { Text(tr("Quantity")) },
                         placeholder = { Text("0") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -331,7 +332,7 @@ fun InvestScreen(
                     OutlinedTextField(
                         value = avgCost,
                         onValueChange = { avgCost = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency) },
-                        label = { Text("Avg Buy Price ($baseCurrency)") },
+                        label = { Text(tr("Avg Buy Price (%s)", baseCurrency)) },
                         placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -339,8 +340,8 @@ fun InvestScreen(
                     OutlinedTextField(
                         value = currentPrice,
                         onValueChange = { currentPrice = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency) },
-                        label = { Text("Current Price ($baseCurrency, optional)") },
-                        placeholder = { Text("Defaults to buy price") },
+                        label = { Text(tr("Current Price (%s, optional)", baseCurrency)) },
+                        placeholder = { Text(tr("Defaults to buy price")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
@@ -364,9 +365,9 @@ fun InvestScreen(
                         showAddHolding = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Add") }
+                ) { Text(tr("Add")) }
             },
-            dismissButton = { TextButton(onClick = { showAddHolding = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showAddHolding = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -384,32 +385,32 @@ fun InvestScreen(
 
         AlertDialog(
             onDismissRequest = { selectedHolding = null },
-            title = { Text("Update ${holding.symbol}") },
+            title = { Text(tr("Update %s", holding.symbol)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "${holding.name} • Avg Buy: ${MoneyFormatter.formatMinor(holding.avgCostMinor, holding.currency)}",
+                        text = tr("%s • Avg Buy: %s", holding.name, MoneyFormatter.formatMinor(holding.avgCostMinor, holding.currency)),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = MoneyFormatter.sanitizeDecimalInput(it, holding.currency) },
-                        label = { Text("Current Unit Price (${holding.currency})") },
+                        label = { Text(tr("Current Unit Price (%s)", holding.currency)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
                     OutlinedButton(
                         onClick = {
                             pendingDeleteConfirm = PendingDelete(
-                                title = "Delete ${holding.symbol}?",
-                                message = "The holding is removed from your portfolio.",
+                                title = tr("Delete %s?", holding.symbol),
+                                message = tr("The holding is removed from your portfolio."),
                             ) { vm.deleteHolding(holding.id) }
                             selectedHolding = null
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Delete Holding", color = RoseOutflow, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Delete Holding"), color = RoseOutflow, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -421,9 +422,9 @@ fun InvestScreen(
                         selectedHolding = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text("Save Price") }
+                ) { Text(tr("Save Price")) }
             },
-            dismissButton = { TextButton(onClick = { selectedHolding = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { selectedHolding = null }) { Text(tr("Cancel")) } },
         )
     }
     ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }

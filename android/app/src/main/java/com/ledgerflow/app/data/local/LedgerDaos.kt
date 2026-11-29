@@ -159,6 +159,10 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(txs: List<TransactionEntity>)
 
+    /** Live money movements that belong to a debt or savings goal. */
+    @Query("SELECT * FROM transactions WHERE linkId != '' AND deletedAtEpochMs IS NULL")
+    suspend fun getLinked(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE pendingSync = 1")
     suspend fun getDirty(): List<TransactionEntity>
 
@@ -370,6 +374,45 @@ interface ShoppingListDao {
     suspend fun upsertAll(lists: List<ShoppingListEntity>)
 
     @Query("DELETE FROM shopping_lists")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders WHERE deletedAtEpochMs IS NULL ORDER BY dueAtEpochMs ASC")
+    fun observeActive(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE deletedAtEpochMs IS NULL ORDER BY dueAtEpochMs ASC")
+    suspend fun getAllActive(): List<ReminderEntity>
+
+    @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ReminderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(reminder: ReminderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(reminders: List<ReminderEntity>)
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface NudgeLogDao {
+    @Query("SELECT * FROM nudge_log WHERE sentAtEpochMs >= :sinceMs")
+    suspend fun since(sinceMs: Long): List<NudgeLogEntity>
+
+    @Query("SELECT `key` FROM nudge_log")
+    suspend fun allKeys(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun add(entry: NudgeLogEntity)
+
+    @Query("DELETE FROM nudge_log WHERE sentAtEpochMs < :beforeMs")
+    suspend fun deleteBefore(beforeMs: Long)
+
+    @Query("DELETE FROM nudge_log")
     suspend fun deleteAll()
 }
 

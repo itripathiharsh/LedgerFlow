@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import kotlin.math.roundToInt
 import com.ledgerflow.app.domain.countOf
 import androidx.compose.ui.semantics.semantics
@@ -89,8 +90,8 @@ fun CategoryDonutChart(
     totalMinor: Long,
     currency: String,
     masked: Boolean,
-    centerSubtitle: String = "Total",
-    emptyMessage: String = "No expense or allocation records yet.",
+    centerSubtitle: String = tr("Total"),
+    emptyMessage: String = tr("No expense or allocation records yet."),
     modifier: Modifier = Modifier,
 ) {
     val foldedColor = MutedSlate
@@ -244,7 +245,7 @@ private fun foldSmallSlices(slices: List<PieChartSlice>, color: Color): List<Pie
     val rest = ordered.drop(6)
     return ordered.take(6) + PieChartSlice(
         id = "__other__",
-        label = "Other (${rest.size})",
+        label = tr("Other (%s)", rest.size),
         valueMinor = rest.sumOf { it.valueMinor },
         color = color,
         ratio = rest.fold(0f) { sum, slice -> sum + slice.ratio },
@@ -289,7 +290,7 @@ fun SpendHeatmapCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Daily spending", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                Text(tr("Daily spending"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                 val total = if (mode == 0) monthlyData.totalMonthMinor else rollingData.cells.sumOf { it.totalMinor }
                 Text(
                     text = MoneyFormatter.formatMinor(total, currency, masked = masked),
@@ -300,9 +301,9 @@ fun SpendHeatmapCard(
                 )
                 Text(
                     text = if (mode == 0) {
-                        "${monthlyData.monthLabel} • ${countOf(activeDays, "day")} with spending"
+                        tr("%s • %s with spending", monthlyData.monthLabel, countOf(activeDays, "day"))
                     } else {
-                        "Last ${rollingData.weekCount} weeks • ${countOf(activeDays, "day")} with spending"
+                        tr("Last %s weeks • %s with spending", rollingData.weekCount, countOf(activeDays, "day"))
                     },
                     fontSize = 12.sp,
                     color = MutedSlate,
@@ -311,7 +312,7 @@ fun SpendHeatmapCard(
             if (allowModeSwitch) {
                 Surface(shape = RoundedCornerShape(10.dp), color = SlateTint) {
                     Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        listOf("Month", "12 weeks").forEachIndexed { idx, label ->
+                        listOf(tr("Month"), tr("12 weeks")).forEachIndexed { idx, label ->
                             val active = mode == idx
                             Surface(
                                 onClick = { mode = idx },
@@ -468,7 +469,7 @@ fun SpendHeatmapCard(
                         text = if (inspected.txCount > 0) {
                             "${inspected.label}: ${countOf(inspected.txCount, "expense")}"
                         } else {
-                            "${inspected.label}: No expenses"
+                            tr("%s: No expenses", inspected.label)
                         },
                         fontSize = 12.sp,
                         color = SlateInk,
@@ -492,9 +493,9 @@ fun SpendHeatmapCard(
         ) {
             Text(
                 text = if (maxDaily > 0L) {
-                    "Peak: ${MoneyFormatter.formatMinor(maxDaily, currency, masked = masked)}"
+                    tr("Peak: %s", MoneyFormatter.formatMinor(maxDaily, currency, masked = masked))
                 } else {
-                    "Tap any day to inspect"
+                    tr("Tap any day to inspect")
                 },
                 style = TabularStyle,
                 fontSize = 11.sp,
@@ -504,7 +505,7 @@ fun SpendHeatmapCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text("Less", fontSize = 10.sp, color = MutedSlate)
+                Text(tr("Less"), fontSize = 10.sp, color = MutedSlate)
                 heatmapPalette.forEachIndexed { idx, col ->
                     Box(
                         modifier = Modifier
@@ -514,7 +515,7 @@ fun SpendHeatmapCard(
                             .then(if (idx == 0) Modifier.border(0.75.dp, BorderSubtle, RoundedCornerShape(2.dp)) else Modifier),
                     )
                 }
-                Text("More", fontSize = 10.sp, color = MutedSlate)
+                Text(tr("More"), fontSize = 10.sp, color = MutedSlate)
             }
         }
     }
@@ -533,7 +534,7 @@ fun BalanceTrendLineChart(
     formatValue: ((Long) -> String)? = null,
 ) {
     if (points.size < 2) {
-        Text("Not enough history to draw a chart yet.", fontSize = 12.sp, color = MutedSlate)
+        Text(tr("Not enough history to draw a chart yet."), fontSize = 12.sp, color = MutedSlate)
         return
     }
     val gridColor = BorderSubtle
@@ -555,7 +556,7 @@ fun BalanceTrendLineChart(
                     fontWeight = FontWeight.SemiBold,
                     color = SlateInk,
                 )
-                Text("High ${formatValue(maxV)}", style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
+                Text(tr("High %s", formatValue(maxV)), style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -564,7 +565,7 @@ fun BalanceTrendLineChart(
                 .fillMaxWidth()
                 .height(chartHeight)
                 .semantics {
-                    contentDescription = "Line chart from ${points.first().label} to ${points.last().label}"
+                    contentDescription = tr("Line chart from %s to %s", points.first().label, points.last().label)
                 }
                 .pointerInput(points) {
                     detectTapGestures { selected = nearestIndex(it.x, size.width.toFloat(), points.size) }
@@ -668,14 +669,14 @@ fun GroupedBarChart(
             ChartKey(secondColor, secondName, formatValue(groups[shown].second))
         }
         Spacer(Modifier.height(12.dp))
-        Text("Top of scale ${formatValue(maxValue)}", style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
+        Text(tr("Top of scale %s", formatValue(maxValue)), style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
         Spacer(Modifier.height(4.dp))
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(chartHeight)
                 .semantics {
-                    contentDescription = "Bar chart of $firstName and $secondName over ${groups.size} periods"
+                    contentDescription = tr("Bar chart of %s and %s over %s periods", firstName, secondName, groups.size)
                 }
                 .pointerInput(groups) {
                     detectTapGestures { tap ->

@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,7 +51,7 @@ fun rememberDataImportPicker(
                         type = "*/*"
                         addCategory(Intent.CATEGORY_OPENABLE)
                     },
-                    "Select CSV, TSV, or JSON file",
+                    tr("Select a PDF statement, CSV, TSV or backup file"),
                 )
                 val openableOk = runCatching {
                     chooserLauncher.launch(openableChooser)
@@ -65,7 +66,7 @@ fun rememberDataImportPicker(
                         Intent(Intent.ACTION_GET_CONTENT).apply {
                             type = "*/*"
                         },
-                        "Select CSV, TSV, or JSON file",
+                        tr("Select a PDF statement, CSV, TSV or backup file"),
                     )
                     val genericOk = runCatching {
                         chooserLauncher.launch(genericChooser)
@@ -78,7 +79,7 @@ fun rememberDataImportPicker(
                     if (!genericOk) {
                         val detail = lastError?.let { " (${it.javaClass.simpleName})" }.orEmpty()
                         onLaunchFailed(
-                            "No file picker app could be opened$detail. Share/send the file to LedgerFlow or use Smart Paste."
+                            tr("No file picker app could be opened%s. Share/send the file to LedgerFlow or use Smart Paste.", detail)
                         )
                     }
                 }

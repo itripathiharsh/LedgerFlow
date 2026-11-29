@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -17,7 +18,7 @@ import com.ledgerflow.app.ui.theme.SurfaceCard
 data class PendingDelete(
     val title: String,
     val message: String,
-    val confirmLabel: String = "Delete",
+    val confirmLabel: String = tr("Delete"),
     val action: () -> Unit,
 )
 
@@ -38,6 +39,6 @@ fun ConfirmDeleteDialog(pending: PendingDelete?, onDone: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow, contentColor = OnRose),
             ) { Text(pending.confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDone) { Text(tr("Cancel")) } },
     )
 }

@@ -11,6 +11,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 enum class AnalyticsRangePreset(val label: String) {
@@ -162,6 +163,8 @@ data class CreditAndDebtReport(
     val overallUtilizationPct: Float?,
     val totalLoansOwedMinor: Long,
     val totalDebtMinor: Long,
+    /** Whether there is enough history for the monthly figures to mean anything. */
+    val averagesAvailable: Boolean,
     val avgMonthlyIncomeMinor: Long,
     val monthlyDebtServiceMinor: Long,
     val debtToIncomePct: Float?,
@@ -174,7 +177,10 @@ data class FinancialHealthExtras(
     val investmentCostMinor: Long,
     val totalGrossAssetsMinor: Long,
     val totalLiabilitiesMinor: Long,
+    /** Account balances only, the same figure Home and Accounts show. */
     val netWorthMinor: Long,
+    val netWorthWithInvestmentsMinor: Long,
+    val averagesAvailable: Boolean,
     val avgMonthlySpendMinor: Long,
     val emergencyRunwayMonths: Float?,
     val annualizedSubscriptionsMinor: Long,
@@ -221,10 +227,11 @@ object CategoryHierarchy {
         SeedData.CAT_EMI_DEBT,
     )
 
-    private val needKeywords = listOf(
-        "grocer", "fuel", "petrol", "diesel", "ev ", "rent", "utilit", "electric",
-        "water", "gas", "bill", "health", "medic", "doctor", "pharma", "transport",
-        "commute", "metro", "bus", "edu", "tuition", "emi", "loan", "debt", "tax", "insur",
+    // Whole words only, so "Business" is not a bus and "Premium" is not an EMI.
+    private val needWords = Regex(
+        """(?i)\b(grocer\w*|fuel|petrol|diesel|ev|rent(?:al)?|utilit\w*|electric(?:ity|al)?|water|gas|bills?|""" +
+            """health\w*|medic\w*|doctors?|pharma\w*|transport\w*|commut\w*|metro|bus(?:es)?|edu|education\w*|""" +
+            """tuition|emis?|loans?|debts?|tax(?:es)?|insur\w*)\b"""
     )
 
     fun TransactionEntity.allAssignedCategoryIds(): List<String> {
@@ -258,8 +265,7 @@ object CategoryHierarchy {
     ): Boolean {
         val ancestors = CategoryTree.ancestorsOf(catId, catMap)
         if (ancestors.any { it.id in needParentIds }) return true
-        val combinedName = ancestors.joinToString(" ") { it.name }.lowercase(Locale.US)
-        return needKeywords.any { combinedName.contains(it) }
+        return needWords.containsMatchIn(ancestors.joinToString(" ") { it.name })
     }
 
     /**
@@ -391,7 +397,10 @@ object AnalyticsEngine {
         val spanDays = (((range.endEpochMs - range.startEpochMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
 
         val accountSummary = AnalyticsCalculator.computeAccountSummary(activeAccounts, baseCurrency)
-        val balanceTrend = computeBalanceTrend(activeAccounts, activeTxs.filter { it.accountId.isNotBlank() }, baseCurrency, range, nowMs)
+        // History follows the accounts that are counted today; records of removed ones do not move it.
+        val countedIds = activeAccounts.mapTo(HashSet()) { it.id }
+        val trendTxs = activeTxs.filter { it.accountId in countedIds || it.transferAccountId in countedIds }
+        val balanceTrend = computeBalanceTrend(activeAccounts, trendTxs, baseCurrency, range, nowMs)
         val accountBalances = computeBalanceByAccounts(activeAccounts, baseCurrency, accountSummary)
         val categoryNetBalances = computeCategoryNetBalances(periodTxs, catMap, baseCurrency)
         val forecastHorizonDays = spanDays.toInt().coerceIn(30, 120)
@@ -410,13 +419,13 @@ object AnalyticsEngine {
         val spendingBySub = computeSpendingBreakdown(periodTxs, catMap, baseCurrency, rollUpToParent = false)
         val spendingByLabels = computeSpendingByLabels(periodTxs, baseCurrency)
         val nature = computeSpendingNature(periodTxs, activeAccounts, catMap, baseCurrency)
+        val averages = averageWindow(flowTxs, range, nowMs)
         val creditDebt = computeCreditAndDebt(
             activeAccounts = activeAccounts,
             activePlanned = activePlanned,
-            periodTxs = periodTxs,
+            averages = averages,
             catMap = catMap,
             baseCurrency = baseCurrency,
-            spanDays = spanDays,
         )
         val health = computeFinancialHealth(
             activeAccounts = activeAccounts,
@@ -428,6 +437,7 @@ object AnalyticsEngine {
             spanDays = spanDays,
             periodOutflowMinor = outflow,
             accountSummary = accountSummary,
+            averages = averages,
         )
 
         return AnalyticsBundle(
@@ -469,6 +479,7 @@ object AnalyticsEngine {
             else -> 12
         }
         val dayFmt = SimpleDateFormat("MMM d", Locale.US)
+        val counted = activeAccounts.mapTo(HashSet()) { it.id }
 
         val timestamps = (0 until bucketCount).map { idx ->
             if (idx == bucketCount - 1) effectiveEnd
@@ -482,10 +493,12 @@ object AnalyticsEngine {
                 .filter { it.occurredAtEpochMs > t && it.occurredAtEpochMs <= nowMs }
                 .sumOf { tx ->
                     val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
+                    // A transfer with an account outside the total changes it by one side only.
+                    val out = tx.accountId in counted
                     when (tx.txType) {
-                        "INCOME" -> mag
-                        "EXPENSE" -> -mag
-                        else -> 0L
+                        "INCOME" -> if (out) mag else 0L
+                        "EXPENSE" -> if (out) -mag else 0L
+                        else -> (if (tx.transferAccountId in counted) mag else 0L) - (if (out) mag else 0L)
                     }
                 }
             TrendPoint(
@@ -1031,6 +1044,8 @@ object AnalyticsEngine {
         var savingsDebt = 0L
         var weekday = 0L
         var weekend = 0L
+        val cardRepaid = HashMap<String, Long>()
+        val cardSpent = HashMap<String, Long>()
         val merchantTotals = HashMap<String, Long>()
         val merchantCounts = HashMap<String, Int>()
         val cal = Calendar.getInstance()
@@ -1040,6 +1055,7 @@ object AnalyticsEngine {
             if (mag <= 0L) continue
             when (tx.txType) {
                 "EXPENSE" -> {
+                    if (isCard(accMap[tx.accountId])) cardSpent.merge(tx.accountId, mag, Long::plus)
                     cal.timeInMillis = tx.occurredAtEpochMs
                     val dow = cal.get(Calendar.DAY_OF_WEEK)
                     if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) weekend += mag else weekday += mag
@@ -1061,12 +1077,15 @@ object AnalyticsEngine {
                 "TRANSFER" -> {
                     val targetAcc = tx.transferAccountId?.let { accMap[it] }
                     val targetNorm = targetAcc?.let { AccountTypeCatalog.normalize(it.accountType) }
-                    if (targetNorm in setOf("CREDIT_CARD", "LOAN", "SAVINGS", "INVESTMENT", "INSURANCE")) {
+                    if (isCard(targetAcc)) {
+                        cardRepaid.merge(targetAcc!!.id, mag, Long::plus)
+                    } else if (targetNorm in setOf("LOAN", "SAVINGS", "INVESTMENT", "INSURANCE")) {
                         savingsDebt += mag
                     }
                 }
             }
         }
+        savingsDebt += repaidBeyondSpending(cardRepaid, cardSpent)
 
         val totalClassified = must + needs + wants + savingsDebt
         val denom = totalClassified.coerceAtLeast(1L).toFloat()
@@ -1101,13 +1120,69 @@ object AnalyticsEngine {
         )
     }
 
+    private const val DAY_MS = 86_400_000L
+    private const val MIN_AVERAGE_DAYS = 30
+    private const val USUAL_AVERAGE_DAYS = 90
+    private const val DAYS_PER_MONTH = 30.4375
+
+    /** The records monthly figures are averaged over: the latest whole number of months. */
+    private class AverageWindow(val transactions: List<TransactionEntity>, val months: Int) {
+        val available: Boolean get() = months > 0
+        fun monthly(total: Long): Long = if (available) (total.toDouble() / months).roundToLong() else 0L
+    }
+
+    /**
+     * Whole months ending with the chosen period: as long as that period and at least three months,
+     * limited by the history there is. Whole months keep one salary per month in the figures, and a
+     * month that has barely started is never mistaken for a full one.
+     */
+    private fun averageWindow(
+        flowTxs: List<TransactionEntity>,
+        range: AnalyticsDateRange,
+        nowMs: Long,
+    ): AverageWindow {
+        fun dayStart(ms: Long) = Calendar.getInstance().apply {
+            timeInMillis = ms
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val end = minOf(range.endEpochMs, dayStart(nowMs) + DAY_MS - 1L)
+        val first = flowTxs.filter { it.occurredAtEpochMs <= end }.minOfOrNull { it.occurredAtEpochMs }
+            ?: return AverageWindow(emptyList(), 0)
+        val historyDays = ((end - dayStart(first)) / DAY_MS).toInt() + 1
+        if (historyDays < MIN_AVERAGE_DAYS) return AverageWindow(emptyList(), 0)
+        val periodDays = ((end - dayStart(range.startEpochMs)) / DAY_MS).toInt() + 1
+        val months = (minOf(maxOf(periodDays, USUAL_AVERAGE_DAYS), historyDays) / MIN_AVERAGE_DAYS).coerceAtLeast(1)
+        val days = (months * DAYS_PER_MONTH).roundToInt().coerceAtMost(historyDays)
+        val start = dayStart(end - (days - 1L) * DAY_MS)
+        return AverageWindow(flowTxs.filter { it.occurredAtEpochMs in start..end }, months)
+    }
+
+    private fun isCard(account: AccountEntity?): Boolean =
+        account != null && AccountTypeCatalog.normalize(account.accountType) in setOf("CREDIT_CARD", "CARD")
+
+    /** Paying off what was just bought on a card is not new money out; only the excess pays down debt. */
+    private fun repaidBeyondSpending(repaid: Map<String, Long>, spent: Map<String, Long>): Long =
+        repaid.entries.sumOf { (id, amount) -> (amount - (spent[id] ?: 0L)).coerceAtLeast(0L) }
+
+    private val debtWords = Regex("""(?i)\b(emis?|loans?|credit card)\b""")
+
+    /** Loan and instalment categories. Premiums, bank charges and investments filed beside them are not debt. */
+    private fun isDebtCategory(categoryId: String?, categories: Map<String, CategoryEntity>): Boolean {
+        val chain = CategoryTree.ancestorsOf(categoryId, categories).map { it.id }
+        return SeedData.CAT_EMI_DEBT in chain && chain.none {
+            it == SeedData.SUB_INSURANCE || it == SeedData.SUB_BANKING_FEES || it == SeedData.SUB_SAVINGS_INVEST
+        }
+    }
+
     private fun computeCreditAndDebt(
         activeAccounts: List<AccountEntity>,
         activePlanned: List<PlannedPaymentEntity>,
-        periodTxs: List<TransactionEntity>,
+        averages: AverageWindow,
         catMap: Map<String, CategoryEntity>,
         baseCurrency: String,
-        spanDays: Long,
     ): CreditAndDebtReport {
         val accMap = activeAccounts.associateBy { it.id }
         val cardRows = mutableListOf<CardUtilizationRow>()
@@ -1200,15 +1275,7 @@ object AnalyticsEngine {
         var scheduledMonthlyDebt = 0L
         for (p in activePlanned) {
             if (!p.txType.equals("EXPENSE", ignoreCase = true) || p.amountMinor <= 0L) continue
-            val linkedAcc = p.accountId?.let { accMap[it] }
-            val linkedType = linkedAcc?.let { AccountTypeCatalog.normalize(it.accountType) }
-            val cat = CategoryHierarchy.resolveTopLevelCategory(p.categoryId, catMap)
-            val isDebtBill = linkedType == "LOAN" ||
-                linkedType == "CREDIT_CARD" ||
-                cat?.id == SeedData.CAT_EMI_DEBT ||
-                p.title.contains("emi", ignoreCase = true) ||
-                p.title.contains("loan", ignoreCase = true) ||
-                p.title.contains("credit card", ignoreCase = true)
+            val isDebtBill = isDebtCategory(p.categoryId, catMap) || debtWords.containsMatchIn(p.title)
             if (isDebtBill) {
                 val baseAmt = abs(FxConverter.convertMinor(p.amountMinor, p.currency, baseCurrency))
                 val monthlyEq = when (p.cadence.uppercase(Locale.US)) {
@@ -1230,24 +1297,29 @@ object AnalyticsEngine {
             }
         }
 
-        val monthsInSpan = (spanDays.toDouble() / 30.4375).coerceAtLeast(1.0)
         var periodIncome = 0L
         var periodDebtRepaid = 0L
-        for (tx in periodTxs) {
+        val cardRepaid = HashMap<String, Long>()
+        val cardSpent = HashMap<String, Long>()
+        for (tx in averages.transactions) {
             val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
             if (tx.txType == "INCOME") {
                 periodIncome += mag
             } else if (tx.txType == "TRANSFER") {
-                val targetType = tx.transferAccountId?.let { accMap[it] }?.let { AccountTypeCatalog.normalize(it.accountType) }
-                if (targetType == "LOAN" || targetType == "CREDIT_CARD") {
+                val target = tx.transferAccountId?.let { accMap[it] }
+                if (isCard(target)) {
+                    cardRepaid.merge(target!!.id, mag, Long::plus)
+                } else if (target != null && AccountTypeCatalog.normalize(target.accountType) == "LOAN") {
                     periodDebtRepaid += mag
                 }
-            } else if (tx.txType == "EXPENSE" && CategoryHierarchy.resolveTopLevelCategory(tx.categoryId, catMap)?.id == SeedData.CAT_EMI_DEBT) {
-                periodDebtRepaid += mag
+            } else if (tx.txType == "EXPENSE") {
+                if (isCard(accMap[tx.accountId])) cardSpent.merge(tx.accountId, mag, Long::plus)
+                if (isDebtCategory(tx.categoryId, catMap)) periodDebtRepaid += mag
             }
         }
-        val avgMonthlyIncome = (periodIncome.toDouble() / monthsInSpan).roundToLong()
-        val avgMonthlyRepaid = (periodDebtRepaid.toDouble() / monthsInSpan).roundToLong()
+        periodDebtRepaid += repaidBeyondSpending(cardRepaid, cardSpent)
+        val avgMonthlyIncome = averages.monthly(periodIncome)
+        val avgMonthlyRepaid = averages.monthly(periodDebtRepaid)
         val effectiveMonthlyDebtService = maxOf(scheduledMonthlyDebt, avgMonthlyRepaid)
         val dtiPct = if (avgMonthlyIncome > 0L) {
             ((effectiveMonthlyDebtService.toDouble() / avgMonthlyIncome.toDouble()) * 100.0).toFloat()
@@ -1267,6 +1339,7 @@ object AnalyticsEngine {
             overallUtilizationPct = overallUtilPct,
             totalLoansOwedMinor = totalLoans,
             totalDebtMinor = totalUsed + totalLoans,
+            averagesAvailable = averages.available,
             avgMonthlyIncomeMinor = avgMonthlyIncome,
             monthlyDebtServiceMinor = effectiveMonthlyDebtService,
             debtToIncomePct = dtiPct,
@@ -1284,6 +1357,7 @@ object AnalyticsEngine {
         spanDays: Long,
         periodOutflowMinor: Long,
         accountSummary: AnalyticsCalculator.AccountSummaryMetrics,
+        averages: AverageWindow,
     ): FinancialHealthExtras {
         val portfolio = AnalyticsCalculator.computePortfolio(holdings, baseCurrency)
         fun positiveTotal(accounts: List<AccountEntity>) =
@@ -1293,11 +1367,13 @@ object AnalyticsEngine {
             .partition { AccountTypeCatalog.isLongTermAsset(it.accountType) }
         val liquidAssets = positiveTotal(spendable)
         val longTermAssets = positiveTotal(longTerm)
-        val totalGrossAssets = liquidAssets + longTermAssets + portfolio.totalValueMinor
+        val totalGrossAssets = accountSummary.assetsMinor + portfolio.totalValueMinor
         val netWorthWithInvestments = totalGrossAssets - accountSummary.liabilitiesMinor
 
-        val monthsInSpan = (spanDays.toDouble() / 30.4375).coerceAtLeast(1.0)
-        val avgMonthlySpend = (periodOutflowMinor.toDouble() / monthsInSpan).roundToLong()
+        val avgMonthlySpend = averages.monthly(
+            averages.transactions.filter { it.txType == "EXPENSE" }
+                .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
+        )
         val runway = if (avgMonthlySpend > 0L) (liquidAssets.toDouble() / avgMonthlySpend.toDouble()).toFloat() else null
         val avgDailySpend = periodOutflowMinor / spanDays.coerceAtLeast(1L)
 
@@ -1315,10 +1391,10 @@ object AnalyticsEngine {
             }
         }
         if (annualSubs == 0L) {
-            val subPeriod = periodTxs
+            val subPeriod = averages.transactions
                 .filter { it.txType == "EXPENSE" && CategoryHierarchy.resolveTopLevelCategory(it.categoryId, catMap)?.id == SeedData.CAT_SUBS }
                 .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
-            annualSubs = ((subPeriod.toDouble() / monthsInSpan) * 12.0).roundToLong()
+            annualSubs = averages.monthly(subPeriod) * 12L
         }
 
         return FinancialHealthExtras(
@@ -1327,7 +1403,9 @@ object AnalyticsEngine {
             investmentCostMinor = portfolio.totalCostMinor,
             totalGrossAssetsMinor = totalGrossAssets,
             totalLiabilitiesMinor = accountSummary.liabilitiesMinor,
-            netWorthMinor = netWorthWithInvestments,
+            netWorthMinor = accountSummary.netWorthMinor,
+            netWorthWithInvestmentsMinor = netWorthWithInvestments,
+            averagesAvailable = averages.available,
             avgMonthlySpendMinor = avgMonthlySpend,
             emergencyRunwayMonths = runway,
             annualizedSubscriptionsMinor = annualSubs,
@@ -1420,7 +1498,8 @@ object ReportExporter {
         sb.append("Investments Portfolio,${fmtDecimal(bundle.financialHealth.investmentValueMinor, currency)}\n")
         sb.append("Total Gross Assets,${fmtDecimal(bundle.financialHealth.totalGrossAssetsMinor, currency)}\n")
         sb.append("Total Liabilities (Cards & Loans),${fmtDecimal(bundle.financialHealth.totalLiabilitiesMinor, currency)}\n")
-        sb.append("Total Net Worth,${fmtDecimal(bundle.financialHealth.netWorthMinor, currency)}\n\n")
+        sb.append("Net Worth (accounts),${fmtDecimal(bundle.financialHealth.netWorthMinor, currency)}\n")
+        sb.append("Net Worth with investments,${fmtDecimal(bundle.financialHealth.netWorthWithInvestmentsMinor, currency)}\n\n")
         sb.append("Section,Item Name,Type / Class,Currency,Native Balance,Value ($currency)\n")
         for (acc in bundle.accountBalances) {
             sb.append("Account,").append(csvCell(acc.name)).append(',')

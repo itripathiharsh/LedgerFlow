@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,32 +31,32 @@ import kotlin.math.abs
 fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
     item(key = "flow_summary") {
         ChartCard(
-            title = "Net cash flow",
+            title = tr("Net cash flow"),
             headline = money.signed(bundle.periodNetMinor),
             headlineColor = gainOrLossColor(bundle.periodNetMinor),
             caption = if (bundle.periodInflowMinor > 0L) {
-                "${bundle.periodSavingsRatePct}% of income saved • ${bundle.range.label}"
+                tr("%s%% of income saved • %s", bundle.periodSavingsRatePct, tr(bundle.range.label))
             } else {
-                "No income recorded • ${bundle.range.label}"
+                tr("No income recorded • %s", tr(bundle.range.label))
             },
         ) {
             FigureRow(
-                Figure("Income", money.of(bundle.periodInflowMinor)),
-                Figure("Spending", money.of(bundle.periodOutflowMinor)),
+                Figure(tr("Income"), money.of(bundle.periodInflowMinor)),
+                Figure(tr("Spending"), money.of(bundle.periodOutflowMinor)),
             )
         }
     }
 
     item(key = "flow_chart") {
-        ChartCard(title = "Income and spending over time", caption = "Tap a period to read it") {
+        ChartCard(title = tr("Income and spending over time"), caption = tr("Tap a period to read it")) {
             val buckets = bundle.cashFlowBuckets
             if (buckets.all { it.inflowMinor == 0L && it.outflowMinor == 0L }) {
-                EmptyNote("No income or spending in this period.")
+                EmptyNote(tr("No income or spending in this period."))
             } else {
                 GroupedBarChart(
                     groups = buckets.map { BarGroup(it.label, it.inflowMinor, it.outflowMinor) },
-                    firstName = "In",
-                    secondName = "Out",
+                    firstName = tr("In"),
+                    secondName = tr("Out"),
                     formatValue = money::of,
                 )
             }
@@ -65,21 +66,21 @@ fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
     item(key = "flow_compare") {
         val comparison = bundle.periodComparison
         ChartCard(
-            title = "Compared with the period before",
-            caption = "${comparison.currentLabel} vs ${comparison.previousLabel}",
+            title = tr("Compared with the period before"),
+            caption = tr("%s vs %s", tr(comparison.currentLabel), tr(comparison.previousLabel)),
         ) {
             ComparisonRow(
-                "Income", money.of(comparison.currentInflowMinor), money.of(comparison.previousInflowMinor),
+                tr("Income"), money.of(comparison.currentInflowMinor), money.of(comparison.previousInflowMinor),
                 comparison.inflowDeltaPct, higherIsGood = true,
             )
             HorizontalDivider(color = BorderSubtle)
             ComparisonRow(
-                "Spending", money.of(comparison.currentOutflowMinor), money.of(comparison.previousOutflowMinor),
+                tr("Spending"), money.of(comparison.currentOutflowMinor), money.of(comparison.previousOutflowMinor),
                 comparison.outflowDeltaPct, higherIsGood = false,
             )
             HorizontalDivider(color = BorderSubtle)
             ComparisonRow(
-                "Net", money.signed(comparison.currentNetMinor), money.signed(comparison.previousNetMinor),
+                tr("Net"), money.signed(comparison.currentNetMinor), money.signed(comparison.previousNetMinor),
                 deltaPct = null, higherIsGood = true,
             )
         }
@@ -88,7 +89,7 @@ fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
     val movers = bundle.periodComparison.topExpenseMovers
     if (movers.isNotEmpty()) {
         item(key = "flow_movers") {
-            ChartCard(title = "Biggest changes in spending", caption = "Against the period before") {
+            ChartCard(title = tr("Biggest changes in spending"), caption = tr("Against the period before")) {
                 val largest = movers.maxOf { abs(it.deltaMinor) }.coerceAtLeast(1L)
                 ShortList(movers, limit = 4) { mover ->
                     val more = mover.deltaMinor > 0L
@@ -97,7 +98,7 @@ fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
                         value = money.signed(mover.deltaMinor),
                         ratio = abs(mover.deltaMinor).toFloat() / largest,
                         color = if (more) LedgerThemeColors.chartSeries[1] else LedgerThemeColors.chartSeries[0],
-                        detail = if (more) "Spent more" else "Spent less",
+                        detail = if (more) tr("Spent more") else tr("Spent less"),
                     )
                 }
             }
@@ -119,7 +120,7 @@ private fun ComparisonRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(label, fontSize = 14.sp, color = SlateInk)
-            Text("Before: $previous", style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
+            Text(tr("Before: %s", previous), style = TabularStyle, fontSize = 11.sp, color = MutedSlate)
         }
         Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
             Text(current, style = TabularStyle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)

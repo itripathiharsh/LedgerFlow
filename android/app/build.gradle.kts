@@ -28,8 +28,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 22
-        versionName = "2.1.0"
+        versionCode = 23
+        versionName = "2.2.0"
 
         val supabaseUrl = propOrDefault("SUPABASE_URL", "https://rzlenoldloktswymuooz.supabase.co")
         val supabaseKey = propOrDefault("SUPABASE_PUBLISHABLE_KEY", "")
@@ -111,6 +111,9 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // Data tables of the PDF library's crypto dependency that opening a statement never reads (about 4 MB).
+            excludes += "/org/bouncycastle/pqc/**"
+            excludes += "/org/bouncycastle/x509/CertPathReviewerMessages*"
         }
     }
 }
@@ -154,6 +157,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.ads)
     implementation(libs.user.messaging.platform)
+    // QR codes for UPI payment requests.
+    implementation(libs.zxing.core)
+    // Reads the text of bank statement PDFs on the phone (Apache-2.0).
+    implementation(libs.pdfbox.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

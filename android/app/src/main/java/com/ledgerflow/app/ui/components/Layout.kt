@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,7 @@ fun ScreenHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     navigationIcon: ImageVector = Icons.Outlined.Menu,
-    navigationLabel: String = "Open menu",
+    navigationLabel: String = tr("Open menu"),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(

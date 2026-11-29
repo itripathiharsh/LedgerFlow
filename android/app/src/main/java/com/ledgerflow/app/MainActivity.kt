@@ -1,5 +1,6 @@
 package com.ledgerflow.app
 
+import com.ledgerflow.app.i18n.I18n
 import android.os.Build
 import android.content.pm.PackageManager
 import android.Manifest
@@ -105,6 +106,13 @@ import com.ledgerflow.app.ui.screens.AddTransactionScreen
 import com.ledgerflow.app.ui.screens.AnalyticsScreen
 import com.ledgerflow.app.ui.screens.BudgetsScreen
 import com.ledgerflow.app.ui.screens.CategoriesScreen
+import com.ledgerflow.app.ui.screens.BackupScreen
+import com.ledgerflow.app.ui.screens.StatementImportScreen
+import com.ledgerflow.app.ui.screens.UnlockBackupDialog
+import com.ledgerflow.app.ui.screens.DatesScreen
+import com.ledgerflow.app.ui.screens.NotificationSettingsScreen
+import com.ledgerflow.app.i18n.tr
+import androidx.compose.material.icons.outlined.CalendarMonth
 import com.ledgerflow.app.ui.screens.DebtsScreen
 import com.ledgerflow.app.ui.screens.HomeScreen
 import com.ledgerflow.app.ui.screens.InvestScreen
@@ -161,6 +169,9 @@ class MainActivity : FragmentActivity() {
                 AndroidColor.TRANSPARENT,
             ),
         )
+
+        // The phone's language may have changed since the app process started.
+        I18n.apply(this, vm.vault.read().appLanguage)
 
         if (savedInstanceState == null) {
             handleIncomingShareIntent(intent)
@@ -232,12 +243,45 @@ class MainActivity : FragmentActivity() {
                                     vm.consumeAwaitingConfirmationIntent()
                                 } else {
                                     vm.onInstallLaunchFailed(
-                                        "Unable to open Android's package installer prompt. Tap Retry or Open System Installer."
+                                        tr("Unable to open Android's package installer prompt. Tap Retry or Open System Installer.")
                                     )
                                 }
                             }
                         }
                         else -> Unit
+                    }
+                }
+
+                if (!(isLocked && vault.appLockEnabled)) {
+                    val passphrasePrompt by vm.passphrasePrompt.collectAsState()
+                    passphrasePrompt?.let { prompt ->
+                        UnlockBackupDialog(
+                            wrong = prompt.wrong,
+                            onSubmit = { vm.submitPassphrase(it) },
+                            onDismiss = { vm.cancelPassphrase() },
+                        )
+                    }
+                    val folderChoice by vm.folderChoice.collectAsState()
+                    folderChoice?.let { choice ->
+                        AlertDialog(
+                            onDismissRequest = { vm.cancelFolderChoice() },
+                            containerColor = SurfaceCard,
+                            title = { Text(tr("This folder already has a backup"), color = SlateInk) },
+                            text = {
+                                Column {
+                                    Text(choice.found, color = MutedSlate, fontSize = 13.sp)
+                                    TextButton(onClick = { vm.restoreFromChosenFolder() }) {
+                                        Text(tr("Restore it to this phone"))
+                                    }
+                                    TextButton(onClick = { vm.keepPhoneData() }) {
+                                        Text(tr("Keep this phone's data and back it up here"))
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { vm.cancelFolderChoice() }) { Text(tr("Cancel")) }
+                            },
+                        )
                     }
                 }
 
@@ -268,6 +312,11 @@ class MainActivity : FragmentActivity() {
                         onComplete = { name, email, password, currency ->
                             vm.completeOnboarding(name, email, password, currency)
                         },
+                        onRestore = { vm.restoreAtStart(it) },
+                        onLanguage = {
+                            vm.setAppLanguage(it)
+                            recreate()
+                        },
                     )
                 } else {
                     LedgerFlowMainShell(
@@ -282,20 +331,23 @@ class MainActivity : FragmentActivity() {
                         },
                     )
 
+                    // Covers the app while a statement is being previewed.
+                    StatementImportScreen(vm)
+
                     val sharedPayment by vm.sharedPayment.collectAsState()
                     sharedPayment?.let { preview ->
                         AlertDialog(
                             onDismissRequest = { vm.dismissSharedPayment() },
                             containerColor = SurfaceCard,
-                            title = { Text("Record this payment?", color = SlateInk) },
+                            title = { Text(tr("Record this payment?"), color = SlateInk) },
                             text = { Text(preview.summary, color = MutedSlate, fontSize = 13.sp) },
                             confirmButton = {
                                 Button(
                                     onClick = { vm.confirmSharedPayment() },
                                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                                ) { Text("Add to review") }
+                                ) { Text(tr("Add to review")) }
                             },
-                            dismissButton = { TextButton(onClick = { vm.dismissSharedPayment() }) { Text("Discard") } },
+                            dismissButton = { TextButton(onClick = { vm.dismissSharedPayment() }) { Text(tr("Discard")) } },
                         )
                     }
 
@@ -304,12 +356,10 @@ class MainActivity : FragmentActivity() {
                         AlertDialog(
                             onDismissRequest = { vm.cancelRestore() },
                             containerColor = SurfaceCard,
-                            title = { Text("Replace your data with this backup?", color = SlateInk) },
+                            title = { Text(tr("Replace your data with this backup?"), color = SlateInk) },
                             text = {
                                 Text(
-                                    "$summary\n\nEverything on this device is replaced by the backup, and synced " +
-                                        "data follows. A copy of what you have now is saved first; you can share " +
-                                        "it from Settings.",
+                                    tr("%s\n\nEverything on this device is replaced by the backup, and synced data follows. A copy of what you have now is saved first; you can share it from Settings.", summary),
                                     color = MutedSlate,
                                     fontSize = 13.sp,
                                 )
@@ -318,9 +368,9 @@ class MainActivity : FragmentActivity() {
                                 Button(
                                     onClick = { vm.confirmRestore() },
                                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow, contentColor = OnRose),
-                                ) { Text("Back up and restore") }
+                                ) { Text(tr("Back up and restore")) }
                             },
-                            dismissButton = { TextButton(onClick = { vm.cancelRestore() }) { Text("Cancel") } },
+                            dismissButton = { TextButton(onClick = { vm.cancelRestore() }) { Text(tr("Cancel")) } },
                         )
                     }
 
@@ -361,7 +411,7 @@ class MainActivity : FragmentActivity() {
                                         )
                                     }.onFailure { err ->
                                         vm.onInstallLaunchFailed(
-                                            err.message ?: "Unable to launch system APK installer"
+                                            err.message ?: tr("Unable to launch system APK installer")
                                         )
                                     }
                                 } else {
@@ -475,7 +525,7 @@ class MainActivity : FragmentActivity() {
         } else {
             val detail = lastError?.let { " (${it.javaClass.simpleName})" }.orEmpty()
             vm.onInstallPermissionLaunchFailed(
-                "Could not open Android 'Install unknown apps' Settings automatically$detail. Open Settings > Apps > LedgerFlow > Install unknown apps, then tap Retry."
+                tr("Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > LedgerFlow > Install unknown apps, then tap Retry.", detail)
             )
         }
     }
@@ -510,6 +560,7 @@ private fun LedgerFlowMainShell(
     var shoppingAddTrigger by remember { mutableIntStateOf(0) }
     var targetShoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     var budgetsAddTrigger by remember { mutableIntStateOf(0) }
+    var datesAddTrigger by remember { mutableIntStateOf(0) }
     var openAddAccountOnStart by remember { mutableStateOf(false) }
     var showSmartPasteImport by rememberSaveable { mutableStateOf(false) }
 
@@ -573,6 +624,7 @@ private fun LedgerFlowMainShell(
         "categories",
         "invest",
         "analytics",
+        "dates",
     )
     var shoppingDetailOpen by remember { mutableStateOf(false) }
     // Screens with their own add buttons do not get a second, different one on top.
@@ -582,8 +634,8 @@ private fun LedgerFlowMainShell(
 
     val navigateDrawerRoute: (String) -> Unit = { route ->
         scope.launch { drawerState.close() }
-        if (route == "settings") {
-            navController.navigate("settings") { launchSingleTop = true }
+        if (route == "settings" || route == "notifications" || route == "backup") {
+            navController.navigate(route) { launchSingleTop = true }
         } else {
             navController.navigate(route) {
                 popUpTo("home") { saveState = true }
@@ -594,7 +646,7 @@ private fun LedgerFlowMainShell(
     }
 
     val displayName = remember(vault.userName) {
-        MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { "Personal Profile" }
+        MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { tr("Personal Profile") }
     }
     val avatarInitial = remember(displayName) {
         displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "L"
@@ -602,7 +654,7 @@ private fun LedgerFlowMainShell(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = currentRoute != "settings",
+        gesturesEnabled = currentRoute !in setOf("settings", "notifications", "backup"),
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = SurfaceCard,
@@ -681,42 +733,45 @@ private fun LedgerFlowMainShell(
                         unselectedTextColor = SlateInk,
                     )
 
-                    DrawerNavEntry("Home", Icons.Outlined.Home, currentRoute == "home", itemColors) {
+                    DrawerNavEntry(tr("Home"), Icons.Outlined.Home, currentRoute == "home", itemColors) {
                         navigateDrawerRoute("home")
                     }
-                    DrawerNavEntry("Records", Icons.AutoMirrored.Outlined.ReceiptLong, currentRoute == "records", itemColors) {
+                    DrawerNavEntry(tr("Records"), Icons.AutoMirrored.Outlined.ReceiptLong, currentRoute == "records", itemColors) {
                         navigateDrawerRoute("records")
                     }
-                    DrawerNavEntry("Accounts", Icons.Outlined.AccountBalanceWallet, currentRoute == "accounts", itemColors) {
+                    DrawerNavEntry(tr("Accounts"), Icons.Outlined.AccountBalanceWallet, currentRoute == "accounts", itemColors) {
                         navigateDrawerRoute("accounts")
                     }
-                    DrawerNavEntry("Debts", Icons.Outlined.Payments, currentRoute == "debts", itemColors) {
+                    DrawerNavEntry(tr("Debts"), Icons.Outlined.Payments, currentRoute == "debts", itemColors) {
                         navigateDrawerRoute("debts")
                     }
-                    DrawerNavEntry("Budgets & Goals", Icons.Outlined.PieChart, currentRoute == "budgets", itemColors) {
+                    DrawerNavEntry(tr("Budgets & Goals"), Icons.Outlined.PieChart, currentRoute == "budgets", itemColors) {
                         budgetsInitialTab = 0
                         navigateDrawerRoute("budgets")
                     }
-                    DrawerNavEntry("Shopping Lists", Icons.Outlined.Checklist, currentRoute == "shopping_lists", itemColors) {
+                    DrawerNavEntry(tr("Important dates"), Icons.Outlined.CalendarMonth, currentRoute == "dates", itemColors) {
+                        navigateDrawerRoute("dates")
+                    }
+                    DrawerNavEntry(tr("Shopping Lists"), Icons.Outlined.Checklist, currentRoute == "shopping_lists", itemColors) {
                         navigateDrawerRoute("shopping_lists")
                     }
-                    DrawerNavEntry("Categories", Icons.Outlined.Category, currentRoute == "categories", itemColors) {
+                    DrawerNavEntry(tr("Categories"), Icons.Outlined.Category, currentRoute == "categories", itemColors) {
                         navigateDrawerRoute("categories")
                     }
-                    DrawerNavEntry("Investments", Icons.AutoMirrored.Outlined.TrendingUp, currentRoute == "invest", itemColors) {
+                    DrawerNavEntry(tr("Investments"), Icons.AutoMirrored.Outlined.TrendingUp, currentRoute == "invest", itemColors) {
                         navigateDrawerRoute("invest")
                     }
-                    DrawerNavEntry("Analytics & Insights", Icons.Outlined.BarChart, currentRoute == "analytics", itemColors) {
+                    DrawerNavEntry(tr("Analytics & Insights"), Icons.Outlined.BarChart, currentRoute == "analytics", itemColors) {
                         navigateDrawerRoute("analytics")
                     }
 
                     HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
 
-                    DrawerNavEntry("Smart paste", Icons.Outlined.Contactless, false, itemColors) {
+                    DrawerNavEntry(tr("Smart paste"), Icons.Outlined.Contactless, false, itemColors) {
                         scope.launch { drawerState.close() }
                         showSmartPasteImport = true
                     }
-                    DrawerNavEntry("Settings", Icons.Outlined.Settings, currentRoute == "settings", itemColors) {
+                    DrawerNavEntry(tr("Settings"), Icons.Outlined.Settings, currentRoute == "settings", itemColors) {
                         navigateDrawerRoute("settings")
                     }
                 }
@@ -744,6 +799,7 @@ private fun LedgerFlowMainShell(
                                 "debts" -> debtsAddTrigger++
                                 "shopping_lists" -> shoppingAddTrigger++
                                 "budgets" -> budgetsAddTrigger++
+                                "dates" -> datesAddTrigger++
                                 else -> {
                                     addInitialType = "EXPENSE"
                                     showAddModal = true
@@ -757,10 +813,11 @@ private fun LedgerFlowMainShell(
                         Icon(
                             imageVector = Icons.Outlined.Add,
                             contentDescription = when (currentRoute) {
-                                "debts" -> "Add Debt"
-                                "shopping_lists" -> "New Checklist"
-                                "budgets" -> "Add"
-                                else -> "Add Transaction"
+                                "debts" -> tr("Add Debt")
+                                "shopping_lists" -> tr("New Checklist")
+                                "budgets" -> tr("Add")
+                                "dates" -> tr("New reminder")
+                                else -> tr("Add Transaction")
                             },
                         )
                     }
@@ -794,13 +851,43 @@ private fun LedgerFlowMainShell(
                             budgetsInitialTab = 1
                             navigateDrawerRoute("budgets")
                         },
+                        onOpenPlanned = {
+                            budgetsInitialTab = 2
+                            navigateDrawerRoute("budgets")
+                        },
                         onOpenAccounts = { navigateDrawerRoute("accounts") },
                         onOpenAddAccount = {
                             openAddAccountOnStart = true
                             navigateDrawerRoute("accounts")
                         },
                         onOpenSettings = { navigateDrawerRoute("settings") },
+                        onOpenDates = { navigateDrawerRoute("dates") },
+                        onOpenNotificationSettings = { navigateDrawerRoute("notifications") },
                     )
+                }
+                composable("dates") {
+                    DatesScreen(
+                        vm = vm,
+                        addTrigger = datesAddTrigger,
+                        onAddHandled = { datesAddTrigger = 0 },
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onOpenNotificationSettings = { navigateDrawerRoute("notifications") },
+                        onOpenPlanned = {
+                            budgetsInitialTab = 2
+                            navigateDrawerRoute("budgets")
+                        },
+                        onOpenDebts = { navigateDrawerRoute("debts") },
+                        onOpenGoals = {
+                            budgetsInitialTab = 1
+                            navigateDrawerRoute("budgets")
+                        },
+                    )
+                }
+                composable("notifications") {
+                    NotificationSettingsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("backup") {
+                    BackupScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
                 composable("records") {
                     RecordsScreen(
@@ -873,6 +960,8 @@ private fun LedgerFlowMainShell(
                     SettingsScreen(
                         vm = vm,
                         onBack = { navController.popBackStack() },
+                        onOpenNotifications = { navigateDrawerRoute("notifications") },
+                        onOpenBackup = { navigateDrawerRoute("backup") },
                     )
                 }
             }
@@ -895,13 +984,13 @@ private fun LedgerFlowMainShell(
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Smart paste", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text(tr("Smart paste"), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = SlateInk)
 
                 CleanCard(containerColor = SlateTint, padding = 14.dp) {
-                    Text("Smart Paste Payment Alert", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("Smart Paste Payment Alert"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Paste an SMS or notification alert (or use Android Share → LedgerFlow directly).",
+                        text = tr("Paste an SMS or notification alert (or use Android Share → LedgerFlow directly)."),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -909,8 +998,8 @@ private fun LedgerFlowMainShell(
                     OutlinedTextField(
                         value = pasteText,
                         onValueChange = { pasteText = it },
-                        label = { Text("Payment SMS or alert") },
-                        placeholder = { Text("Paste text containing amount & merchant") },
+                        label = { Text(tr("Payment SMS or alert")) },
+                        placeholder = { Text(tr("Paste text containing amount & merchant")) },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
@@ -928,7 +1017,7 @@ private fun LedgerFlowMainShell(
                     ) {
                         Icon(Icons.Outlined.Contactless, contentDescription = null, tint = OnEmerald, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Extract & Save", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Extract & Save"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -967,21 +1056,19 @@ private fun AccountSwitchDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = {},
         containerColor = SurfaceCard,
-        title = { Text("Replace this device's data?", color = SlateInk) },
+        title = { Text(tr("Replace this device's data?"), color = SlateInk) },
         text = {
             Text(
-                "This device holds data from another account. Switching replaces it, including debts, goals, " +
-                    "shopping lists and unreviewed payments, which are not stored in the cloud.\n\n" +
-                    "A backup is saved on this device first. You can share it from Settings.",
+                tr("This device holds data from another account. Switching replaces it, including debts, goals, shopping lists and unreviewed payments, which are not stored in the cloud.\n\nA backup is saved on this device first. You can share it from Settings."),
                 color = MutedSlate,
                 fontSize = 13.sp,
             )
         },
         confirmButton = {
             Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow)) {
-                Text("Back up and replace", color = OnRose)
+                Text(tr("Back up and replace"), color = OnRose)
             }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Sign out instead") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(tr("Sign out instead")) } },
     )
 }

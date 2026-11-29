@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens.analytics
 
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,12 +56,12 @@ fun ReportCard(
             ) {
                 Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Save CSV", fontSize = 13.sp)
+                Text(tr("Save CSV"), fontSize = 13.sp)
             }
             OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Outlined.Share, contentDescription = null, tint = SlateInk, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Share", fontSize = 13.sp, color = SlateInk)
+                Text(tr("Share"), fontSize = 13.sp, color = SlateInk)
             }
         }
     }

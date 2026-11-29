@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.I18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import com.ledgerflow.app.domain.CategorySuggester
+import com.ledgerflow.app.domain.SuggestionSource
+import com.ledgerflow.app.i18n.tr
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +60,7 @@ import com.ledgerflow.app.data.local.AccountEntity
 import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.CategorySelection
 import com.ledgerflow.app.domain.SupportedPaymentApps
 import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AmberSoft
@@ -88,7 +95,7 @@ fun NotificationAccessPrivacyDialog(
             Icon(Icons.Outlined.Notifications, contentDescription = null, tint = EmeraldPrimary)
         },
         title = {
-            Text("Privacy-First Payment Detection", fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(tr("Privacy-First Payment Detection"), fontWeight = FontWeight.Bold, color = SlateInk)
         },
         text = {
             Column(
@@ -96,7 +103,7 @@ fun NotificationAccessPrivacyDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "If you enable Notification Access in Android Settings, LedgerFlow checks notifications locally ONLY from supported payment & banking apps:",
+                    text = tr("If you enable Notification Access in Android Settings, LedgerFlow checks notifications locally ONLY from supported payment & banking apps:"),
                     fontSize = 13.sp,
                     color = SlateInk,
                 )
@@ -110,14 +117,14 @@ fun NotificationAccessPrivacyDialog(
                     ) {
                         Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldDark, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. You choose every category & purpose.",
+                            text = tr("Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it."),
                             fontSize = 11.sp,
                             color = SlateInk,
                         )
                     }
                 }
                 Text(
-                    text = "Share-to-Track and Smart Paste continue working even if Notification Access stays off.",
+                    text = tr("Share-to-Track and Smart Paste continue working even if Notification Access stays off."),
                     fontSize = 12.sp,
                     color = MutedSlate,
                 )
@@ -129,12 +136,12 @@ fun NotificationAccessPrivacyDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 shape = RoundedCornerShape(10.dp),
             ) {
-                Text("Open Android Settings", fontWeight = FontWeight.SemiBold)
+                Text(tr("Open Android Settings"), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Not Now", color = MutedSlate)
+                Text(tr("Not Now"), color = MutedSlate)
             }
         },
     )
@@ -149,6 +156,7 @@ fun ReviewTransactionBottomSheet(
     baseCurrency: String,
     onDismiss: () -> Unit,
     onDelete: (TransactionEntity) -> Unit,
+    suggester: CategorySuggester? = null,
     onSave: (
         txType: String,
         magnitudeMinor: Long,
@@ -165,7 +173,7 @@ fun ReviewTransactionBottomSheet(
 ) {
     var occurredAt by rememberSaveable(tx.id) { mutableStateOf(tx.occurredAtEpochMs) }
     val isPending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
-    val dateTimeFmt = remember { SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.US) }
+    val dateTimeFmt = remember { SimpleDateFormat("MMM d, yyyy • h:mm a", I18n.dateLocale()) }
 
     fun formatMag(minor: Long, cur: String): String {
         val m = abs(minor)
@@ -245,7 +253,7 @@ fun ReviewTransactionBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isPending) "Review & Classify Payment" else "Edit Transaction",
+                        text = if (isPending) tr("Review & Classify Payment") else tr("Edit Transaction"),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = SlateInk,
@@ -257,7 +265,7 @@ fun ReviewTransactionBottomSheet(
                     )
                 }
                 StatusPill(
-                    text = if (isPending) "Pending Review" else "Confirmed",
+                    text = if (isPending) tr("Pending Review") else tr("Confirmed"),
                     containerColor = if (isPending) AmberSoft else EmeraldSoft,
                     contentColor = if (isPending) AmberWarn else EmeraldDark,
                 )
@@ -275,7 +283,7 @@ fun ReviewTransactionBottomSheet(
                             StatusPill(tx.paymentAppName, SkySoft, SkySync)
                         }
                         if (tx.isRefundOrReversal) {
-                            StatusPill("Refund / Reversal", EmeraldSoft, EmeraldDark)
+                            StatusPill(tr("Refund / Reversal"), EmeraldSoft, EmeraldDark)
                         }
                         if (tx.accountHint.isNotBlank()) {
                             StatusPill(tx.accountHint, SurfaceCard, SlateInk)
@@ -283,13 +291,13 @@ fun ReviewTransactionBottomSheet(
                     }
                     if (tx.referenceId.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text("Ref ID: ${tx.referenceId}", fontSize = 11.sp, color = MutedSlate)
+                        Text(tr("Ref ID: %s", tx.referenceId), fontSize = 11.sp, color = MutedSlate)
                     }
                     val orig = tx.originalParsedAmountMinor
                     if (orig != null && abs(orig) != parsedMag && parsedMag > 0L) {
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Original detected amount: ${MoneyFormatter.formatMinor(orig, tx.currency)}",
+                            text = tr("Original detected amount: %s", MoneyFormatter.formatMinor(orig, tx.currency)),
                             style = TabularStyle,
                             fontSize = 11.sp,
                             color = AmberWarn,
@@ -304,9 +312,9 @@ fun ReviewTransactionBottomSheet(
                     typeOptions.forEach { t ->
                         val active = txType == t
                         val label = when (t) {
-                            "INCOME" -> if (tx.isRefundOrReversal) "Credit / Refund" else "Income / Credit"
-                            "TRANSFER" -> "Transfer"
-                            else -> "Expense / Debit"
+                            "INCOME" -> if (tx.isRefundOrReversal) tr("Credit / Refund") else tr("Income / Credit")
+                            "TRANSFER" -> tr("Transfer")
+                            else -> tr("Expense / Debit")
                         }
                         Surface(
                             onClick = {
@@ -339,7 +347,7 @@ fun ReviewTransactionBottomSheet(
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, tx.currency, allowNegative = false) },
-                label = { Text("Amount (${tx.currency})") },
+                label = { Text(tr("Amount (%s)", tx.currency)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -347,7 +355,7 @@ fun ReviewTransactionBottomSheet(
             )
             if (tx.currency != baseCurrency && parsedMag > 0L) {
                 Text(
-                    text = "Original currency ${tx.currency} • Stored in ${tx.currency} with $baseCurrency equivalent",
+                    text = tr("Original currency %s • Stored in %s with %s equivalent", tx.currency, tx.currency, baseCurrency),
                     fontSize = 11.sp,
                     color = MutedSlate,
                 )
@@ -361,9 +369,9 @@ fun ReviewTransactionBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+                Text(tr("Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
                 if (selectedAccountId.isBlank()) {
-                    StatusPill("Unassigned Account", AmberSoft, AmberWarn)
+                    StatusPill(tr("Unassigned Account"), AmberSoft, AmberWarn)
                 }
             }
             Row(
@@ -387,7 +395,7 @@ fun ReviewTransactionBottomSheet(
             }
 
             if (txType == "TRANSFER") {
-                Text("Destination Account", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+                Text(tr("Destination Account"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -405,8 +413,8 @@ fun ReviewTransactionBottomSheet(
             OutlinedTextField(
                 value = merchant,
                 onValueChange = { merchant = it },
-                label = { Text("Merchant / Payee Description") },
-                placeholder = { Text("Who did you pay or receive from?") },
+                label = { Text(tr("Merchant / Payee Description")) },
+                placeholder = { Text(tr("Who did you pay or receive from?")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -415,8 +423,8 @@ fun ReviewTransactionBottomSheet(
             OutlinedTextField(
                 value = spendingPurpose,
                 onValueChange = { spendingPurpose = it },
-                label = { Text(if (txType == "INCOME") "Income / Refund Purpose" else "Spending Purpose") },
-                placeholder = { Text("Why was this spent? e.g. Client lunch, Weekly groceries") },
+                label = { Text(if (txType == "INCOME") tr("Income / Refund Purpose") else tr("Spending Purpose")) },
+                placeholder = { Text(tr("Why was this spent? e.g. Client lunch, Weekly groceries")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -428,18 +436,51 @@ fun ReviewTransactionBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Category (Required)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+                    Text(tr("Category (Required)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
                     if (selectedCategoryId == null) {
-                        StatusPill("Select a category", RoseSoft, RoseOutflow)
+                        StatusPill(tr("Select a category"), RoseSoft, RoseOutflow)
                     }
                 }
                 HierarchicalCategorySelectorField(
                     label = "",
                     selectedCategoryId = selectedCategoryId,
                     allCategories = categories,
-                    nullOptionLabel = "Tap to browse full category tree",
+                    nullOptionLabel = tr("Tap to browse full category tree"),
                     onClick = { showCategoryPicker = true },
                 )
+                // Offered, never picked on the user's behalf.
+                val suggestion = remember(suggester, merchant, note, txType) {
+                    suggester?.suggest(merchant, txType, note)
+                }
+                val suggested = suggestion?.let { found -> categories.firstOrNull { it.id == found.categoryId } }
+                if (selectedCategoryId == null && suggestion != null && suggested != null) {
+                    val reason = when {
+                        suggestion.source == SuggestionSource.RULE -> tr("your rule")
+                        suggestion.timesUsed == 1 -> tr("used once before")
+                        suggestion.timesUsed > 1 -> tr("used %d times before", suggestion.timesUsed)
+                        else -> tr("common for this payee")
+                    }
+                    AssistChip(
+                        onClick = {
+                            selectedCategoryId = suggested.id
+                            activeParentId = suggested.parentCategoryId ?: suggested.id
+                        },
+                        label = { Text(tr("Use %s • %s", suggested.name, reason), fontSize = 12.sp) },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = EmeraldSoft,
+                            labelColor = EmeraldDark,
+                        ),
+                    )
+                }
+                val alsoUnder = CategorySelection.others(tx.categoryIdsCsv, tx.categoryId)
+                    .mapNotNull { id -> categories.firstOrNull { it.id == id }?.name }
+                if (alsoUnder.isNotEmpty() && selectedCategoryId == tx.categoryId && txType == tx.txType) {
+                    Text(
+                        tr("Also filed under %s. Choosing another category replaces them.", alsoUnder.joinToString()),
+                        fontSize = 12.sp,
+                        color = MutedSlate,
+                    )
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -465,8 +506,8 @@ fun ReviewTransactionBottomSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Notes (Optional)") },
-                placeholder = { Text("Add extra details...") },
+                label = { Text(tr("Notes (Optional)")) },
+                placeholder = { Text(tr("Add extra details...")) },
                 minLines = 2,
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),
@@ -486,13 +527,18 @@ fun ReviewTransactionBottomSheet(
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Delete", color = RoseOutflow, fontSize = 12.sp)
+                    Text(tr("Delete"), color = RoseOutflow, fontSize = 12.sp)
                 }
 
                 Button(
                     enabled = canConfirm,
                     onClick = {
-                        val catCsv = selectedCategoryId.orEmpty()
+                        val catCsv = CategorySelection.listAfterEdit(
+                            originalMain = tx.categoryId,
+                            originalList = tx.categoryIdsCsv,
+                            chosenMain = selectedCategoryId,
+                            sameType = txType == tx.txType,
+                        )
                         onSave(
                             txType,
                             parsedMag,
@@ -511,7 +557,7 @@ fun ReviewTransactionBottomSheet(
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(
-                        text = if (isPending) "Confirm & Save" else "Save Changes",
+                        text = if (isPending) tr("Confirm & Save") else tr("Save Changes"),
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -521,7 +567,7 @@ fun ReviewTransactionBottomSheet(
 
     if (showCategoryPicker && txType != "TRANSFER") {
         HierarchicalCategoryPickerSheet(
-            title = "Classify Transaction",
+            title = tr("Classify Transaction"),
             categories = categories,
             kindFilter = if (txType == "INCOME") "INCOME" else "EXPENSE",
             selectedIds = listOfNotNull(selectedCategoryId).toSet(),

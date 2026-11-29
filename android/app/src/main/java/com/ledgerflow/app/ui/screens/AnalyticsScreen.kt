@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
+import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.StatsScope
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,6 +63,7 @@ import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.AnalyticsEngine
 import com.ledgerflow.app.domain.AnalyticsRangePreset
 import com.ledgerflow.app.domain.CardUtilizationRow
+import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ReportExporter
 import com.ledgerflow.app.domain.countOf
@@ -77,6 +80,7 @@ import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.EmeraldPrimary
 import com.ledgerflow.app.ui.theme.MutedSlate
 import com.ledgerflow.app.ui.theme.OnEmerald
+import com.ledgerflow.app.ui.theme.RoseOutflow
 import com.ledgerflow.app.ui.theme.SlateInk
 import com.ledgerflow.app.ui.theme.SurfaceCard
 import java.text.SimpleDateFormat
@@ -128,8 +132,14 @@ fun AnalyticsScreen(
         if (uri != null && content != null) vm.saveReportToUri(uri, content)
     }
 
-    // Fixed for as long as the screen is shown, so the report is not recomputed on every frame.
-    val nowMs = remember { System.currentTimeMillis() }
+    // Moves only when records change, so the report is not recomputed on every frame and a record
+    // added while the screen is open is never "later than now".
+    val nowMs = remember(everyTransaction) { System.currentTimeMillis() }
+    val withoutRate = remember(accounts, transactions, holdings) {
+        (accounts.map { it.currency } + transactions.map { it.currency } + holdings.map { it.currency })
+            .distinct()
+            .filterNot { FxConverter.hasRate(it) }
+    }
     val range = remember(preset, customStartMs, customEndMs, nowMs) {
         AnalyticsEngine.buildDateRange(preset, nowMs, customStartMs, customEndMs)
     }
@@ -162,7 +172,7 @@ fun AnalyticsScreen(
             .background(AlabasterBg),
     ) {
         ScreenHeader(
-            title = "Analytics",
+            title = tr("Analytics"),
             onNavigate = onOpenDrawer,
             modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp),
         ) {
@@ -182,8 +192,15 @@ fun AnalyticsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "period") {
-                val left = if (excludedCount > 0) " • ${countOf(excludedCount, "account")} excluded" else ""
-                Text("${bundle.range.label} • $currency$left", fontSize = 12.sp, color = MutedSlate)
+                val left = if (excludedCount > 0) tr(" • %s excluded", countOf(excludedCount, "account")) else ""
+                Text("${tr(bundle.range.label)} • $currency$left", fontSize = 12.sp, color = MutedSlate)
+                if (withoutRate.isNotEmpty()) {
+                    Text(
+                        tr("No exchange rate for %s: those amounts are counted as US dollars. Connect to the internet to fetch rates, or change those entries.", withoutRate.joinToString()),
+                        fontSize = 12.sp,
+                        color = RoseOutflow,
+                    )
+                }
             }
             when (section) {
                 0 -> balanceSection(bundle, money)
@@ -195,7 +212,7 @@ fun AnalyticsScreen(
                 )
                 3 -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })
                 else -> item(key = "reports") {
-                    val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(nowMs))
+                    val stamp = SimpleDateFormat("yyyyMMdd", I18n.dateLocale()).format(Date(nowMs))
                     fun save(name: String, csv: String) {
                         pendingCsvToSave = csv
                         saveReportLauncher.launch("ledgerflow_${name}_$stamp.csv")
@@ -208,7 +225,7 @@ fun AnalyticsScreen(
                         ) { intent ->
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             runCatching { context.startActivity(intent) }
-                                .onFailure { vm.showMessage("No app available to share the report") }
+                                .onFailure { vm.showMessage(tr("No app available to share the report")) }
                         }
                     }
                     val cashFlowCsv = remember(bundle, currency) {
@@ -231,37 +248,37 @@ fun AnalyticsScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         ReportCard(
-                            title = "Cash flow report",
-                            caption = bundle.range.label,
+                            title = tr("Cash flow report"),
+                            caption = tr(bundle.range.label),
                             figures = listOf(
-                                "Income" to money.of(bundle.periodInflowMinor),
-                                "Spending" to money.of(bundle.periodOutflowMinor),
-                                "Net" to money.signed(bundle.periodNetMinor),
+                                tr("Income") to money.of(bundle.periodInflowMinor),
+                                tr("Spending") to money.of(bundle.periodOutflowMinor),
+                                tr("Net") to money.signed(bundle.periodNetMinor),
                             ),
                             onDownload = { save("cash_flow", cashFlowCsv) },
-                            onShare = { share("Share cash flow report", "cash_flow", cashFlowCsv) },
+                            onShare = { share(tr("Share cash flow report"), "cash_flow", cashFlowCsv) },
                         )
                         ReportCard(
-                            title = "Income and expense statement",
-                            caption = "${bundle.range.label} • ${countOf(recordCount, "record")}",
+                            title = tr("Income and expense statement"),
+                            caption = "${tr(bundle.range.label)} • ${countOf(recordCount, "record")}",
                             figures = listOf(
-                                "Income" to money.of(bundle.periodInflowMinor),
-                                "Expenses" to money.of(bundle.periodOutflowMinor),
-                                "Saved" to if (bundle.periodInflowMinor > 0L) "${bundle.periodSavingsRatePct}%" else "—",
+                                tr("Income") to money.of(bundle.periodInflowMinor),
+                                tr("Expenses") to money.of(bundle.periodOutflowMinor),
+                                tr("Saved") to if (bundle.periodInflowMinor > 0L) "${bundle.periodSavingsRatePct}%" else "—",
                             ),
                             onDownload = { save("income_expense", statementCsv) },
-                            onShare = { share("Share income and expense statement", "income_expense", statementCsv) },
+                            onShare = { share(tr("Share income and expense statement"), "income_expense", statementCsv) },
                         )
                         ReportCard(
-                            title = "Assets and net worth",
+                            title = tr("Assets and net worth"),
                             caption = "${countOf(bundle.accountBalances.size, "account")} • ${countOf(holdingCount, "holding")}",
                             figures = listOf(
-                                "Cash and bank" to money.of(health.liquidAssetsMinor),
-                                "Investments and insurance" to money.of(health.investmentValueMinor),
-                                "Net worth" to money.of(health.netWorthMinor),
+                                tr("Cash and bank") to money.of(health.liquidAssetsMinor),
+                                tr("Investments and insurance") to money.of(health.investmentValueMinor),
+                                tr("Net worth") to money.of(health.netWorthMinor),
                             ),
                             onDownload = { save("financial_assets", assetsCsv) },
-                            onShare = { share("Share assets report", "financial_assets", assetsCsv) },
+                            onShare = { share(tr("Share assets report"), "financial_assets", assetsCsv) },
                         )
                     }
                 }
@@ -277,7 +294,7 @@ fun AnalyticsScreen(
                 pickingEnd = true
             },
             onDismiss = { pickingStart = false },
-            title = "Start date",
+            title = tr("Start date"),
         )
     } else if (pickingEnd) {
         DatePickerModal(
@@ -287,30 +304,31 @@ fun AnalyticsScreen(
                 preset = AnalyticsRangePreset.CUSTOM
             },
             onDismiss = { pickingEnd = false },
-            title = "End date",
+            title = tr("End date"),
         )
     }
 
     editingLimitCard?.let { card ->
+        // A limit is stored in the card's own currency, which may differ from the base currency.
+        val account = everyAccount.firstOrNull { it.id == card.accountId }
+        val cardCurrency = account?.currency ?: currency
         var limitText by remember(card.accountId) {
             mutableStateOf(
-                if (card.limitBaseMinor > 0L) {
-                    MoneyFormatter.formatEditableDecimal(card.limitBaseMinor, currency)
-                } else {
-                    ""
-                }
+                account?.creditLimitMinor?.takeIf { it > 0L }
+                    ?.let { MoneyFormatter.formatEditableDecimal(it, cardCurrency) }
+                    .orEmpty()
             )
         }
-        val parsed = if (limitText.isBlank()) 0L else MoneyFormatter.parseDecimalToMinor(limitText, currency)
+        val parsed = if (limitText.isBlank()) 0L else MoneyFormatter.parseDecimalToMinor(limitText, cardCurrency)
         AlertDialog(
             onDismissRequest = { editingLimitCard = null },
             containerColor = SurfaceCard,
-            title = { Text("Credit limit for ${card.name}") },
+            title = { Text(tr("Credit limit for %s", card.name)) },
             text = {
                 OutlinedTextField(
                     value = limitText,
-                    onValueChange = { limitText = MoneyFormatter.sanitizeDecimalInput(it, currency, allowNegative = false) },
-                    label = { Text("Limit ($currency)") },
+                    onValueChange = { limitText = MoneyFormatter.sanitizeDecimalInput(it, cardCurrency, allowNegative = false) },
+                    label = { Text(tr("Limit (%s)", cardCurrency)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                 )
@@ -323,9 +341,9 @@ fun AnalyticsScreen(
                         editingLimitCard = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = OnEmerald),
-                ) { Text("Save") }
+                ) { Text(tr("Save")) }
             },
-            dismissButton = { TextButton(onClick = { editingLimitCard = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { editingLimitCard = null }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -336,15 +354,15 @@ private fun PeriodMenu(selected: AnalyticsRangePreset, onSelect: (AnalyticsRange
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 6.dp)) {
-            Text(selected.label, fontSize = 13.sp, color = SlateInk)
-            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Change period", tint = SlateInk)
+            Text(tr(selected.label), fontSize = 13.sp, color = SlateInk)
+            Icon(Icons.Outlined.ArrowDropDown, contentDescription = tr("Change period"), tint = SlateInk)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             AnalyticsRangePreset.entries.forEach { option ->
                 DropdownMenuItem(
                     text = {
                         Text(
-                            option.label,
+                            tr(option.label),
                             fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Normal,
                         )
                     },
@@ -376,7 +394,7 @@ private fun SectionTabs(selected: Int, onSelect: (Int) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    title,
+                    tr(title),
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     color = if (active) SlateInk else MutedSlate,

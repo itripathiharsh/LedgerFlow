@@ -1,5 +1,7 @@
 package com.ledgerflow.app.ui.components
 
+import com.ledgerflow.app.i18n.tr
+import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.domain.SpendingPriority
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.AnimatedVisibility
@@ -210,7 +212,7 @@ fun CategoryEditorBottomSheet(
                 CategoryIconBadge(iconKey = iconKey, tintHex = colorHex, size = 40.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (editingCategory == null) "New Category" else "Edit Category",
+                        text = if (editingCategory == null) tr("New Category") else tr("Edit Category"),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = SlateInk,
@@ -219,8 +221,8 @@ fun CategoryEditorBottomSheet(
                         CategoryTree.breadcrumbPath(it.id, catMap)
                     }
                     Text(
-                        text = (if (effectiveKind == "INCOME") "Income" else "Expense") +
-                            (parentTrail?.let { " • inside $it" } ?: " • top level"),
+                        text = (if (effectiveKind == "INCOME") tr("Income") else tr("Expense")) +
+                            (parentTrail?.let { tr(" • inside %s", it) } ?: tr(" • top level")),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -230,30 +232,30 @@ fun CategoryEditorBottomSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Category Name") },
-                placeholder = { Text("e.g. Tuition Fees, Coffee, Transit") },
+                label = { Text(tr("Category Name")) },
+                placeholder = { Text(tr("e.g. Tuition Fees, Coffee, Transit")) },
                 singleLine = true,
                 isError = isDuplicateName,
                 supportingText = if (isDuplicateName) {
-                    { Text("\"$cleanName\" already exists at this level", color = RoseOutflow, fontSize = 11.sp) }
+                    { Text(tr("\"%s\" already exists at this level", cleanName), color = RoseOutflow, fontSize = 11.sp) }
                 } else null,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             HierarchicalCategorySelectorField(
-                label = "Parent Category",
+                label = tr("Parent Category"),
                 selectedCategoryId = parentId,
                 allCategories = allCategories,
-                nullOptionLabel = "Top-Level Category",
+                nullOptionLabel = tr("Top-Level Category"),
                 onClick = { showParentPicker = true },
             )
 
             if (parentId == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Type", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                    Text(tr("Type"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("EXPENSE" to "Expense", "INCOME" to "Income").forEach { (k, label) ->
+                        listOf("EXPENSE" to tr("Expense"), "INCOME" to tr("Income")).forEach { (k, label) ->
                             val selected = kind == k
                             FilterChip(
                                 selected = selected,
@@ -300,13 +302,13 @@ fun CategoryEditorBottomSheet(
                         ) {
                             Icon(Icons.Outlined.Tune, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                             Column {
-                                Text("Advanced Customization", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                                Text("Icon, accent color & note (optional)", fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Advanced Customization"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+                                Text(tr("Icon, accent color & note (optional)"), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                         Icon(
                             imageVector = if (showAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (showAdvanced) "Collapse" else "Expand",
+                            contentDescription = if (showAdvanced) tr("Collapse") else tr("Expand"),
                             tint = MutedSlate,
                         )
                     }
@@ -324,20 +326,21 @@ fun CategoryEditorBottomSheet(
                             OutlinedTextField(
                                 value = description,
                                 onValueChange = { description = it },
-                                label = { Text("Description (Optional)") },
-                                placeholder = { Text("Short note about what belongs here") },
+                                label = { Text(tr("Description (Optional)")) },
+                                placeholder = { Text(tr("Short note about what belongs here")) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Icon", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                                Text(tr("Icon"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    categoryIconChoices.forEach { (key, label) ->
+                                    categoryIconChoices.forEach { (key, english) ->
+                                        val label = tr(english)
                                         val selected = iconKey == key
                                         Surface(
                                             onClick = { iconKey = key },
@@ -369,7 +372,7 @@ fun CategoryEditorBottomSheet(
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Accent Color", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+                                Text(tr("Accent Color"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -418,7 +421,7 @@ fun CategoryEditorBottomSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
             ) {
                 Text(
-                    text = if (editingCategory == null) "Create Category" else "Save Changes",
+                    text = if (editingCategory == null) tr("Create Category") else tr("Save Changes"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = OnEmerald,
@@ -434,7 +437,7 @@ fun CategoryEditorBottomSheet(
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Delete Category", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow)
+                    Text(tr("Delete Category"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RoseOutflow)
                 }
             }
         }
@@ -442,13 +445,13 @@ fun CategoryEditorBottomSheet(
 
     if (showParentPicker) {
         HierarchicalCategoryPickerSheet(
-            title = "Choose Parent Category",
+            title = tr("Choose Parent Category"),
             categories = allCategories,
             kindFilter = if (editingCategory == null) null else effectiveKind,
             selectedIds = listOfNotNull(parentId).toSet(),
             excludedIds = excludedParentIds,
             multiSelect = false,
-            nullOptionLabel = "Top-Level Category (Root)",
+            nullOptionLabel = tr("Top-Level Category (Root)"),
             nullSelected = parentId == null,
             onSelectNull = { parentId = null },
             onSelectSingle = { chosenParent ->
@@ -545,19 +548,19 @@ fun CategoryDeleteSafeguardSheet(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Delete \"${cat.name}\"?", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("Delete \"%s\"?", cat.name), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     Text(
                         text = buildString {
                             val parts = mutableListOf<String>()
                             if (impact.totalDescendantsCount > 0) {
-                                parts += "${impact.totalDescendantsCount} subcategorie${if (impact.totalDescendantsCount == 1) "" else "s"}"
+                                parts += countOf(impact.totalDescendantsCount, "subcategory", "subcategories")
                             }
                             if (impact.linkedTransactionsCount > 0) {
-                                parts += "${impact.linkedTransactionsCount} transaction${if (impact.linkedTransactionsCount == 1) "" else "s"}"
+                                parts += countOf(impact.linkedTransactionsCount, "transaction")
                             }
                             val configRefs = impact.linkedBudgetsCount + impact.linkedPlannedCount + impact.linkedMagicRulesCount + impact.linkedShoppingListsCount
-                            if (configRefs > 0) parts += "$configRefs budget/rule link${if (configRefs == 1) "" else "s"}"
-                            append(if (parts.isEmpty()) "No subcategories or records depend on this category." else "Impacts ${parts.joinToString(", ")}.")
+                            if (configRefs > 0) parts += countOf(configRefs, "budget or rule link")
+                            append(if (parts.isEmpty()) tr("No subcategories or records depend on this category.") else tr("Impacts %s.", parts.joinToString(", ")))
                         },
                         fontSize = 12.sp,
                         color = MutedSlate,
@@ -572,7 +575,7 @@ fun CategoryDeleteSafeguardSheet(
                     border = BorderStroke(1.dp, BorderSubtle),
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Subcategories (${impact.totalDescendantsCount})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                        Text(tr("Subcategories (%s)", impact.totalDescendantsCount), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -585,16 +588,16 @@ fun CategoryDeleteSafeguardSheet(
                                 colors = RadioButtonDefaults.colors(selectedColor = EmeraldPrimary),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Move subcategories to another parent", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                                Text("Keeps child categories & hierarchy intact", fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Move subcategories to another parent"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                                Text(tr("Keeps child categories & hierarchy intact"), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                         if (childStrategy == LedgerDatabase.ChildDeleteStrategy.MOVE_CHILDREN_TO_PARENT_OR_TARGET) {
                             HierarchicalCategorySelectorField(
-                                label = "Destination Parent",
+                                label = tr("Destination Parent"),
                                 selectedCategoryId = moveChildrenTargetId,
                                 allCategories = activeAll.filter { it.id !in excludedSubtree },
-                                nullOptionLabel = "Top-Level Category",
+                                nullOptionLabel = tr("Top-Level Category"),
                                 onClick = { pickingMoveTarget = true },
                             )
                         }
@@ -610,8 +613,8 @@ fun CategoryDeleteSafeguardSheet(
                                 colors = RadioButtonDefaults.colors(selectedColor = RoseOutflow),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Delete category & all subcategories", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = RoseOutflow)
-                                Text("Archives the full nested branch", fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Delete category & all subcategories"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = RoseOutflow)
+                                Text(tr("Archives the full nested branch"), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                     }
@@ -625,7 +628,7 @@ fun CategoryDeleteSafeguardSheet(
                     border = BorderStroke(1.dp, BorderSubtle),
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Transactions & Linked Items", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                        Text(tr("Transactions & Linked Items"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                         if (fallbackReplacement != null) {
                             Row(
                                 modifier = Modifier
@@ -639,16 +642,16 @@ fun CategoryDeleteSafeguardSheet(
                                     colors = RadioButtonDefaults.colors(selectedColor = EmeraldPrimary),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Reassign records & budgets to another category", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                                    Text("Updates existing transactions, budgets, rules & lists cleanly", fontSize = 11.sp, color = MutedSlate)
+                                    Text(tr("Reassign records & budgets to another category"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                                    Text(tr("Updates existing transactions, budgets, rules & lists cleanly"), fontSize = 11.sp, color = MutedSlate)
                                 }
                             }
                             if (usageStrategy == LedgerDatabase.UsageDeleteStrategy.REASSIGN_TO_TARGET) {
                                 HierarchicalCategorySelectorField(
-                                    label = "Replacement Category",
+                                    label = tr("Replacement Category"),
                                     selectedCategoryId = reassignTargetId,
                                     allCategories = activeAll.filter { it.id !in excludedSubtree },
-                                    nullOptionLabel = "Choose replacement",
+                                    nullOptionLabel = tr("Choose replacement"),
                                     onClick = { pickingReassignTarget = true },
                                 )
                             }
@@ -665,8 +668,8 @@ fun CategoryDeleteSafeguardSheet(
                                 colors = RadioButtonDefaults.colors(selectedColor = EmeraldPrimary),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Preserve historical transaction labels", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                                Text("Past records keep \"${cat.name}\" for accurate history", fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Preserve historical transaction labels"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
+                                Text(tr("Past records keep \"%s\" for accurate history", cat.name), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                     }
@@ -683,7 +686,7 @@ fun CategoryDeleteSafeguardSheet(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, BorderSubtle),
                 ) {
-                    Text("Cancel", color = SlateInk, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Cancel"), color = SlateInk, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     enabled = usageStrategy != LedgerDatabase.UsageDeleteStrategy.REASSIGN_TO_TARGET || reassignTargetId != null,
@@ -699,7 +702,7 @@ fun CategoryDeleteSafeguardSheet(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
                 ) {
-                    Text("Delete", color = OnRose, fontWeight = FontWeight.Bold)
+                    Text(tr("Delete"), color = OnRose, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -707,13 +710,13 @@ fun CategoryDeleteSafeguardSheet(
 
     if (pickingMoveTarget) {
         HierarchicalCategoryPickerSheet(
-            title = "Move Subcategories To",
+            title = tr("Move Subcategories To"),
             categories = activeAll,
             kindFilter = cat.kind,
             selectedIds = listOfNotNull(moveChildrenTargetId).toSet(),
             excludedIds = excludedSubtree,
             multiSelect = false,
-            nullOptionLabel = "Top-Level Category (Root)",
+            nullOptionLabel = tr("Top-Level Category (Root)"),
             nullSelected = moveChildrenTargetId == null,
             onSelectNull = { moveChildrenTargetId = null },
             onSelectSingle = { moveChildrenTargetId = it.id },
@@ -723,7 +726,7 @@ fun CategoryDeleteSafeguardSheet(
 
     if (pickingReassignTarget) {
         HierarchicalCategoryPickerSheet(
-            title = "Reassign Linked Items To",
+            title = tr("Reassign Linked Items To"),
             categories = activeAll,
             kindFilter = cat.kind,
             selectedIds = listOfNotNull(reassignTargetId).toSet(),
@@ -745,18 +748,18 @@ private fun SpendingPrioritySelector(
 ) {
     val current = SpendingPriority.fromKey(selected)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("How essential is it?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+        Text(tr("How essential is it?"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = current == null,
                 onClick = { onSelect("") },
-                label = { Text("Automatic", fontSize = 13.sp) },
+                label = { Text(tr("Automatic"), fontSize = 13.sp) },
             )
             SpendingPriority.entries.forEach { option ->
                 FilterChip(
                     selected = current == option,
                     onClick = { onSelect(option.key) },
-                    label = { Text(option.label, fontSize = 13.sp) },
+                    label = { Text(tr(option.label), fontSize = 13.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = EmeraldSoft,
                         selectedLabelColor = EmeraldDark,
@@ -766,8 +769,8 @@ private fun SpendingPrioritySelector(
         }
         Text(
             text = current?.hint
-                ?: inherited?.let { "Follows its parent: ${it.label}" }
-                ?: "Essential categories count as needs and the rest as wants.",
+                ?: inherited?.let { tr("Follows its parent: %s", tr(it.label)) }
+                ?: tr("Essential categories count as needs and the rest as wants."),
             fontSize = 12.sp,
             color = MutedSlate,
         )

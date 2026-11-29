@@ -1,6 +1,9 @@
 package com.ledgerflow.app.data.local
 
 import android.content.Context
+import com.ledgerflow.app.domain.StatementBalance
+import com.ledgerflow.app.domain.BillSplit
+import com.ledgerflow.app.domain.FriendShare
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -13,6 +16,7 @@ import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ParsedShoppingItem
+import com.ledgerflow.app.domain.PlannedSchedule
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
 import com.ledgerflow.app.domain.VoiceShoppingParser
 import java.util.Locale
@@ -66,6 +70,10 @@ enum class ClearDataSection(
     SHOPPING_LISTS(
         title = "Shopping Lists & Items",
         subtitle = "Checklists, item quantities & estimated prices",
+    ),
+    REMINDERS(
+        title = "Important Dates",
+        subtitle = "Reminders for payments, renewals and deadlines",
     );
 
     companion object {
@@ -101,8 +109,10 @@ data class ClearSelectedDataResult(
         SavingsGoalEntity::class,
         ShoppingListEntity::class,
         ShoppingItemEntity::class,
+        ReminderEntity::class,
+        NudgeLogEntity::class,
     ],
-    version = 7,
+    version = 9,
     exportSchema = true,
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -117,6 +127,8 @@ abstract class LedgerDatabase : RoomDatabase() {
     abstract fun savingsGoalDao(): SavingsGoalDao
     abstract fun shoppingListDao(): ShoppingListDao
     abstract fun shoppingItemDao(): ShoppingItemDao
+    abstract fun reminderDao(): ReminderDao
+    abstract fun nudgeLogDao(): NudgeLogDao
 
     /**
      * Atomically saves a transaction and adjusts the affected account balance(s)
@@ -127,6 +139,9 @@ abstract class LedgerDatabase : RoomDatabase() {
             val previous = transactionDao().getById(tx.id)
                 ?.takeIf { it.deletedAtEpochMs == null }
                 ?.let { withAppliedAmounts(it) }
+            // Debts and goals are re-derived from their records, so note what they hold first.
+            val touchesLinks = tx.linkId.isNotBlank() || previous?.linkId?.isNotBlank() == true
+            if (touchesLinks) ensureLinkedBases()
             // An edit that moves no money keeps the amounts applied originally, whatever rates are now.
             val sameMoney = previous != null &&
                 previous.amountMinor == tx.amountMinor && previous.currency == tx.currency &&
@@ -140,6 +155,7 @@ abstract class LedgerDatabase : RoomDatabase() {
             previous?.let { applyBalance(it, signMultiplier = -1) }
             transactionDao().upsert(prepared)
             if (prepared.deletedAtEpochMs == null) applyBalance(prepared, signMultiplier = 1)
+            if (touchesLinks) refreshLinkedRecords()
         }
     }
 
@@ -148,10 +164,11 @@ abstract class LedgerDatabase : RoomDatabase() {
             val existing = transactionDao().getById(txId) ?: return@withTransaction
             if (existing.deletedAtEpochMs != null) return@withTransaction
             val applied = withAppliedAmounts(existing)
+            if (existing.linkId.isNotBlank()) ensureLinkedBases()
             val keepSyncDirty = existing.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW
             transactionDao().upsert(applied.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = keepSyncDirty))
             applyBalance(applied, signMultiplier = -1)
-            adjustLinkedRecord(existing, magnitudeDeltaMinor = -abs(existing.amountMinor), nowMs = nowMs)
+            if (existing.linkId.isNotBlank()) refreshLinkedRecords()
         }
     }
 
@@ -162,65 +179,194 @@ abstract class LedgerDatabase : RoomDatabase() {
         nowMs: Long,
     ): TransactionEntity {
         if (before.linkId.isBlank()) return after
-        if (after.txType != before.txType) {
-            // Turned into a different kind of movement: it no longer pays off or funds anything.
-            adjustLinkedRecord(before, magnitudeDeltaMinor = -abs(before.amountMinor), nowMs = nowMs)
-            return after.copy(linkType = "", linkId = "")
-        }
-        val delta = FxConverter.convertMinor(abs(after.amountMinor), after.currency, before.currency) -
-            abs(before.amountMinor)
-        if (before.linkType != TransactionEntity.LINK_DEBT_OPEN) {
-            adjustLinkedRecord(before, magnitudeDeltaMinor = delta, nowMs = nowMs)
-        } else if (delta != 0L) {
-            debtDao().getById(before.linkId)?.takeIf { it.deletedAtEpochMs == null }?.let { debt ->
-                val change = FxConverter.convertMinor(delta, before.currency, debt.currency)
-                val total = (debt.totalAmountMinor + change).coerceAtLeast(0L)
-                val remaining = (debt.remainingAmountMinor + change).coerceIn(0L, total)
-                debtDao().upsert(
-                    debt.copy(
-                        totalAmountMinor = total,
-                        remainingAmountMinor = remaining,
-                        status = if (remaining == 0L) "CLOSED" else "ACTIVE",
-                        updatedAtEpochMs = nowMs,
-                        pendingSync = true,
-                    )
-                )
-            }
+        ensureLinkedBases()
+        // Turned into a different kind of movement: it no longer pays off or funds anything.
+        if (after.txType != before.txType) return after.copy(linkType = "", linkId = "")
+        if (before.linkType == TransactionEntity.LINK_DEBT_OPEN &&
+            (after.amountMinor != before.amountMinor || after.currency != before.currency)
+        ) {
+            setDebtTotalLocked(before.linkId, after, nowMs)
         }
         return after
     }
 
-    /** Keeps a debt or savings goal in step when the money movement behind it changes or goes away. */
-    private suspend fun adjustLinkedRecord(tx: TransactionEntity, magnitudeDeltaMinor: Long, nowMs: Long) {
-        if (tx.linkId.isBlank() || magnitudeDeltaMinor == 0L) return
-        when (tx.linkType) {
-            TransactionEntity.LINK_DEBT_REPAYMENT -> {
-                val debt = debtDao().getById(tx.linkId)?.takeIf { it.deletedAtEpochMs == null } ?: return
-                val delta = FxConverter.convertMinor(magnitudeDeltaMinor, tx.currency, debt.currency)
-                val remaining = (debt.remainingAmountMinor - delta).coerceIn(0L, debt.totalAmountMinor)
-                debtDao().upsert(
-                    debt.copy(
-                        remainingAmountMinor = remaining,
-                        status = if (remaining == 0L) "CLOSED" else "ACTIVE",
+    /** The record that opened a debt says how much it is for. */
+    private suspend fun setDebtTotalLocked(debtId: String, opening: TransactionEntity, nowMs: Long) {
+        val debt = debtDao().getById(debtId)?.takeIf { it.deletedAtEpochMs == null } ?: return
+        val total = FxConverter.convertMinor(abs(opening.amountMinor), opening.currency, debt.currency)
+        if (total != debt.totalAmountMinor) {
+            debtDao().upsert(debt.copy(totalAmountMinor = total, updatedAtEpochMs = nowMs, pendingSync = true))
+        }
+    }
+
+    private fun linkedSum(rows: List<TransactionEntity>?, currency: String): Long =
+        rows.orEmpty().sumOf { FxConverter.convertMinor(abs(it.amountMinor), it.currency, currency) }
+
+    private suspend fun linkedRows(linkType: String): Map<String, List<TransactionEntity>> =
+        transactionDao().getLinked().filter { it.linkType == linkType }.groupBy { it.linkId }
+
+    /**
+     * Works out, once, how much of each debt and goal is not explained by ledger records. It must run
+     * before a linked record changes, while the stored figures still match the records.
+     */
+    suspend fun ensureLinkedBases() {
+        withTransaction {
+            val debts = debtDao().getAllActive().filter { it.unlinkedPaidMinor == null }
+            if (debts.isNotEmpty()) {
+                val repaid = linkedRows(TransactionEntity.LINK_DEBT_REPAYMENT)
+                debts.forEach { debt ->
+                    val paid = debt.totalAmountMinor - debt.remainingAmountMinor
+                    val unlinked = (paid - linkedSum(repaid[debt.id], debt.currency)).coerceAtLeast(0L)
+                    debtDao().upsert(debt.copy(unlinkedPaidMinor = unlinked))
+                }
+            }
+            val goals = savingsGoalDao().getAllActive().filter { it.unlinkedSavedMinor == null }
+            if (goals.isNotEmpty()) {
+                val contributed = linkedRows(TransactionEntity.LINK_GOAL)
+                goals.forEach { goal ->
+                    val unlinked = goal.savedAmountMinor - linkedSum(contributed[goal.id], goal.currency)
+                    savingsGoalDao().upsert(goal.copy(unlinkedSavedMinor = unlinked))
+                }
+            }
+        }
+    }
+
+    /**
+     * Sets every debt's remaining amount and every goal's saved amount from the records behind it, so
+     * edits, deletions and changes arriving from another phone can never leave them behind.
+     */
+    suspend fun refreshLinkedRecords() {
+        withTransaction {
+            ensureLinkedBases()
+            val repaid = linkedRows(TransactionEntity.LINK_DEBT_REPAYMENT)
+            debtDao().getAllActive().forEach { debt ->
+                val paid = (debt.unlinkedPaidMinor ?: 0L) + linkedSum(repaid[debt.id], debt.currency)
+                val remaining = (debt.totalAmountMinor - paid).coerceIn(0L, debt.totalAmountMinor.coerceAtLeast(0L))
+                val status = if (remaining == 0L) "CLOSED" else "ACTIVE"
+                if (remaining != debt.remainingAmountMinor || status != debt.status) {
+                    debtDao().upsert(debt.copy(remainingAmountMinor = remaining, status = status, pendingSync = true))
+                }
+            }
+            val contributed = linkedRows(TransactionEntity.LINK_GOAL)
+            savingsGoalDao().getAllActive().forEach { goal ->
+                val saved = ((goal.unlinkedSavedMinor ?: 0L) + linkedSum(contributed[goal.id], goal.currency))
+                    .coerceAtLeast(0L)
+                val status = goalStatus(saved, goal.targetAmountMinor, goal.status)
+                if (saved != goal.savedAmountMinor || status != goal.status) {
+                    savingsGoalDao().upsert(goal.copy(savedAmountMinor = saved, status = status, pendingSync = true))
+                }
+            }
+        }
+    }
+
+    private fun goalStatus(saved: Long, target: Long, current: String): String = when {
+        target > 0L && saved >= target -> "REACHED"
+        current == "REACHED" -> "ACTIVE"
+        else -> current
+    }
+
+    /** Applies totals changed by opening records that arrived from another phone. */
+    suspend fun applyDebtOpeningChanges(previousAmounts: Map<String, Long>, nowMs: Long) {
+        withTransaction {
+            transactionDao().getLinked()
+                .filter { it.linkType == TransactionEntity.LINK_DEBT_OPEN }
+                .filter { previousAmounts[it.id]?.let { before -> before != it.amountMinor } == true }
+                .forEach { setDebtTotalLocked(it.linkId, it, nowMs) }
+        }
+    }
+
+    suspend fun debtOpeningAmounts(): Map<String, Long> = transactionDao().getLinked()
+        .filter { it.linkType == TransactionEntity.LINK_DEBT_OPEN }
+        .associate { it.id to it.amountMinor }
+
+    /** Before linked records are cleared, what they paid or saved is kept on the debt or goal itself. */
+    private suspend fun keepLinkedAmountsLocked(clearedIds: Set<String>) {
+        ensureLinkedBases()
+        val cleared = transactionDao().getLinked().filter { it.id in clearedIds }
+        val repaid = cleared.filter { it.linkType == TransactionEntity.LINK_DEBT_REPAYMENT }.groupBy { it.linkId }
+        debtDao().getAllActive().filter { it.id in repaid }.forEach {
+            val unlinked = (it.unlinkedPaidMinor ?: 0L) + linkedSum(repaid[it.id], it.currency)
+            debtDao().upsert(it.copy(unlinkedPaidMinor = unlinked))
+        }
+        val saved = cleared.filter { it.linkType == TransactionEntity.LINK_GOAL }.groupBy { it.linkId }
+        savingsGoalDao().getAllActive().filter { it.id in saved }.forEach {
+            val unlinked = (it.unlinkedSavedMinor ?: 0L) + linkedSum(saved[it.id], it.currency)
+            savingsGoalDao().upsert(it.copy(unlinkedSavedMinor = unlinked))
+        }
+    }
+
+    enum class DebtUpdateResult { SAVED, MISSING, DIRECTION_LOCKED }
+
+    /** Edits a debt together with the money movement that opened it. */
+    suspend fun updateDebtAtomic(
+        debtId: String,
+        personName: String,
+        direction: String,
+        totalAmountMinor: Long,
+        accountId: String?,
+        dueAtEpochMs: Long?,
+        note: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): DebtUpdateResult = withTransaction {
+        ensureLinkedBases()
+        val existing = debtDao().getById(debtId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction DebtUpdateResult.MISSING
+        val cleanDirection = if (direction.equals("BORROWED", ignoreCase = true)) "BORROWED" else "LENT"
+        val total = abs(totalAmountMinor)
+        // Money already repaid went one way; the debt cannot be turned around underneath it.
+        if (cleanDirection != existing.direction && existing.remainingAmountMinor < existing.totalAmountMinor) {
+            return@withTransaction DebtUpdateResult.DIRECTION_LOCKED
+        }
+        debtDao().upsert(
+            existing.copy(
+                personName = personName.trim(),
+                direction = cleanDirection,
+                totalAmountMinor = total,
+                accountId = accountId,
+                dueAtEpochMs = dueAtEpochMs,
+                note = note.trim(),
+                updatedAtEpochMs = nowMs,
+                pendingSync = true,
+            )
+        )
+        transactionDao().getLinked()
+            .filter { it.linkType == TransactionEntity.LINK_DEBT_OPEN && it.linkId == debtId }
+            .forEach { opening ->
+                val moveTo = accountId?.let { accountDao().getById(it) }?.takeIf { it.deletedAtEpochMs == null }
+                val expense = cleanDirection == "LENT"
+                val magnitude = FxConverter.convertMinor(total, existing.currency, opening.currency)
+                val merchant = if (opening.merchant == debtOpeningTitle(existing.direction, existing.personName)) {
+                    debtOpeningTitle(cleanDirection, personName.trim())
+                } else {
+                    opening.merchant
+                }
+                recordTransactionAtomic(
+                    opening.copy(
+                        accountId = moveTo?.id ?: opening.accountId,
+                        txType = if (expense) "EXPENSE" else "INCOME",
+                        amountMinor = if (expense) -magnitude else magnitude,
+                        merchant = merchant,
                         updatedAtEpochMs = nowMs,
                         pendingSync = true,
                     )
                 )
             }
-            TransactionEntity.LINK_GOAL -> {
-                val goal = savingsGoalDao().getById(tx.linkId)?.takeIf { it.deletedAtEpochMs == null } ?: return
-                val delta = FxConverter.convertMinor(magnitudeDeltaMinor, tx.currency, goal.currency)
-                val saved = (goal.savedAmountMinor + delta).coerceAtLeast(0L)
-                val status = when {
-                    goal.targetAmountMinor > 0L && saved >= goal.targetAmountMinor -> "REACHED"
-                    goal.status == "REACHED" -> "ACTIVE"
-                    else -> goal.status
-                }
-                savingsGoalDao().upsert(
-                    goal.copy(savedAmountMinor = saved, status = status, updatedAtEpochMs = nowMs, pendingSync = true)
-                )
-            }
-        }
+        refreshLinkedRecords()
+        DebtUpdateResult.SAVED
+    }
+
+    private fun debtOpeningTitle(direction: String, person: String): String =
+        if (direction == "LENT") "Lent to $person" else "Borrowed from $person"
+
+    /** Saves an edited goal. The saved amount the user typed becomes the truth. */
+    suspend fun updateSavingsGoalAtomic(edited: SavingsGoalEntity): Boolean = withTransaction {
+        ensureLinkedBases()
+        val existing = savingsGoalDao().getById(edited.id)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction false
+        val linked = linkedSum(linkedRows(TransactionEntity.LINK_GOAL)[existing.id], existing.currency)
+        savingsGoalDao().upsert(edited.copy(unlinkedSavedMinor = edited.savedAmountMinor - linked, pendingSync = true))
+        refreshLinkedRecords()
+        true
     }
 
     /** Returns [tx] with the per-account amounts filled in, converting now only if none were stored. */
@@ -288,6 +434,39 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
             if (changed.isNotEmpty()) accountDao().upsertAll(changed)
         }
+    }
+
+    /**
+     * Backups made by earlier versions left out removed accounts that still had records. Such records
+     * get their account back, as a removed one, so they stay named and editable. The row is stamped as
+     * never edited, so a real copy from the cloud always replaces it.
+     */
+    suspend fun restoreMissingAccounts(): Int = withTransaction {
+        val known = accountDao().getAllIncludingDeleted().mapTo(HashSet()) { it.id }
+        val missing = LinkedHashMap<String, TransactionEntity>()
+        transactionDao().getAllActive().forEach { tx ->
+            listOfNotNull(tx.accountId.takeIf { it.isNotBlank() }, tx.transferAccountId?.takeIf { it.isNotBlank() })
+                .filter { it !in known }
+                .forEach { missing.putIfAbsent(it, tx) }
+        }
+        if (missing.isNotEmpty()) {
+            accountDao().upsertAll(
+                missing.map { (id, tx) ->
+                    AccountEntity(
+                        id = id,
+                        name = "Removed account",
+                        accountType = "CHECKING",
+                        currency = tx.currency,
+                        createdAtEpochMs = tx.occurredAtEpochMs,
+                        updatedAtEpochMs = 0L,
+                        deletedAtEpochMs = tx.occurredAtEpochMs,
+                        pendingSync = false,
+                    )
+                }
+            )
+            ensureOpeningBalances()
+        }
+        missing.size
     }
 
     suspend fun inspectAccountDeletionImpact(accountId: String): AccountDeletionImpact? = withTransaction {
@@ -386,6 +565,52 @@ abstract class LedgerDatabase : RoomDatabase() {
         true
     }
 
+    /** Saves or edits a reminder. The day of month is remembered so short months do not move it. */
+    suspend fun saveReminderAtomic(reminder: ReminderEntity, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (reminder.title.isBlank()) return false
+        withTransaction {
+            val existing = reminderDao().getById(reminder.id)
+            reminderDao().upsert(
+                reminder.copy(
+                    title = reminder.title.trim(),
+                    note = reminder.note.trim(),
+                    amountMinor = abs(reminder.amountMinor),
+                    anchorDay = AnalyticsCalculator.dayOfMonth(reminder.dueAtEpochMs),
+                    completedAtEpochMs = null,
+                    createdAtEpochMs = existing?.createdAtEpochMs ?: nowMs,
+                    updatedAtEpochMs = nowMs,
+                )
+            )
+        }
+        return true
+    }
+
+    /**
+     * Marks the current due date of a reminder as dealt with: a one-off is finished, a repeating one
+     * moves to its next date.
+     */
+    suspend fun completeReminderAtomic(id: String, nowMs: Long = System.currentTimeMillis()): Boolean = withTransaction {
+        val item = reminderDao().getById(id)
+            ?.takeIf { it.deletedAtEpochMs == null && it.completedAtEpochMs == null }
+            ?: return@withTransaction false
+        val updated = if (item.repeat == ReminderEntity.REPEAT_NONE) {
+            item.copy(completedAtEpochMs = nowMs, updatedAtEpochMs = nowMs)
+        } else {
+            item.copy(
+                dueAtEpochMs = AnalyticsCalculator.advanceDueDate(item.dueAtEpochMs, item.repeat, item.anchorDay),
+                updatedAtEpochMs = nowMs,
+            )
+        }
+        reminderDao().upsert(updated)
+        true
+    }
+
+    suspend fun deleteReminderAtomic(id: String, nowMs: Long = System.currentTimeMillis()): Boolean = withTransaction {
+        val item = reminderDao().getById(id) ?: return@withTransaction false
+        reminderDao().upsert(item.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs))
+        true
+    }
+
     /** Whether this device holds anything the user entered, beyond first-launch starter rows. */
     suspend fun hasUserData(): Boolean = withTransaction {
         transactionDao().getAllActive().isNotEmpty() ||
@@ -396,6 +621,7 @@ abstract class LedgerDatabase : RoomDatabase() {
             plannedPaymentDao().getAllActive().isNotEmpty() ||
             holdingDao().getAllActive().isNotEmpty() ||
             magicRuleDao().getAllActive().isNotEmpty() ||
+            reminderDao().getAllActive().isNotEmpty() ||
             accountDao().getAllActive().any { it.id !in SeedData.fixedStarterIds || it.balanceMinor != 0L } ||
             categoryDao().getAllIncludingDeleted().any {
                 it.id !in SeedData.fixedStarterIds || it.updatedAtEpochMs != it.createdAtEpochMs
@@ -661,8 +887,15 @@ abstract class LedgerDatabase : RoomDatabase() {
                 ?: return@withTransaction false
             val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
             val signedAmount = if (normType == "EXPENSE") -abs(item.amountMinor) else abs(item.amountMinor)
+            // The id names this occurrence, so another phone's auto-pay cannot record it a second time.
+            val occurrenceId = plannedOccurrenceId(item.id, item.nextDueAtEpochMs)
+            val recorded = transactionDao().getById(occurrenceId)
+            if (recorded != null && recorded.deletedAtEpochMs == null) {
+                moveToNextDueLocked(item, nowMs)
+                return@withTransaction true
+            }
             val tx = TransactionEntity(
-                id = UUID.randomUUID().toString(),
+                id = if (recorded == null) occurrenceId else UUID.randomUUID().toString(),
                 accountId = targetAccount.id,
                 categoryId = item.categoryId,
                 txType = normType,
@@ -678,19 +911,26 @@ abstract class LedgerDatabase : RoomDatabase() {
                 pendingSync = true,
             )
             recordTransactionAtomic(tx)
-            plannedPaymentDao().upsert(
-                item.copy(
-                    nextDueAtEpochMs = advanceDueDateEpochMs(
-                        item.nextDueAtEpochMs, item.cadence, AnalyticsCalculator.anchorDayOf(item),
-                    ),
-                    anchorDay = AnalyticsCalculator.anchorDayOf(item),
-                    updatedAtEpochMs = nowMs,
-                    pendingSync = true,
-                )
-            )
+            moveToNextDueLocked(item, nowMs)
             true
         }
     }
+
+    private suspend fun moveToNextDueLocked(item: PlannedPaymentEntity, nowMs: Long) {
+        plannedPaymentDao().upsert(
+            item.copy(
+                nextDueAtEpochMs = advanceDueDateEpochMs(
+                    item.nextDueAtEpochMs, item.cadence, AnalyticsCalculator.anchorDayOf(item),
+                ),
+                anchorDay = AnalyticsCalculator.anchorDayOf(item),
+                updatedAtEpochMs = nowMs,
+                pendingSync = true,
+            )
+        )
+    }
+
+    private fun plannedOccurrenceId(plannedId: String, dueMs: Long): String =
+        UUID.nameUUIDFromBytes("autopay:$plannedId:$dueMs".toByteArray()).toString()
 
     suspend fun skipPlannedPaymentAtomic(
         plannedId: String,
@@ -724,50 +964,28 @@ abstract class LedgerDatabase : RoomDatabase() {
             for (item in activePlanned) {
                 if (item.deletedAtEpochMs != null || !item.autoPay || item.amountMinor <= 0L) continue
                 if (item.nextDueAtEpochMs > nowMs) continue
-                if (isPlannedAccountRemoved(item)) {
-                    // Never charge a different account than the one chosen: wait for the user.
-                    plannedPaymentDao().upsert(item.copy(autoPay = false, updatedAtEpochMs = nowMs, pendingSync = true))
+                val account = ownAccountOfPlanned(item)
+                if (account == null) {
+                    // Never charge a different account than the one chosen: wait for the user. Automatic
+                    // changes are stamped just after what they were based on, so that anything a person
+                    // did meanwhile on another phone wins.
+                    plannedPaymentDao().upsert(
+                        item.copy(autoPay = false, updatedAtEpochMs = item.updatedAtEpochMs + 1L, pendingSync = true)
+                    )
                     continue
                 }
-                val targetAccount = resolveActiveAccountForPlannedLocked(item.accountId, null) ?: continue
-                val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
-                val signedAmount = if (normType == "EXPENSE") -abs(item.amountMinor) else abs(item.amountMinor)
-
-                var dueCursor = item.nextDueAtEpochMs
-                var steps = 0
-                while (dueCursor <= nowMs && steps < MAX_AUTOPAY_CATCHUP_STEPS) {
-                    val txId = UUID.nameUUIDFromBytes("autopay:${item.id}:$dueCursor".toByteArray()).toString()
-                    val existingTx = transactionDao().getById(txId)
-                    if (existingTx == null) {
-                        val tx = TransactionEntity(
-                            id = txId,
-                            accountId = targetAccount.id,
-                            categoryId = item.categoryId,
-                            txType = normType,
-                            amountMinor = signedAmount,
-                            currency = item.currency,
-                            merchant = item.title,
-                            note = "Auto-paid ${item.cadence.lowercase()} ${if (normType == "INCOME") "income" else "bill"}",
-                            sourceTag = "PLANNED",
-                            autoRuleApplied = true,
-                            occurredAtEpochMs = dueCursor,
-                            createdAtEpochMs = nowMs,
-                            updatedAtEpochMs = nowMs,
-                            pendingSync = true,
-                        )
-                        recordTransactionAtomic(tx)
+                val due = PlannedSchedule.due(item, nowMs)
+                if (due.size > PlannedSchedule.AUTO_POST_LIMIT) continue
+                due.forEach { dueMs ->
+                    if (postPlannedOccurrenceLocked(item, account, dueMs, createdAtMs = nowMs, updatedAtMs = dueMs, automatic = true)) {
                         postedCount++
                     }
-                    val nextDue = advanceDueDateEpochMs(dueCursor, item.cadence, AnalyticsCalculator.anchorDayOf(item))
-                    if (nextDue <= dueCursor) break
-                    dueCursor = nextDue
-                    steps++
                 }
                 plannedPaymentDao().upsert(
                     item.copy(
-                        nextDueAtEpochMs = dueCursor,
+                        nextDueAtEpochMs = PlannedSchedule.nextAfter(item, nowMs),
                         anchorDay = AnalyticsCalculator.anchorDayOf(item),
-                        updatedAtEpochMs = nowMs,
+                        updatedAtEpochMs = item.updatedAtEpochMs + 1L,
                         pendingSync = true,
                     )
                 )
@@ -776,8 +994,93 @@ abstract class LedgerDatabase : RoomDatabase() {
         }
     }
 
-    private suspend fun isPlannedAccountRemoved(item: PlannedPaymentEntity): Boolean =
-        item.accountId?.takeIf { it.isNotBlank() }?.let { accountDao().getById(it) }?.deletedAtEpochMs != null
+    /**
+     * Records one occurrence under an id derived from the bill and its due moment, so no two phones or
+     * calls can record it twice. Returns false when it already exists, even as a deleted record.
+     */
+    private suspend fun postPlannedOccurrenceLocked(
+        item: PlannedPaymentEntity,
+        account: AccountEntity,
+        dueMs: Long,
+        createdAtMs: Long,
+        updatedAtMs: Long,
+        automatic: Boolean,
+    ): Boolean {
+        val txId = plannedOccurrenceId(item.id, dueMs)
+        if (transactionDao().getById(txId) != null) return false
+        val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
+        val kind = if (normType == "INCOME") "income" else "bill"
+        recordTransactionAtomic(
+            TransactionEntity(
+                id = txId,
+                accountId = account.id,
+                categoryId = item.categoryId,
+                txType = normType,
+                amountMinor = if (normType == "EXPENSE") -abs(item.amountMinor) else abs(item.amountMinor),
+                currency = item.currency,
+                merchant = item.title,
+                note = "${if (automatic) "Auto-paid" else "Planned"} ${item.cadence.lowercase()} $kind",
+                sourceTag = "PLANNED",
+                autoRuleApplied = true,
+                occurredAtEpochMs = dueMs,
+                createdAtEpochMs = createdAtMs,
+                updatedAtEpochMs = updatedAtMs,
+                pendingSync = true,
+            )
+        )
+        return true
+    }
+
+    /**
+     * Records every occurrence due by [nowMs] because the user asked for it. Returns how many were
+     * recorded; nothing happens when the bill has no usable account of its own.
+     */
+    suspend fun recordWaitingPlannedAtomic(
+        plannedId: String,
+        nowMs: Long = System.currentTimeMillis(),
+        enableAutoPay: Boolean = false,
+    ): Int = withTransaction {
+        val item = plannedPaymentDao().getById(plannedId)
+            ?.takeIf { it.deletedAtEpochMs == null && it.amountMinor > 0L }
+            ?: return@withTransaction 0
+        val account = ownAccountOfPlanned(item) ?: return@withTransaction 0
+        val posted = PlannedSchedule.due(item, nowMs).count { dueMs ->
+            postPlannedOccurrenceLocked(item, account, dueMs, createdAtMs = nowMs, updatedAtMs = nowMs, automatic = false)
+        }
+        moveBeyondLocked(item, nowMs, enableAutoPay)
+        posted
+    }
+
+    /** Moves a bill past everything due by [nowMs] without recording any money. */
+    suspend fun skipWaitingPlannedAtomic(
+        plannedId: String,
+        nowMs: Long = System.currentTimeMillis(),
+        enableAutoPay: Boolean = false,
+    ): Boolean = withTransaction {
+        val item = plannedPaymentDao().getById(plannedId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction false
+        if (enableAutoPay && ownAccountOfPlanned(item) == null) return@withTransaction false
+        moveBeyondLocked(item, nowMs, enableAutoPay)
+        true
+    }
+
+    private suspend fun moveBeyondLocked(item: PlannedPaymentEntity, nowMs: Long, enableAutoPay: Boolean) {
+        plannedPaymentDao().upsert(
+            item.copy(
+                nextDueAtEpochMs = PlannedSchedule.nextAfter(item, nowMs),
+                anchorDay = AnalyticsCalculator.anchorDayOf(item),
+                autoPay = item.autoPay || enableAutoPay,
+                updatedAtEpochMs = nowMs,
+                pendingSync = true,
+            )
+        )
+    }
+
+    /** The account chosen for this bill, if it still exists. */
+    private suspend fun ownAccountOfPlanned(item: PlannedPaymentEntity): AccountEntity? =
+        item.accountId?.takeIf { it.isNotBlank() }
+            ?.let { accountDao().getById(it) }
+            ?.takeIf { it.deletedAtEpochMs == null }
 
     /** The bill's own account, or a default for a bill that never had one. */
     private suspend fun resolveActiveAccountForPlannedLocked(
@@ -815,6 +1118,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 remainingAmountMinor = abs(debt.remainingAmountMinor).coerceIn(0L, cleanMag),
                 accountId = resolvedAccount?.id,
                 status = if (debt.remainingAmountMinor <= 0L) "CLOSED" else "ACTIVE",
+                unlinkedPaidMinor = cleanMag - abs(debt.remainingAmountMinor).coerceIn(0L, cleanMag),
             )
             debtDao().upsert(normalizedDebt)
 
@@ -850,6 +1154,114 @@ abstract class LedgerDatabase : RoomDatabase() {
     }
 
     /**
+     * A bill the user paid for a group: their own share is spending and every friend's share is money
+     * lent to that friend, all from the same account and all or nothing.
+     */
+    suspend fun splitBillAtomic(
+        title: String,
+        accountId: String,
+        categoryId: String?,
+        totalMinor: Long,
+        myShareMinor: Long,
+        friends: List<FriendShare>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (BillSplit.problem(totalMinor, myShareMinor, friends) != null) return false
+        return withTransaction {
+            val account = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+                ?: return@withTransaction false
+            val what = title.trim().ifBlank { "Shared bill" }
+            if (myShareMinor > 0L) {
+                recordTransactionAtomic(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        accountId = account.id,
+                        categoryId = categoryId,
+                        categoryIdsCsv = categoryId.orEmpty(),
+                        txType = "EXPENSE",
+                        amountMinor = -myShareMinor,
+                        currency = account.currency,
+                        merchant = what,
+                        note = "My share of a split bill",
+                        sourceTag = "MANUAL",
+                        occurredAtEpochMs = nowMs,
+                        createdAtEpochMs = nowMs,
+                        updatedAtEpochMs = nowMs,
+                        pendingSync = true,
+                    )
+                )
+            }
+            friends.forEach { friend ->
+                val added = createDebtAtomic(
+                    DebtEntity(
+                        id = UUID.randomUUID().toString(),
+                        personName = friend.name.trim(),
+                        direction = "LENT",
+                        totalAmountMinor = friend.amountMinor,
+                        remainingAmountMinor = friend.amountMinor,
+                        currency = account.currency,
+                        accountId = account.id,
+                        note = "Split: $what",
+                        createdAtEpochMs = nowMs,
+                        updatedAtEpochMs = nowMs,
+                    ),
+                    createInitialTransaction = true,
+                )
+                check(added) { "A share could not be recorded" }
+            }
+            true
+        }
+    }
+
+    /**
+     * Adds statement entries to one account, all or nothing. [balance] decides whether today's balance
+     * stays, follows the statement's closing figure, or moves by the entries.
+     */
+    suspend fun importStatementAtomic(
+        accountId: String,
+        entries: List<TransactionEntity>,
+        balance: StatementBalance,
+        closingMinor: Long?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int = withTransaction {
+        ensureOpeningBalances()
+        val before = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction 0
+        val mine = entries.filter { it.accountId == accountId }
+        mine.forEach { recordTransactionAtomic(it) }
+        val after = accountDao().getById(accountId) ?: return@withTransaction 0
+        val target = when (balance) {
+            StatementBalance.KEEP -> before.balanceMinor
+            StatementBalance.APPLY -> after.balanceMinor
+            // A card statement prints what is owed as a positive figure.
+            StatementBalance.MATCH_STATEMENT -> closingMinor?.let {
+                if (AccountTypeCatalog.isLiability(after.accountType)) -abs(it) else it
+            } ?: before.balanceMinor
+        }
+        if (target != after.balanceMinor) {
+            accountDao().upsert(
+                after.copy(
+                    balanceMinor = target,
+                    openingBalanceMinor = (after.openingBalanceMinor ?: 0L) + (target - after.balanceMinor),
+                    updatedAtEpochMs = nowMs,
+                    pendingSync = true,
+                )
+            )
+        }
+        mine.size
+    }
+
+    suspend fun setDebtUpiIdAtomic(debtId: String, upiId: String, nowMs: Long = System.currentTimeMillis()) {
+        withTransaction {
+            val existing = debtDao().getById(debtId)?.takeIf { it.deletedAtEpochMs == null }
+                ?: return@withTransaction
+            if (existing.upiId != upiId) {
+                debtDao().upsert(existing.copy(upiId = upiId, updatedAtEpochMs = nowMs, pendingSync = true))
+            }
+        }
+    }
+
+    /**
      * Records a partial or full debt repayment. Auto-closes the debt when remaining hits 0 and
      * optionally records the corresponding inflow/outflow transaction on the chosen account.
      */
@@ -863,20 +1275,21 @@ abstract class LedgerDatabase : RoomDatabase() {
         val rawMag = abs(amountMinor)
         if (rawMag <= 0L) return false
         return withTransaction {
+            ensureLinkedBases()
             val existing = debtDao().getById(debtId) ?: return@withTransaction false
             if (existing.deletedAtEpochMs != null || existing.remainingAmountMinor <= 0L) return@withTransaction false
 
             val applied = rawMag.coerceAtMost(existing.remainingAmountMinor)
             val newRemaining = (existing.remainingAmountMinor - applied).coerceAtLeast(0L)
-            val newStatus = if (newRemaining == 0L) "CLOSED" else "ACTIVE"
             val chosenAcc = (accountId ?: existing.accountId)
                 ?.let { accountDao().getById(it) }
                 ?.takeIf { it.deletedAtEpochMs == null }
+            val recordsMoney = recordTransaction && chosenAcc != null
 
+            // With a ledger record, the record carries the repayment; without one the debt does.
             debtDao().upsert(
                 existing.copy(
-                    remainingAmountMinor = newRemaining,
-                    status = newStatus,
+                    unlinkedPaidMinor = (existing.unlinkedPaidMinor ?: 0L) + if (recordsMoney) 0L else applied,
                     updatedAtEpochMs = nowMs,
                     pendingSync = true,
                 )
@@ -910,6 +1323,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     )
                 )
             }
+            refreshLinkedRecords()
             true
         }
     }
@@ -928,23 +1342,18 @@ abstract class LedgerDatabase : RoomDatabase() {
         val mag = abs(amountMinor)
         if (mag <= 0L) return false
         return withTransaction {
+            ensureLinkedBases()
             val existing = savingsGoalDao().getById(goalId) ?: return@withTransaction false
             if (existing.deletedAtEpochMs != null) return@withTransaction false
 
-            val newSaved = (existing.savedAmountMinor + mag).coerceAtLeast(0L)
-            val newStatus = when {
-                existing.targetAmountMinor > 0L && newSaved >= existing.targetAmountMinor -> "REACHED"
-                existing.status == "REACHED" -> "ACTIVE"
-                else -> existing.status
-            }
             val chosenAcc = (accountId ?: existing.linkedAccountId)
                 ?.let { accountDao().getById(it) }
                 ?.takeIf { it.deletedAtEpochMs == null }
+            val recordsMoney = deductFromAccount && chosenAcc != null
 
             savingsGoalDao().upsert(
                 existing.copy(
-                    savedAmountMinor = newSaved,
-                    status = newStatus,
+                    unlinkedSavedMinor = (existing.unlinkedSavedMinor ?: 0L) + if (recordsMoney) 0L else mag,
                     updatedAtEpochMs = nowMs,
                     pendingSync = true,
                 )
@@ -970,6 +1379,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     )
                 )
             }
+            refreshLinkedRecords()
             true
         }
     }
@@ -1640,6 +2050,8 @@ abstract class LedgerDatabase : RoomDatabase() {
     private suspend fun deleteAllRowsLocked() {
         // Delete child transactions first so Room's FTS4 external-content triggers clean transactions_fts cleanly.
         transactionDao().deleteAll()
+        reminderDao().deleteAll()
+        nudgeLogDao().deleteAll()
         shoppingItemDao().deleteAll()
         shoppingListDao().deleteAll()
         savingsGoalDao().deleteAll()
@@ -1699,6 +2111,10 @@ abstract class LedgerDatabase : RoomDatabase() {
                 shoppingItemDao().deleteAll()
                 shoppingListDao().deleteAll()
             }
+            if (ClearDataSection.REMINDERS in sections) {
+                reminderDao().deleteAll()
+                nudgeLogDao().deleteAll()
+            }
             if (ClearDataSection.BUDGETS in sections) {
                 if (keepDeletionMarkers) budgetDao().markAllDeleted(nowMs) else budgetDao().deleteAll()
             }
@@ -1726,6 +2142,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                     else -> existingTxs.filter { it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW }
                 }
                 val deletedIds = deletedTxs.map { it.id }.toHashSet()
+                // Clearing history does not reopen debts or empty goals.
+                keepLinkedAmountsLocked(deletedIds)
 
                 if (!clearAccounts) {
                     if (clearConfirmed && zeroKeptAccountBalances) {
@@ -1790,7 +2208,10 @@ abstract class LedgerDatabase : RoomDatabase() {
                     val keptPlanned = plannedPaymentDao().getAllActive().filter { it.accountId != null }
                     if (keptPlanned.isNotEmpty()) {
                         plannedPaymentDao().upsertAll(
-                            keptPlanned.map { it.copy(accountId = null, updatedAtEpochMs = nowMs, pendingSync = true) }
+                            keptPlanned.map {
+                                // Without its account a bill must not pay itself from another one.
+                                it.copy(accountId = null, autoPay = false, updatedAtEpochMs = nowMs, pendingSync = true)
+                            }
                         )
                     }
                 }
@@ -1891,6 +2312,28 @@ abstract class LedgerDatabase : RoomDatabase() {
         return ClearSelectedDataResult(selected, fullReset = everything)
     }
 
+    /**
+     * Shopping prices carry no currency of their own and are read in the base currency, so changing
+     * that currency has to convert them.
+     */
+    suspend fun convertShoppingPrices(from: String, to: String, nowMs: Long = System.currentTimeMillis()) {
+        if (from.equals(to, ignoreCase = true)) return
+        withTransaction {
+            val priced = shoppingItemDao().getAllActive().filter { it.estimatedPriceMinor > 0L }
+            if (priced.isNotEmpty()) {
+                shoppingItemDao().upsertAll(
+                    priced.map {
+                        it.copy(
+                            estimatedPriceMinor = FxConverter.convertMinor(it.estimatedPriceMinor, from, to),
+                            updatedAtEpochMs = nowMs,
+                            pendingSync = true,
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     suspend fun alignStarterWalletCurrencyIfEmpty(
         currency: String,
         nowMs: Long = System.currentTimeMillis(),
@@ -1910,7 +2353,6 @@ abstract class LedgerDatabase : RoomDatabase() {
     }
 
     companion object {
-        private const val MAX_AUTOPAY_CATCHUP_STEPS = 24
         private const val NOTIFICATION_UPDATE_WINDOW_MS = 10 * 60_000L
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -1984,6 +2426,33 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE debts ADD COLUMN upiId TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reminders` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `dueAtEpochMs` INTEGER NOT NULL, `repeat` TEXT NOT NULL, " +
+                        "`anchorDay` INTEGER NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, " +
+                        "`accountId` TEXT, `note` TEXT NOT NULL, `remindDaysBefore` INTEGER NOT NULL, " +
+                        "`completedAtEpochMs` INTEGER, `createdAtEpochMs` INTEGER NOT NULL, " +
+                        "`updatedAtEpochMs` INTEGER NOT NULL, `deletedAtEpochMs` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminders_dueAtEpochMs` ON `reminders` (`dueAtEpochMs`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `nudge_log` (`key` TEXT NOT NULL, `sentAtEpochMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`key`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_nudge_log_sentAtEpochMs` ON `nudge_log` (`sentAtEpochMs`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE debts ADD COLUMN unlinkedPaidMinor INTEGER")
+                db.execSQL("ALTER TABLE savings_goals ADD COLUMN unlinkedSavedMinor INTEGER")
+            }
+        }
+
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''")
@@ -2008,7 +2477,10 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "ledgerflow_vault.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+                        MIGRATION_7_8, MIGRATION_8_9,
+                    )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

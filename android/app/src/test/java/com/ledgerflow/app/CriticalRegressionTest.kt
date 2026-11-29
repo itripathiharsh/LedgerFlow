@@ -286,12 +286,17 @@ class CriticalRegressionTest {
     fun wrongPinsAreSlowedDown() {
         vault.setPin("4826")
         val start = 1_000_000L
-        repeat(PinPolicy.FREE_ATTEMPTS - 1) { assertTrue(vault.attemptPin("0000", start) is PinAttempt.Wrong) }
-        val locked = vault.attemptPin("0000", start) as PinAttempt.LockedOut
+        repeat(PinPolicy.FREE_ATTEMPTS - 1) { assertTrue(vault.attemptPin("0000", start, start) is PinAttempt.Wrong) }
+        val locked = vault.attemptPin("0000", start, start) as PinAttempt.LockedOut
         assertEquals(start + 30_000L, locked.untilEpochMs)
         // Even the right PIN waits out the delay.
-        assertTrue(vault.attemptPin("4826", start + 1_000L) is PinAttempt.LockedOut)
-        assertEquals(PinAttempt.Success, vault.attemptPin("4826", start + 31_000L))
+        assertTrue(vault.attemptPin("4826", start + 1_000L, start + 1_000L) is PinAttempt.LockedOut)
+        // Moving the phone's clock forward does not shorten it.
+        assertTrue(vault.attemptPin("4826", start + 86_400_000L, start + 2_000L) is PinAttempt.LockedOut)
+        // After a restart the running clock begins again, and so does the wait.
+        assertTrue(vault.attemptPin("4826", start + 86_400_000L, 5_000L) is PinAttempt.LockedOut)
+        assertTrue(vault.attemptPin("4826", start + 86_400_000L, 20_000L) is PinAttempt.LockedOut)
+        assertEquals(PinAttempt.Success, vault.attemptPin("4826", start, 36_000L))
         assertEquals(15 * 60_000L, PinPolicy.lockoutMs(40))
     }
 }

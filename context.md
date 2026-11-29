@@ -460,3 +460,42 @@ Prepared 29 Nov 2026. Signed & published as `v2.1.0` (`5,205,528` bytes, SHA-256
   - Found during that test and fixed: Accounts, the entry sheet and Analytics now use the same "Owed" rule as Home (credit cards, loans and overdrafts only).
   - Not tested: real Supabase, a physical phone, the release-key signature, the in-app update download, notification capture, voice input and placed widgets.
 
+---
+
+## `v2.2.0`: second audit fixed (29 Nov 2026)
+Part of `v2.2.0` (`versionCode 23`); release status is under "`v2.2.0` release preparation" below.
+
+- **Linked records (Room `v8`, `MIGRATION_7_8`)**: debt remaining and goal saved are recalculated from their records (`refreshLinkedRecords`) after every change, restore and sync; the parts without a record are kept in `unlinkedPaidMinor` / `unlinkedSavedMinor`. Never write `remainingAmountMinor` or `savedAmountMinor` directly.
+- **Bills**: auto-pay posts at most `PlannedSchedule.AUTO_POST_LIMIT` waiting occurrences by itself and only to the bill's own account; automatic writes are stamped so a person's edit wins on sync.
+- **Input**: amounts go through `AmountText` (comma decimals); names from files through `NameMatch`; no substring keyword matching.
+- **Backup, import, analytics, PIN timer**: see the fix table in `REA/audit/LedgerFlow-v2.1.0-audit.md`.
+- **Tests**: `AuditRegressionTest`, `FollowUpRegressionTest`, `LedgerInvariantTest` (random one- and two-phone runs). 143 / 143 pass, 0 lint errors; upgrade from `v2.1.0` checked on an offline emulator.
+- **Open**: a record added offline to an account removed on another phone stays on the removed account; database not encrypted; no UI tests.
+
+## `v2.2.0`: new features (29 Nov 2026)
+Room is now `v9` (`MIGRATION_8_9`: `reminders`, `nudge_log`, `debts.upiId`).
+
+- **Reminders**: `DueDates` merges scheduled bills, `ReminderEntity` rows, debts and goal dates; screen `DatesScreen`.
+- **Notifications**: `NudgePlanner` decides (daily limit 3, quiet hours, one per stage), `NudgeCopy` words them, `Notifier` posts, `NudgeWorker` runs every 2 hours. Off until enabled in `NotificationSettingsScreen`.
+- **Suggestions**: `CategorySuggester` (rules, then history with a 180-day half-life, then a short known-payee list). Never auto-selected on a waiting payment.
+- **Backup**: `backup/` — `AutoBackup` (rotation, read-back check), `BackupCrypto`, `BackupWorker` (45 s after a change, and daily). An empty phone never writes, and a full data reset switches it off.
+- **Forecast**: `ForecastEngine` + `Stories`; viewer in `StoriesUi`, share picture in `StoryImage`.
+- **Split and UPI**: `splitBillAtomic`, `UpiLink`, `QrImage`.
+- **Statement PDF**: `PdfText` → `StatementParser` → preview; `importStatementAtomic` keeps, matches or moves the balance as chosen. Parser is generic: it has been tested on constructed layouts, not on real statements from specific banks.
+- **Hindi**: wrap new screen text in `tr("…")` and add the line to `assets/i18n/hi.tsv`. Still English: widgets and their overlays, messages produced by the data and import layers, analytics insight sentences, built-in category names, cloud sign-in errors.
+- **New libraries**: `com.google.zxing:core:3.5.3`, `com.tom-roush:pdfbox-android:2.0.27.0` (with BouncyCastle 1.72).
+- **Local only**: reminders and UPI IDs are in backups but not in cloud sync.
+- **Android regex**: a lone `{` or `}` in a pattern throws on Android but passes desktop tests (it crashed the notification screen); `AndroidRegexTest` guards it.
+- **Release build**: needs `-dontwarn com.gemalto.jp2.JP2Decoder`; unused BouncyCastle data is excluded in `packaging`. APK about 7.3 MB (2.1.0: 5.2 MB).
+- **Checked on an offline emulator** (debug-signed minified build): upgrade from `v2.1.0`, test notification, reminder, category suggestion and one-tap confirm (Home and the notification's receiver), split bill, UPI QR, password backup updating after a change, restore after reinstall with identical totals, locked statement PDF import, story share picture, Hindi screens.
+- **Not checked**: a notification raised by a real payment app, payment through a real UPI app, real bank statements, scheduled notifications arriving over days, a physical phone.
+
+---
+
+## `v2.2.0` release preparation (`versionCode 23`, 29 Nov 2026)
+Signed & published as `v2.2.0` (`7,347,006` bytes, SHA-256 `f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76`, signing cert `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0`). Release notes: `releases/release-notes-v2.2.0.txt`.
+
+- `testDirectDebugUnitTest compilePlayStoreDebugKotlin lintDirectDebug assembleDirectRelease`: 193 / 193 tests, 0 lint errors (111 warnings, 4 hints). Backend unchanged and not retested.
+- Unsigned release APK: `7,338,842` bytes, `versionCode 23` / `versionName 2.2.0`, same permission list as `v2.1.0`.
+- Upgrade on an offline Android 34 emulator (both APKs signed with the debug key): `2.1.0` with made-up data, then `2.2.0` installed over it. Schema `7` to `9`, integrity check ok, account balances and record, category and bill counts unchanged, the debt that 2.1.0 showed wrong (₹90 owed after ₹60 repaid of ₹100) corrected to ₹40. Home stories, Important dates, notification settings, Debts, Settings, backup screen and the Hindi switch with Home, menu, Records and Investments opened with no crash.
+- To release: run `releases/sign-release.ps1` (writes `update-manifest.json` and the README download table), create GitHub release `v2.2.0` with the APK and manifest, then commit and push.

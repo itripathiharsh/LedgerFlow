@@ -1,6 +1,7 @@
 package com.ledgerflow.app.security
 
 import android.content.Context
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.serialization.Serializable
@@ -44,6 +45,9 @@ data class VaultSessionState(
     val pinSaltBase64: String? = null,
     val pinFailedAttempts: Int = 0,
     val pinLockedUntilEpochMs: Long = 0L,
+    // The wait is timed on the phone's running clock, which changing the date does not move.
+    val pinLockStartedElapsedMs: Long = 0L,
+    val pinLockDurationMs: Long = 0L,
     val dismissedUpdateVersionCode: Long = 0L,
     val lastUpdateCheckEpochMs: Long = 0L,
     val cachedUpdateJson: String? = null,
@@ -56,6 +60,29 @@ data class VaultSessionState(
     val onboardingCompleted: Boolean = false,
     val userName: String = "",
     val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
+    // Notifications are off until the user asks for them.
+    val nudgesEnabled: Boolean = false,
+    val nudgeDues: Boolean = true,
+    val nudgeBudgets: Boolean = true,
+    val nudgeCaptured: Boolean = true,
+    val nudgeWeekly: Boolean = true,
+    val nudgeIdle: Boolean = true,
+    val quietStartHour: Int = 22,
+    val quietEndHour: Int = 8,
+    /** A NudgeVoice name; blank picks one from the language and currency. */
+    val nudgeVoice: String = "",
+    val reminderOfferDismissed: Boolean = false,
+    /** Language tag chosen in the app; blank follows the phone. */
+    val appLanguage: String = "",
+    /** The user's own UPI id, for asking friends to pay. */
+    val myUpiId: String = "",
+    val autoBackupFolder: String = "",
+    val autoBackupPassphrase: String = "",
+    val autoBackupAtEpochMs: Long = 0L,
+    val autoBackupError: String = "",
+    val autoBackupDigest: String = "",
+    /** Forecast stories already opened, as "story:yyyy-mm-dd". */
+    val seenStories: Set<String> = emptySet(),
 )
 
 sealed interface PinAttempt {
@@ -195,6 +222,7 @@ class VaultStore(context: Context) {
             it.copy(
                 pinFailedAttempts = 0,
                 pinLockedUntilEpochMs = 0L,
+                pinLockDurationMs = 0L,
                 appLockEnabled = true,
                 pinSaltBase64 = Base64.getEncoder().encodeToString(salt),
                 pinHashBase64 = Base64.getEncoder().encodeToString(hash),
@@ -210,21 +238,44 @@ class VaultStore(context: Context) {
     }
 
     /** Checks a PIN, slowing down guessing: after several misses each further one waits longer. */
-    fun attemptPin(pin: String, nowMs: Long = System.currentTimeMillis()): PinAttempt {
+    fun attemptPin(
+        pin: String,
+        nowMs: Long = System.currentTimeMillis(),
+        elapsedMs: Long = SystemClock.elapsedRealtime(),
+    ): PinAttempt {
         val state = read()
-        if (nowMs < state.pinLockedUntilEpochMs) return PinAttempt.LockedOut(state.pinLockedUntilEpochMs)
+        val remaining = pinWaitRemainingMs(state, nowMs, elapsedMs)
+        if (remaining > 0L) return PinAttempt.LockedOut(nowMs + remaining)
         if (checkPin(pin)) {
-            update { it.copy(pinFailedAttempts = 0, pinLockedUntilEpochMs = 0L) }
+            update { it.copy(pinFailedAttempts = 0, pinLockedUntilEpochMs = 0L, pinLockDurationMs = 0L) }
             return PinAttempt.Success
         }
         val failures = state.pinFailedAttempts + 1
-        val lockedUntil = PinPolicy.lockoutMs(failures).let { if (it > 0L) nowMs + it else 0L }
-        update { it.copy(pinFailedAttempts = failures, pinLockedUntilEpochMs = lockedUntil) }
+        val duration = PinPolicy.lockoutMs(failures)
+        val lockedUntil = if (duration > 0L) nowMs + duration else 0L
+        update {
+            it.copy(
+                pinFailedAttempts = failures,
+                pinLockedUntilEpochMs = lockedUntil,
+                pinLockStartedElapsedMs = elapsedMs,
+                pinLockDurationMs = duration,
+            )
+        }
         return if (lockedUntil > 0L) {
             PinAttempt.LockedOut(lockedUntil)
         } else {
             PinAttempt.Wrong(PinPolicy.FREE_ATTEMPTS - failures)
         }
+    }
+
+    private fun pinWaitRemainingMs(state: VaultSessionState, nowMs: Long, elapsedMs: Long): Long {
+        // A wait saved by an earlier version only recorded when it ends.
+        if (state.pinLockDurationMs <= 0L) return (state.pinLockedUntilEpochMs - nowMs).coerceAtLeast(0L)
+        val waited = elapsedMs - state.pinLockStartedElapsedMs
+        if (waited >= 0L) return (state.pinLockDurationMs - waited).coerceAtLeast(0L)
+        // The running clock restarted with the phone, so the wait starts over.
+        update { it.copy(pinLockStartedElapsedMs = elapsedMs) }
+        return state.pinLockDurationMs
     }
 
     fun clearAuth(): VaultSessionState = update {

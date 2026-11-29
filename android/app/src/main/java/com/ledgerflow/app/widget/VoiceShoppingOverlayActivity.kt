@@ -489,7 +489,7 @@ private fun ShoppingQuickOverlayCard(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = qtyText,
-                            onValueChange = { qtyText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            onValueChange = { qtyText = MoneyFormatter.sanitizeDecimalInput(it, maxDecimalsOverride = 3) },
                             label = { Text("Qty") },
                             placeholder = { Text("2") },
                             isError = qtyError != null,

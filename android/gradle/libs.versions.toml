@@ -17,6 +17,8 @@ biometric = "1.1.0"
 playServicesAds = "24.2.0"
 userMessagingPlatform = "3.1.0"
 junit = "4.13.2"
+zxing = "3.5.3"
+pdfbox = "2.0.27.0"
 robolectric = "4.16.1"
 testCore = "1.7.0"
 
@@ -52,6 +54,9 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 user-messaging-platform = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "userMessagingPlatform" }
+
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
