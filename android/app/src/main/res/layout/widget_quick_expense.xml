@@ -29,7 +29,7 @@
             android:letterSpacing="0.08"
             android:text="LEDGERFLOW"
             android:textColor="#10B981"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
@@ -39,7 +39,7 @@
             android:layout_marginTop="2dp"
             android:fontFeatureSettings="tnum"
             android:includeFontPadding="false"
-            android:text="₹0 today"
+            android:text="—"
             android:textColor="#A7C4B5"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -78,7 +78,7 @@
             android:layout_width="17dp"
             android:layout_height="17dp"
             android:layout_gravity="center"
-            android:contentDescription="Voice Expense"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_widget_mic" />
     </FrameLayout>
 
@@ -97,7 +97,7 @@
             android:layout_width="17dp"
             android:layout_height="17dp"
             android:layout_gravity="center"
-            android:contentDescription="Quick Income"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_widget_income" />
     </FrameLayout>
 </LinearLayout>

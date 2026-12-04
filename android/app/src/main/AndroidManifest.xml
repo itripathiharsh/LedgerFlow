@@ -14,11 +14,15 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
 
-    <!-- Lets the app see that a UPI payment app is installed. -->
+    <!-- Lets the app see that a UPI payment app is installed, and that a speech recogniser exists
+         (without this, SpeechRecognizer.isRecognitionAvailable() is false on Android 11+). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="upi" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 
@@ -154,6 +158,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.WidgetDayChangeReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widget.WidgetShoppingActionReceiver"

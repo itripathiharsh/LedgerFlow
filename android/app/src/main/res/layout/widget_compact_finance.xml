@@ -26,7 +26,7 @@
             android:maxLines="1"
             android:text="LEDGERFLOW"
             android:textColor="#10B981"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <ImageView
@@ -50,7 +50,7 @@
             android:paddingBottom="2dp"
             android:text="INR"
             android:textColor="#A7C4B5"
-            android:textSize="8sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -85,7 +85,7 @@
                 android:maxLines="1"
                 android:text="TODAY'S SPEND"
                 android:textColor="#7DA894"
-                android:textSize="8sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -97,7 +97,7 @@
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="₹0.00"
+                android:text="—"
                 android:textColor="#EBF6F0"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -123,7 +123,7 @@
                 android:maxLines="1"
                 android:text="BALANCE"
                 android:textColor="#7DA894"
-                android:textSize="8sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -135,7 +135,7 @@
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="₹0.00"
+                android:text="—"
                 android:textColor="#10B981"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -180,7 +180,7 @@
                 android:layout_width="16dp"
                 android:layout_height="16dp"
                 android:layout_gravity="center"
-                android:contentDescription="Voice Expense"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_mic" />
         </FrameLayout>
     </LinearLayout>

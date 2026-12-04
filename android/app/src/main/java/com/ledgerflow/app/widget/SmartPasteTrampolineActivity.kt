@@ -10,10 +10,12 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.work.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,14 +31,21 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Safety timeout so trampoline never stalls visually if launcher suppresses focus briefly
+        // Safety timeout so the trampoline never stalls. Android 10+ hands the clipboard only to a focused
+        // window, so without focus the read would come back empty: say that, instead of "Clipboard empty".
         handler.postDelayed(
             {
                 if (!clipboardHandled && !isFinishing) {
-                    processClipboardNow()
+                    if (hasWindowFocus()) {
+                        processClipboardNow()
+                    } else {
+                        clipboardHandled = true
+                        Toast.makeText(applicationContext, tr("Couldn't read the clipboard. Tap Smart Paste again."), Toast.LENGTH_SHORT).show()
+                        finishWithoutAnimation()
+                    }
                 }
             },
-            450L,
+            1500L,
         )
     }
 
@@ -49,6 +58,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        activityScope.cancel()
         super.onDestroy()
     }
 
@@ -78,7 +88,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                 is SmartPasteOutcome.EmptyClipboard -> {
                     Toast.makeText(
                         appCtx,
-                        "Clipboard empty — copy a bank or UPI alert first",
+                        tr("Clipboard empty — copy a bank or UPI alert first"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -89,7 +99,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                     }
                     Toast.makeText(
                         appCtx,
-                        "Ignored declined or non-completed alert",
+                        tr("Ignored declined or non-completed alert"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -101,9 +111,9 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                     }
                     val merchantSuffix = outcome.merchant?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                     val msg = if (outcome.duplicateSkipped) {
-                        "Already captured ${outcome.formattedAmount}$merchantSuffix"
+                        tr("Already captured %s", outcome.formattedAmount + merchantSuffix)
                     } else {
-                        "Captured ${outcome.formattedAmount}$merchantSuffix • Pending Review"
+                        tr("Captured %s • Pending Review", outcome.formattedAmount + merchantSuffix)
                     }
                     Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -125,7 +135,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                 is SmartPasteOutcome.UnsupportedContent -> {
                     Toast.makeText(
                         appCtx,
-                        "No valid payment alert found in clipboard",
+                        tr("No valid payment alert found in clipboard"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }

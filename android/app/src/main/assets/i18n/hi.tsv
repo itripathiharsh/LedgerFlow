@@ -1374,3 +1374,90 @@ due date	देय तारीख
 due dates	देय तारीखें
 holding	निवेश
 holdings	निवेश
+%s PENDING	%s लंबित
+%s is empty • Tap + Add Item	%s खाली है • + आइटम जोड़ें दबाएँ
+%s today	आज %s
+%s/%s completed • Est. %s	%s/%s पूरे • अनुमान %s
++ Add Item	+ आइटम जोड़ें
++ Exp	+ खर्च
++ Expense	+ खर्च
++%s more items	+%s और आइटम
+2 kg atta, milk, 500g paneer	2 किलो आटा, दूध, 500 ग्राम पनीर
+ACCOUNT	खाता
+Add Income	आय जोड़ें
+Add an account first to log this expense.	इस खर्च को दर्ज करने के लिए पहले एक खाता जोड़ें।
+Add to List	सूची में जोड़ें
+Added %s to %s	%s को %s में जोड़ा गया
+Added %s to %s. Already listed: %s	%s को %s में जोड़ा गया। पहले से सूची में: %s
+Already captured %s	पहले ही दर्ज: %s
+Already in %s: %s	%s में पहले से है: %s
+Automatic (rules or General)	स्वचालित (नियम या सामान्य)
+BALANCE	शेष राशि
+Browse Tree	ट्री देखें
+CATEGORY (OPTIONAL)	श्रेणी (वैकल्पिक)
+Captured %s • Pending Review	%s दर्ज किया • समीक्षा लंबित
+Clipboard empty — copy a bank or UPI alert first	क्लिपबोर्ड खाली है — पहले कोई बैंक या UPI अलर्ट कॉपी करें
+Converted from %s	%s से बदला गया
+Couldn't read the clipboard. Tap Smart Paste again.	क्लिपबोर्ड नहीं पढ़ सका। स्मार्ट पेस्ट फिर दबाएँ।
+Couldn't save. Please try again.	सहेज नहीं सका। कृपया फिर कोशिश करें।
+Create Shopping List	खरीदारी सूची बनाएँ
+Create an account in LedgerFlow first	पहले LedgerFlow में एक खाता बनाएँ
+Creates list: %s	सूची बनेगी: %s
+Didn't catch that — tap Mic to retry	सुन नहीं पाया — दोबारा माइक दबाएँ
+Didn't catch that. Tap Mic to retry or type below.	सुन नहीं पाया। माइक फिर दबाएँ या नीचे लिखें।
+Enter a valid amount above zero	शून्य से अधिक सही राशि लिखें
+Est. %s	अनुमान %s
+Est. Price (%s)	अनुमानित कीमत (%s)
+Ignored declined or non-completed alert	अस्वीकृत या अधूरा अलर्ट छोड़ दिया गया
+Items (comma or 'and' separated)	आइटम (अल्पविराम या 'और' से अलग)
+LIQUID BALANCE	नकद शेष
+List: %s	सूची: %s
+Listening... Say amount & note	सुन रहा हूँ... राशि और नोट बोलें
+Listening... Say e.g. "250 Swiggy dinner"	सुन रहा हूँ... जैसे "250 Swiggy dinner" बोलें
+Listening... Say items naturally	सुन रहा हूँ... आइटम सामान्य तरह बोलें
+Listening... Speak naturally	सुन रहा हूँ... सामान्य तरह बोलें
+Merchant or Note (optional)	दुकान या नोट (वैकल्पिक)
+Mic	माइक
+Mic permission denied — enter amount below	माइक की अनुमति नहीं मिली — राशि नीचे लिखें
+Microphone permission denied. Type items below, or allow it in app settings.	माइक की अनुमति नहीं मिली। आइटम नीचे लिखें, या ऐप सेटिंग में अनुमति दें।
+Microphone permission is needed. Type below, or allow it in app settings.	माइक की अनुमति चाहिए। नीचे लिखें, या ऐप सेटिंग में अनुमति दें।
+Microphone permission needed	माइक की अनुमति चाहिए
+No connection for speech recognition. Type below instead.	आवाज़ पहचान के लिए कनेक्शन नहीं है। इसके बजाय नीचे लिखें।
+No new items added	कोई नया आइटम नहीं जोड़ा गया
+No valid payment alert found in clipboard	क्लिपबोर्ड में कोई सही भुगतान अलर्ट नहीं मिला
+Open List	सूची खोलें
+Open app settings	ऐप सेटिंग खोलें
+Plan groceries or errands neatly	किराना या काम सलीके से योजना बनाएँ
+Processing speech...	आवाज़ संसाधित हो रही है...
+Quick Checklist Entry	त्वरित चेकलिस्ट प्रविष्टि
+Quick Income	त्वरित आय
+Quick Item	त्वरित आइटम
+Ready — tap Add to List	तैयार — सूची में जोड़ें दबाएँ
+Removes the checked items from this checklist.	इस चेकलिस्ट से चुने हुए आइटम हटा देता है।
+SHOPPING LISTS	खरीदारी सूचियाँ
+Saved %s	%s सहेजा गया
+Saved %s • %s	%s सहेजा गया • %s
+Saving...	सहेज रहा है...
+Selected: %s	चुना गया: %s
+Shopping List	खरीदारी सूची
+Speech recognition doesn't support this language here. Type below instead.	यहाँ आवाज़ पहचान इस भाषा को सपोर्ट नहीं करती। इसके बजाय नीचे लिखें।
+Speech recognition isn't available on this device. Type items below.	इस डिवाइस पर आवाज़ पहचान उपलब्ध नहीं है। आइटम नीचे लिखें।
+Speech recognizer is busy. Try again in a moment.	आवाज़ पहचान व्यस्त है। थोड़ी देर में फिर कोशिश करें।
+Start listening	सुनना शुरू करें
+Stop listening	सुनना रोकें
+Switch Widget Checklist	विजेट की चेकलिस्ट बदलें
+Switch list	सूची बदलें
+THIS MONTH FLOW	इस महीने का प्रवाह
+TODAY'S SPEND	आज का खर्च
+Voice Expense	आवाज़ से खर्च
+Voice List	आवाज़ से सूची
+Voice engine unavailable right now — type below	आवाज़ इंजन अभी उपलब्ध नहीं — नीचे लिखें
+Voice input failed. Type below instead.	आवाज़ इनपुट विफल रहा। इसके बजाय नीचे लिखें।
+Voice service unavailable — enter amount below	आवाज़ सेवा उपलब्ध नहीं — राशि नीचे लिखें
+Voice service unavailable — type amount below	आवाज़ सेवा उपलब्ध नहीं — राशि नीचे लिखें
+Voice unavailable right now — enter amount below	आवाज़ अभी उपलब्ध नहीं — राशि नीचे लिखें
+jar, tray, pack...	जार, ट्रे, पैक...
+Added "%s" to %s	"%s" को %s में जोड़ा गया
+Clear completed items in "%s"?	"%s" के पूरे किए आइटम हटाएँ?
+Heard: "%s"	सुना: "%s"
+Tap Mic to speak items like "2 kg atta, milk"	"2 kg atta, milk" जैसे आइटम बोलने के लिए माइक दबाएँ
