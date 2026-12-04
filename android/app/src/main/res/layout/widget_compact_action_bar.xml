@@ -62,7 +62,7 @@
             android:paddingBottom="2dp"
             android:text="0 PENDING"
             android:textColor="#FBBF24"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -78,7 +78,7 @@
             android:paddingBottom="3dp"
             android:text="INR"
             android:textColor="#A7C4B5"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -117,7 +117,7 @@
                 android:maxLines="1"
                 android:text="TODAY'S SPEND"
                 android:textColor="#7DA894"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -129,7 +129,7 @@
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="₹0.00"
+                android:text="—"
                 android:textColor="#EBF6F0"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -158,7 +158,7 @@
                 android:maxLines="1"
                 android:text="LIQUID BALANCE"
                 android:textColor="#7DA894"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -170,7 +170,7 @@
                 android:fontFeatureSettings="tnum"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="₹0.00"
+                android:text="—"
                 android:textColor="#10B981"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -212,7 +212,7 @@
             android:layout_marginEnd="10dp"
             android:fontFeatureSettings="tnum"
             android:includeFontPadding="false"
-            android:text="+₹0"
+            android:text="—"
             android:textColor="#10B981"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -223,7 +223,7 @@
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
             android:includeFontPadding="false"
-            android:text="-₹0"
+            android:text="—"
             android:textColor="#FB7185"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -270,7 +270,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:contentDescription="Voice Expense"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_mic" />
         </FrameLayout>
 
@@ -289,7 +289,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:contentDescription="Add Income"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_income" />
         </FrameLayout>
 
@@ -308,7 +308,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:contentDescription="Smart Paste"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_paste" />
         </FrameLayout>
     </LinearLayout>

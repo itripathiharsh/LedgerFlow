@@ -67,6 +67,8 @@ import com.ledgerflow.app.data.local.DebtEntity
 import com.ledgerflow.app.data.local.HoldingEntity
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.MagicRuleEntity
+import com.ledgerflow.app.data.local.TransactionEntry
+import com.ledgerflow.app.data.local.recordEnteredTransaction
 import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.data.local.SavingsGoalEntity
 import com.ledgerflow.app.data.local.ShoppingItemEntity
@@ -774,67 +776,36 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return false
         }
 
-        val cleanMerchant = merchant.trim().ifBlank {
-            when (txType) {
-                "INCOME" -> "Income Entry"
-                "TRANSFER" -> "Account Transfer"
-                else -> "Expense Entry"
-            }
-        }
         val baseCurrency = _vaultState.value.baseCurrency
 
         viewModelScope.launch {
-            val rules = db.magicRuleDao().getAllActive()
-            // A rule only files under a category that still exists and fits this kind of entry.
-            val ruleMatch = MagicRuleEngine.apply(cleanMerchant, note, rules, db.categoryDao().getAllActive(), txType)
             val activeAccountIds = db.accountDao().getAllActive().map { it.id }.toSet()
             if (accountId !in activeAccountIds || (txType == "TRANSFER" && transferAccountId !in activeAccountIds)) {
                 _statusMessage.value = tr("That account was removed. Choose another account")
                 return@launch
             }
-            val cleanExtraIds = selectedCategoryIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            val primaryFromList = cleanExtraIds.firstOrNull()
-            val effectiveCategoryId = manualCategoryId ?: primaryFromList ?: ruleMatch.categoryId ?: fallbackCategoryId
-            val allCategoryIds = buildList {
-                effectiveCategoryId?.let { add(it) }
-                cleanExtraIds.forEach { if (!contains(it)) add(it) }
-            }
-            val mergedLabels = listOfNotNull(
-                labelsCsv.trim().ifBlank { null },
-                ruleMatch.label?.takeIf { !labelsCsv.contains(it, ignoreCase = true) },
-            ).joinToString(",")
+            // One shared build path for the app sheet and the widget overlay (rules, fallback category, sign, FX).
+            val tx = db.buildEnteredTransaction(
+                TransactionEntry(
+                    txType = txType,
+                    amountExpr = amountExpr,
+                    currency = currency,
+                    accountId = accountId,
+                    transferAccountId = transferAccountId,
+                    manualCategoryId = manualCategoryId,
+                    merchant = merchant,
+                    note = note,
+                    labelsCsv = labelsCsv,
+                    fallbackCategoryId = fallbackCategoryId,
+                    selectedCategoryIds = selectedCategoryIds,
+                    occurredAtEpochMs = occurredAtEpochMs,
+                ),
+                baseCurrency = baseCurrency,
+            ) ?: return@launch
+            val now = tx.updatedAtEpochMs
+            val effectiveCategoryId = tx.categoryId
+            val cleanMerchant = tx.merchant
 
-            val signedMinor = when (txType) {
-                "EXPENSE" -> -abs(magnitudeMinor)
-                else -> abs(magnitudeMinor)
-            }
-            val converted = if (currency != baseCurrency) {
-                FxConverter.convertMinor(signedMinor, currency, baseCurrency)
-            } else null
-
-            val now = System.currentTimeMillis()
-            val tx = TransactionEntity(
-                id = UUID.randomUUID().toString(),
-                accountId = accountId,
-                transferAccountId = if (txType == "TRANSFER") transferAccountId else null,
-                categoryId = effectiveCategoryId,
-                // Same convention as split bills, shopping and imports: the list always names every category, even one.
-                categoryIdsCsv = allCategoryIds.joinToString(","),
-                txType = txType,
-                amountMinor = signedMinor,
-                currency = currency,
-                convertedMinor = converted,
-                convertedCurrency = if (converted != null) baseCurrency else null,
-                merchant = cleanMerchant,
-                note = note.trim(),
-                labelsCsv = mergedLabels,
-                sourceTag = "MANUAL",
-                autoRuleApplied = manualCategoryId == null && primaryFromList == null && ruleMatch.matched,
-                occurredAtEpochMs = occurredAtEpochMs ?: now,
-                createdAtEpochMs = now,
-                updatedAtEpochMs = now,
-                pendingSync = true,
-            )
             // The entry and the recurring bill made from it are saved together or not at all.
             val recurringBill = if (recurringMonthly && txType != "TRANSFER") {
                 // The next bill is the first monthly occurrence after both the entry and today.
@@ -1875,7 +1846,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         defaultCategoryId: String?,
         onCreated: (String) -> Unit = {},
     ) {
-        val cleanTitle = title.trim()
+        val cleanTitle = title.trim().take(ShoppingUnitCatalog.MAX_NAME_LENGTH)
         if (cleanTitle.isBlank()) {
             _statusMessage.value = tr("Enter a checklist name")
             return
@@ -1901,6 +1872,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteShoppingList(listId: String) {
         viewModelScope.launch {
             if (!db.deleteShoppingListAtomic(listId)) return@launch
+            // Forget any widget that was pinned to this list so it falls back instead of pointing at nothing.
+            _vaultState.value = vault.update { state ->
+                state.copy(widgetListSelections = state.widgetListSelections.filterValues { it != listId })
+            }
             _statusMessage.value = tr("Checklist deleted")
         }
     }
@@ -1930,7 +1905,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 legacyQuantityLabel = quantityLabel,
             )
             if (created != null) {
-                SyncWorker.enqueueWhenOnline(app)
                 onAdded(true)
             } else {
                 _statusMessage.value = tr("Could not add item to checklist")
@@ -1962,7 +1936,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 estimatedPriceMinor = estimatedPriceMinor,
             )
             if (updated != null) {
-                SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = tr("Updated \"%s\"", updated.name)
                 onUpdated(true)
             } else {
@@ -1980,9 +1953,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteShoppingItem(itemId: String) {
         viewModelScope.launch {
-            val existing = db.shoppingItemDao().getById(itemId) ?: return@launch
-            val now = System.currentTimeMillis()
-            db.shoppingItemDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
+            db.deleteShoppingItemAtomic(itemId)
         }
     }
 
@@ -1990,7 +1961,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val removed = db.clearCompletedShoppingItemsAtomic(listId)
             if (removed > 0) {
-                SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = tr("Cleared %s", countOf(removed, "completed item"))
             }
         }
@@ -2000,7 +1970,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val removed = db.clearAllShoppingItemsAtomic(listId)
             if (removed > 0) {
-                SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = tr("Checklist cleared")
             }
         }
@@ -2038,7 +2007,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             when (outcome.status) {
                 LedgerDatabase.ConvertShoppingOutcomeStatus.SUCCESS -> {
                     SyncWorker.enqueueWhenOnline(app)
-                    val formatted = MoneyFormatter.formatMinor(totalMinor, currency)
+                    val formatted = MoneyFormatter.formatMinor(totalMinor, currency, masked = _vaultState.value.hideBalances)
                     _statusMessage.value = tr("Logged %s expense from checklist", formatted)
                     onSuccess()
                 }
@@ -2054,12 +2023,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     _statusMessage.value = tr("Select at least one valid item to convert")
                 }
             }
-        }
-    }
-
-    fun setWidgetShoppingListSelection(appWidgetId: Int, listId: String) {
-        _vaultState.value = vault.update { state ->
-            state.copy(widgetListSelections = state.widgetListSelections + (appWidgetId.toString() to listId))
         }
     }
 

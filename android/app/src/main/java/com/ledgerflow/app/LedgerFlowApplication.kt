@@ -85,6 +85,7 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
             }
         )
         registerLockScreenPrivacyReceiver()
+        LedgerWidgetCoordinator.scheduleDayChangeRefresh(this)
         SyncWorker.schedulePeriodic(this)
         Notifier.ensureChannels(this)
         NudgeWorker.schedule(this)
@@ -92,12 +93,18 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         if (AppUpdateManager.selfUpdateAllowed) UpdateCheckWorker.schedulePeriodic(this) else UpdateCheckWorker.cancel(this)
     }
 
+    /** A system dark-mode flip changes how "System" theme widgets must be drawn; nothing else would redraw them. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        LedgerWidgetCoordinator.requestRefresh(this)
+    }
+
     private fun registerLockScreenPrivacyReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent?) {
                 when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF,
-                    Intent.ACTION_USER_PRESENT -> LedgerWidgetCoordinator.requestRefresh(context)
+                    Intent.ACTION_SCREEN_OFF -> LedgerWidgetCoordinator.onScreenOff(context)
+                    Intent.ACTION_USER_PRESENT -> LedgerWidgetCoordinator.onUserPresent(context)
                 }
             }
         }

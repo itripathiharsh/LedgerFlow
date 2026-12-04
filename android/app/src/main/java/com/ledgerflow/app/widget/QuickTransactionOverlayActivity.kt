@@ -83,6 +83,10 @@ import com.ledgerflow.app.data.local.CategoryEntity
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.SeedData
 import com.ledgerflow.app.data.local.TransactionEntity
+import com.ledgerflow.app.data.local.TransactionEntry
+import com.ledgerflow.app.data.local.recordEnteredTransaction
+import com.ledgerflow.app.domain.CalculatorEngine
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.FxConverter
@@ -128,7 +132,7 @@ class QuickTransactionOverlayActivity : FragmentActivity() {
             val appCtx = applicationContext
             val vaultStore = remember { VaultStore(appCtx) }
             val vault = remember { vaultStore.read() }
-            val baseCurrency = remember { (prefillCurrency ?: vault.baseCurrency).uppercase() }
+            val entryCurrency = remember { (prefillCurrency ?: vault.baseCurrency).uppercase() }
             val palette = resolveLedgerPalette(
                 themeMode = vault.themeMode,
                 systemDark = LedgerWidgetCoordinator.isSystemDarkTheme(this),
@@ -144,60 +148,43 @@ class QuickTransactionOverlayActivity : FragmentActivity() {
                         palette = palette,
                         initialType = initialType,
                         baseCurrency = vault.baseCurrency,
-                        entryCurrency = baseCurrency,
+                        entryCurrency = entryCurrency,
                         prefillMinor = prefillMinor,
                         prefillMerchant = prefillMerchant,
                         prefillNote = prefillNote,
                         startVoiceOnOpen = startVoice,
                         onDismiss = { finishWithoutAnimation() },
-                        onSave = { selectedType, account, category, amountMinor, noteInput ->
+                        onSave = { selectedType, account, category, amountExpr, amountMinor, noteInput, onFailed ->
                             if (!saveInFlight.compareAndSet(false, true)) return@QuickTransactionOverlayCard
-                            val now = System.currentTimeMillis()
-                            val signedMinor = if (selectedType == "INCOME") amountMinor else -amountMinor
-                            val convertedMinor = if (!account.currency.equals(vault.baseCurrency, ignoreCase = true)) {
-                                FxConverter.convertMinor(signedMinor, account.currency, vault.baseCurrency)
-                            } else null
-    
                             val cleanNote = noteInput.trim()
                             val merchantVal = prefillMerchant.trim().ifBlank { cleanNote }
                             val noteVal = if (prefillMerchant.isNotBlank()) cleanNote else ""
-                            val reviewStatus = if (category != null) {
-                                TransactionEntity.STATUS_CONFIRMED
-                            } else {
-                                TransactionEntity.STATUS_PENDING_REVIEW
-                            }
-    
-                            val tx = TransactionEntity(
-                                id = UUID.randomUUID().toString(),
-                                accountId = account.id,
-                                categoryId = category?.id,
-                                categoryIdsCsv = category?.id.orEmpty(),
+                            // Same validated write path as the in-app sheet: magic rules, fallback category,
+                            // calculator expressions, sign and FX all happen inside recordEnteredTransaction.
+                            val entry = TransactionEntry(
                                 txType = selectedType,
-                                amountMinor = signedMinor,
+                                amountExpr = amountExpr,
                                 currency = account.currency,
-                                convertedMinor = convertedMinor,
-                                convertedCurrency = if (convertedMinor != null) vault.baseCurrency else null,
+                                accountId = account.id,
+                                manualCategoryId = category?.id,
                                 merchant = merchantVal,
                                 note = noteVal,
                                 sourceTag = prefillSourceTag,
-                                occurredAtEpochMs = now,
-                                createdAtEpochMs = now,
-                                updatedAtEpochMs = now,
-                                pendingSync = true,
-                                reviewStatus = reviewStatus,
                             )
-    
                             val db = LedgerDatabase.getInstance(appCtx)
                             CoroutineScopeSaveHelper.launchSave(
-                                db = db,
                                 appContext = appCtx,
-                                tx = tx,
-                                toastMessage = buildSavedToast(
-                                    amountMinor = amountMinor,
-                                    currency = account.currency,
-                                    categoryName = category?.name,
-                                ),
+                                saveInFlight = saveInFlight,
+                                work = {
+                                    val tx = db.recordEnteredTransaction(entry, vault.baseCurrency)
+                                        ?: error("invalid entry")
+                                    val categoryName = tx.categoryId?.let { id ->
+                                        db.categoryDao().getAllActive().firstOrNull { it.id == id }?.name
+                                    }
+                                    buildSavedToast(amountMinor, account.currency, categoryName)
+                                },
                                 onComplete = { finishWithoutAnimation() },
+                                onFailure = onFailed,
                             )
                         },
                     )
@@ -214,8 +201,8 @@ class QuickTransactionOverlayActivity : FragmentActivity() {
 
     private fun buildSavedToast(amountMinor: Long, currency: String, categoryName: String?): String {
         val amountStr = MoneyFormatter.formatMinor(amountMinor, currency, masked = false)
-        val suffix = categoryName?.takeIf { it.isNotBlank() } ?: "Pending Review"
-        return "Saved $amountStr • $suffix"
+        val suffix = categoryName?.takeIf { it.isNotBlank() }
+        return if (suffix != null) tr("Saved %s • %s", amountStr, suffix) else tr("Saved %s", amountStr)
     }
 
     companion object {
@@ -252,22 +239,48 @@ class QuickTransactionOverlayActivity : FragmentActivity() {
     }
 }
 
-private object CoroutineScopeSaveHelper {
+/**
+ * Plain amounts get the usual per-currency sanitising; anything with an operator is kept as a calculator
+ * expression ("250+30") and evaluated by [CalculatorEngine] when saved, exactly like the in-app sheet.
+ */
+internal fun sanitizeOverlayAmount(raw: String, currency: String): String =
+    if (raw.any { it in "+-*/×÷" }) {
+        raw.filter { it.isDigit() || it in ".+-*/×÷ " }.take(40)
+    } else {
+        MoneyFormatter.sanitizeDecimalInput(raw, currency, allowNegative = false)
+    }
+
+/**
+ * Runs a widget-overlay save on a scope that outlives the activity (so it completes after finish()),
+ * but never lets a failure crash the process or leave the Save button dead.
+ */
+internal object CoroutineScopeSaveHelper {
     fun launchSave(
-        db: LedgerDatabase,
         appContext: Context,
-        tx: TransactionEntity,
-        toastMessage: String,
+        saveInFlight: AtomicBoolean,
+        work: suspend () -> String,
         onComplete: () -> Unit,
+        onFailure: () -> Unit,
     ) {
         kotlinx.coroutines.MainScope().launch {
-            withContext(Dispatchers.IO) {
-                db.recordTransactionAtomic(tx)
-                runCatching { SyncWorker.enqueueWhenOnline(appContext) }
-                LedgerWidgetCoordinator.refreshAllWidgetsNow(appContext)
+            val toastMessage = try {
+                withContext(Dispatchers.IO) {
+                    val message = work()
+                    runCatching { SyncWorker.enqueueWhenOnline(appContext) }
+                    message
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                saveInFlight.set(false)
+                Toast.makeText(appContext, tr("Couldn't save. Please try again."), Toast.LENGTH_SHORT).show()
+                onFailure()
+                return@launch
             }
             Toast.makeText(appContext, toastMessage, Toast.LENGTH_SHORT).show()
             onComplete()
+            // The transaction is committed; a widget refresh problem must not look like a failed save.
+            withContext(Dispatchers.IO) { runCatching { LedgerWidgetCoordinator.refreshAllWidgetsNow(appContext) } }
         }
     }
 }
@@ -284,7 +297,15 @@ private fun QuickTransactionOverlayCard(
     prefillNote: String,
     startVoiceOnOpen: Boolean,
     onDismiss: () -> Unit,
-    onSave: (txType: String, account: AccountEntity, category: CategoryEntity?, amountMinor: Long, note: String) -> Unit,
+    onSave: (
+        txType: String,
+        account: AccountEntity,
+        category: CategoryEntity?,
+        amountExpr: String,
+        amountMinor: Long,
+        note: String,
+        onFailed: () -> Unit,
+    ) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -338,13 +359,13 @@ private fun QuickTransactionOverlayCard(
                 sr.cancel()
                 sr.startListening(speechIntent)
                 isListeningVoice = true
-                voiceStatus = "Listening... Say e.g. \"250 Swiggy dinner\""
+                voiceStatus = tr("Listening... Say e.g. \"250 Swiggy dinner\"")
             }.onFailure {
                 isListeningVoice = false
-                voiceStatus = "Voice unavailable right now — enter amount below"
+                voiceStatus = tr("Voice unavailable right now — enter amount below")
             }
         } else if (!avail) {
-            voiceStatus = "Voice service unavailable — type amount below"
+            voiceStatus = tr("Voice service unavailable — type amount below")
         }
     }
 
@@ -352,7 +373,7 @@ private fun QuickTransactionOverlayCard(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasAudioPermission = granted
-        if (granted) startVoiceCapture() else voiceStatus = "Mic permission denied — enter amount below"
+        if (granted) startVoiceCapture() else voiceStatus = tr("Mic permission denied — enter amount below")
     }
 
     LaunchedEffect(Unit) {
@@ -383,7 +404,7 @@ private fun QuickTransactionOverlayCard(
             sr.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListeningVoice = true
-                    voiceStatus = "Listening... Say amount & note"
+                    voiceStatus = tr("Listening... Say amount & note")
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -391,7 +412,7 @@ private fun QuickTransactionOverlayCard(
                 override fun onEndOfSpeech() { isListeningVoice = false }
                 override fun onError(error: Int) {
                     isListeningVoice = false
-                    voiceStatus = "Didn't catch that — tap Mic to retry"
+                    voiceStatus = tr("Didn't catch that — tap Mic to retry")
                 }
                 override fun onResults(results: Bundle?) {
                     isListeningVoice = false
@@ -402,11 +423,11 @@ private fun QuickTransactionOverlayCard(
                         amountTouched = true
                     }
                     if (note.isNotBlank()) noteInput = note
-                    voiceStatus = if (spoken.isNotBlank()) "Heard: \"$spoken\"" else null
+                    voiceStatus = if (spoken.isNotBlank()) tr("Heard: \"%s\"", spoken) else null
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (partial.isNotBlank()) voiceStatus = "\"$partial\""
+                    if (partial.isNotBlank()) voiceStatus = "\"" + partial + "\""
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -415,7 +436,7 @@ private fun QuickTransactionOverlayCard(
                 if (hasAudioPermission) startVoiceCapture() else audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } else if (startVoiceOnOpen) {
-            voiceStatus = "Voice service unavailable — enter amount below"
+            voiceStatus = tr("Voice service unavailable — enter amount below")
         }
     }
 
@@ -457,18 +478,21 @@ private fun QuickTransactionOverlayCard(
 
     val trySave: () -> Unit = {
         if (!saving && selectedAccount != null) {
-            val minor = MoneyFormatter.parseDecimalToMinor(amountInput, effectiveCurrency)
+            val minor = CalculatorEngine.evaluateToMinor(amountInput, effectiveCurrency)
             if (minor == null || minor <= 0L) {
-                errorMsg = "Enter a valid amount above zero"
+                errorMsg = tr("Enter a valid amount above zero")
             } else {
                 saving = true
                 errorMsg = null
                 scope.launch {
-                    onSave(txType, selectedAccount, selectedCategory, minor, noteInput)
+                    onSave(txType, selectedAccount, selectedCategory, amountInput, minor, noteInput) {
+                        saving = false
+                        errorMsg = tr("Couldn't save. Please try again.")
+                    }
                 }
             }
         } else if (!isLoadingData && selectedAccount == null) {
-            errorMsg = "Create an account in LedgerFlow first"
+            errorMsg = tr("Create an account in LedgerFlow first")
         }
     }
 
@@ -511,7 +535,7 @@ private fun QuickTransactionOverlayCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("EXPENSE" to "Expense", "INCOME" to "Income").forEach { (key, label) ->
+                        listOf("EXPENSE" to tr("Expense"), "INCOME" to tr("Income")).forEach { (key, label) ->
                             val active = txType == key
                             FilterChip(
                                 selected = active,
@@ -548,14 +572,14 @@ private fun QuickTransactionOverlayCard(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.Mic,
-                                    contentDescription = "Voice Expense",
+                                    contentDescription = tr("Voice Expense"),
                                     tint = if (isListeningVoice) palette.onEmerald else palette.emeraldPrimary,
                                     modifier = Modifier.size(17.dp),
                                 )
                             }
                         }
                         IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Cancel", tint = palette.muted, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = tr("Cancel"), tint = palette.muted, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -572,16 +596,16 @@ private fun QuickTransactionOverlayCard(
                 OutlinedTextField(
                     value = amountInput,
                     onValueChange = { raw ->
-                        amountInput = MoneyFormatter.sanitizeDecimalInput(raw, effectiveCurrency, allowNegative = false)
+                        amountInput = sanitizeOverlayAmount(raw, effectiveCurrency)
                         amountTouched = true
                         errorMsg = null
                     },
                     supportingText = if (prefillConverted && !amountTouched) {
-                        { Text("Converted from ${MoneyFormatter.formatMinor(prefillMinor, entryCurrency)}") }
+                        { Text(tr("Converted from %s", MoneyFormatter.formatMinor(prefillMinor, entryCurrency))) }
                     } else {
                         null
                     },
-                    label = { Text("Amount (${MoneyFormatter.currencySymbol(effectiveCurrency)})") },
+                    label = { Text(tr("Amount (%s)", MoneyFormatter.currencySymbol(effectiveCurrency))) },
                     placeholder = { Text("0.00") },
                     singleLine = true,
                     textStyle = TabularStyle.copy(
@@ -602,7 +626,7 @@ private fun QuickTransactionOverlayCard(
 
                 if (accounts.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("ACCOUNT", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = palette.muted)
+                        Text(tr("ACCOUNT"), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = palette.muted)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -633,7 +657,7 @@ private fun QuickTransactionOverlayCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("CATEGORY (OPTIONAL)", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = palette.muted)
+                            Text(tr("CATEGORY (OPTIONAL)"), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = palette.muted)
                             Surface(
                                 onClick = { showCategoryTreePicker = true },
                                 shape = RoundedCornerShape(999.dp),
@@ -646,13 +670,13 @@ private fun QuickTransactionOverlayCard(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(Icons.Outlined.AccountTree, contentDescription = null, tint = palette.emeraldPrimary, modifier = Modifier.size(12.dp))
-                                    Text("Browse Tree", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = palette.emeraldPrimary)
+                                    Text(tr("Browse Tree"), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = palette.emeraldPrimary)
                                 }
                             }
                         }
                         if (selectedBreadcrumb.isNotBlank() && selectedBreadcrumb.contains("›")) {
                             Text(
-                                text = "Selected: $selectedBreadcrumb",
+                                text = tr("Selected: %s", selectedBreadcrumb),
                                 fontSize = 11.sp,
                                 color = palette.emeraldPrimary,
                                 fontWeight = FontWeight.SemiBold,
@@ -707,7 +731,7 @@ private fun QuickTransactionOverlayCard(
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Merchant or Note (optional)", fontSize = 12.sp) },
+                    label = { Text(tr("Merchant or Note (optional)"), fontSize = 12.sp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { trySave() }),
@@ -724,7 +748,7 @@ private fun QuickTransactionOverlayCard(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = palette.muted) }
+                    TextButton(onClick = onDismiss) { Text(tr("Cancel"), color = palette.muted) }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = trySave,
@@ -732,7 +756,7 @@ private fun QuickTransactionOverlayCard(
                         colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text(text = if (saving) "Saving..." else "Save", fontWeight = FontWeight.SemiBold, color = palette.onEmerald)
+                        Text(text = if (saving) tr("Saving...") else tr("Save"), fontWeight = FontWeight.SemiBold, color = palette.onEmerald)
                     }
                 }
             }
@@ -741,12 +765,12 @@ private fun QuickTransactionOverlayCard(
 
     if (showCategoryTreePicker) {
         HierarchicalCategoryPickerSheet(
-            title = "Select Category",
+            title = tr("Select Category"),
             categories = allCategories,
             kindFilter = txType,
             selectedIds = listOfNotNull(selectedCategoryId).toSet(),
             multiSelect = false,
-            nullOptionLabel = "Pending Review (No Category)",
+            nullOptionLabel = tr("Automatic (rules or General)"),
             nullSelected = selectedCategoryId == null,
             onSelectNull = { selectedCategoryId = null },
             onSelectSingle = { selectedCategoryId = it.id },

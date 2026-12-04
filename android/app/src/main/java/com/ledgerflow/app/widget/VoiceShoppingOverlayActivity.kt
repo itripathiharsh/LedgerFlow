@@ -1,6 +1,11 @@
 package com.ledgerflow.app.widget
 
 import com.ledgerflow.app.domain.countOf
+import com.ledgerflow.app.i18n.tr
+import com.ledgerflow.app.data.local.SeedData
+import android.net.Uri
+import android.provider.Settings
+import kotlinx.coroutines.CancellationException
 import com.ledgerflow.app.ui.components.LockGate
 import androidx.fragment.app.FragmentActivity
 import android.Manifest
@@ -131,25 +136,29 @@ class VoiceShoppingOverlayActivity : FragmentActivity() {
                         preferredListId = targetListId,
                         initialMode = initialMode,
                         onDismiss = { finishWithoutAnimation() },
-                        onSaveVoiceItems = { parsedItems, resolvedListId ->
+                        onSaveVoiceItems = { parsedItems, resolvedListId, onFailed ->
                             if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
                             VoiceSaveHelper.launchSaveVoice(
                                 appContext = appCtx,
+                                saveInFlight = saveInFlight,
                                 targetListId = resolvedListId,
                                 items = parsedItems,
                                 onComplete = { finishWithoutAnimation() },
+                                onFailure = onFailed,
                             )
                         },
-                        onSaveManualItem = { resolvedListId, name, qtyVal, qtyUnit, priceMinor ->
+                        onSaveManualItem = { resolvedListId, name, qtyVal, qtyUnit, priceMinor, onFailed ->
                             if (!saveInFlight.compareAndSet(false, true)) return@ShoppingQuickOverlayCard
                             VoiceSaveHelper.launchSaveManual(
                                 appContext = appCtx,
+                                saveInFlight = saveInFlight,
                                 targetListId = resolvedListId,
                                 name = name,
                                 qtyVal = qtyVal,
                                 qtyUnit = qtyUnit,
                                 priceMinor = priceMinor,
                                 onComplete = { finishWithoutAnimation() },
+                                onFailure = onFailed,
                             )
                         },
                     )
@@ -182,46 +191,98 @@ class VoiceShoppingOverlayActivity : FragmentActivity() {
     }
 }
 
+/** The message for a speech-recognizer error code, so a failure always says what to do next. */
+internal fun speechErrorMessage(error: Int): String = when (error) {
+    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+        tr("Didn't catch that. Tap Mic to retry or type below.")
+    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+        tr("No connection for speech recognition. Type below instead.")
+    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> tr("Speech recognizer is busy. Try again in a moment.")
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr("Microphone permission is needed. Type below, or allow it in app settings.")
+    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+        tr("Speech recognition doesn't support this language here. Type below instead.")
+    else -> tr("Voice input failed. Type below instead.")
+}
+
+/** What the toast says after a voice save, including any items skipped because they were already listed. */
+internal fun voiceSaveMessage(outcome: LedgerDatabase.AddVoiceShoppingOutcome): String {
+    val skipped = outcome.skippedNames.take(3).joinToString(", ")
+    return when {
+        outcome.addedCount > 0 && outcome.skippedDuplicateCount > 0 ->
+            tr("Added %s to %s. Already listed: %s", countOf(outcome.addedCount, "item"), outcome.listTitle, skipped)
+        outcome.addedCount > 0 -> tr("Added %s to %s", countOf(outcome.addedCount, "item"), outcome.listTitle)
+        outcome.skippedDuplicateCount > 0 -> tr("Already in %s: %s", outcome.listTitle, skipped)
+        else -> tr("No new items added")
+    }
+}
+
+/** Runs [work] on a scope that outlives the activity, without letting a failure crash or wedge the sheet. */
+private fun launchGuardedSave(
+    appContext: Context,
+    saveInFlight: AtomicBoolean,
+    work: suspend () -> String,
+    onComplete: () -> Unit,
+    onFailure: () -> Unit,
+) {
+    kotlinx.coroutines.MainScope().launch {
+        val message = try {
+            withContext(Dispatchers.IO) { work() }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            saveInFlight.set(false)
+            Toast.makeText(appContext, tr("Couldn't save. Please try again."), Toast.LENGTH_SHORT).show()
+            onFailure()
+            return@launch
+        }
+        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+        onComplete()
+        withContext(Dispatchers.IO) { runCatching { LedgerWidgetCoordinator.refreshAllWidgetsNow(appContext) } }
+    }
+}
+
 private object VoiceSaveHelper {
     fun launchSaveVoice(
         appContext: Context,
+        saveInFlight: AtomicBoolean,
         targetListId: String?,
         items: List<ParsedShoppingItem>,
         onComplete: () -> Unit,
+        onFailure: () -> Unit,
     ) {
-        kotlinx.coroutines.MainScope().launch {
-            val outcome = withContext(Dispatchers.IO) {
+        launchGuardedSave(
+            appContext = appContext,
+            saveInFlight = saveInFlight,
+            work = {
                 val db = LedgerDatabase.getInstance(appContext)
-                val saved = db.addParsedShoppingItemsAtomic(
-                    listId = targetListId,
-                    items = items,
-                    defaultListTitle = "Shopping List",
+                voiceSaveMessage(
+                    db.addParsedShoppingItemsAtomic(
+                        listId = targetListId,
+                        items = items,
+                        defaultListTitle = "Shopping List",
+                    )
                 )
-                runCatching { SyncWorker.enqueueWhenOnline(appContext) }
-                LedgerWidgetCoordinator.refreshAllWidgetsNow(appContext)
-                saved
-            }
-            val msg = when {
-                outcome.addedCount > 0 -> "Added ${countOf(outcome.addedCount, "item")} to ${outcome.listTitle}"
-                outcome.skippedDuplicateCount > 0 -> "Items already exist in ${outcome.listTitle}"
-                else -> "No new items added"
-            }
-            Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
-            onComplete()
-        }
+            },
+            onComplete = onComplete,
+            onFailure = onFailure,
+        )
     }
 
     fun launchSaveManual(
         appContext: Context,
+        saveInFlight: AtomicBoolean,
         targetListId: String?,
         name: String,
         qtyVal: Double?,
         qtyUnit: String,
         priceMinor: Long,
         onComplete: () -> Unit,
+        onFailure: () -> Unit,
     ) {
-        kotlinx.coroutines.MainScope().launch {
-            val addedTitle = withContext(Dispatchers.IO) {
+        launchGuardedSave(
+            appContext = appContext,
+            saveInFlight = saveInFlight,
+            work = {
                 val db = LedgerDatabase.getInstance(appContext)
                 val now = System.currentTimeMillis()
                 val resolvedList = targetListId?.let { id -> db.shoppingListDao().getById(id)?.takeIf { it.deletedAtEpochMs == null } }
@@ -229,11 +290,14 @@ private object VoiceSaveHelper {
                     ?: ShoppingListEntity(
                         id = UUID.randomUUID().toString(),
                         title = "Shopping List",
+                        // Same default as the voice path, so converting later pre-selects Groceries.
+                        defaultCategoryId = db.categoryDao().getById(SeedData.CAT_GROCERIES)
+                            ?.takeIf { it.deletedAtEpochMs == null }?.id,
                         createdAtEpochMs = now,
                         updatedAtEpochMs = now,
                         pendingSync = true,
                     ).also { db.shoppingListDao().upsert(it) }
-                db.addShoppingItemAtomic(
+                val added = db.addShoppingItemAtomic(
                     listId = resolvedList.id,
                     name = name,
                     quantityValue = qtyVal,
@@ -241,13 +305,13 @@ private object VoiceSaveHelper {
                     estimatedPriceMinor = priceMinor,
                     nowMs = now,
                 )
-                runCatching { SyncWorker.enqueueWhenOnline(appContext) }
-                LedgerWidgetCoordinator.refreshAllWidgetsNow(appContext)
-                resolvedList.title
-            }
-            Toast.makeText(appContext, "Added \"$name\" to $addedTitle", Toast.LENGTH_SHORT).show()
-            onComplete()
-        }
+                // A null here means the list vanished or the name was blank: say so instead of "Added".
+                if (added == null) error("item not added")
+                tr("Added \"%s\" to %s", name, resolvedList.title)
+            },
+            onComplete = onComplete,
+            onFailure = onFailure,
+        )
     }
 }
 
@@ -259,14 +323,21 @@ private fun ShoppingQuickOverlayCard(
     preferredListId: String?,
     initialMode: String,
     onDismiss: () -> Unit,
-    onSaveVoiceItems: (items: List<ParsedShoppingItem>, targetListId: String?) -> Unit,
-    onSaveManualItem: (targetListId: String?, name: String, qtyVal: Double?, qtyUnit: String, priceMinor: Long) -> Unit,
+    onSaveVoiceItems: (items: List<ParsedShoppingItem>, targetListId: String?, onFailed: () -> Unit) -> Unit,
+    onSaveManualItem: (
+        targetListId: String?,
+        name: String,
+        qtyVal: Double?,
+        qtyUnit: String,
+        priceMinor: Long,
+        onFailed: () -> Unit,
+    ) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var mode by remember { mutableStateOf(initialMode) }
-    var activeListTitle by remember { mutableStateOf("Shopping List") }
+    var activeListTitle by remember { mutableStateOf(tr("Shopping List")) }
     var activeListId by remember { mutableStateOf<String?>(preferredListId) }
     var willCreateNewList by remember { mutableStateOf(false) }
 
@@ -296,8 +367,14 @@ private fun ShoppingQuickOverlayCard(
     var speechAvailable by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
     var transcript by remember { mutableStateOf("") }
-    var statusLabel by remember { mutableStateOf("Tap Mic to speak items like \"2 kg atta, milk\"") }
+    var statusLabel by remember { mutableStateOf(tr("Tap Mic to speak items like \"2 kg atta, milk\"")) }
+    // Set once the system says no (including "don't ask again"): the mic cannot ask again, settings can.
+    var micBlocked by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    val onSaveFailed: () -> Unit = {
+        saving = false
+        statusLabel = tr("Couldn't save. Please try again.")
+    }
     val recognizerHolder = remember { arrayOfNulls<SpeechRecognizer>(1) }
 
     val startListening: () -> Unit = {
@@ -308,16 +385,20 @@ private fun ShoppingQuickOverlayCard(
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                // Keep audio on the phone when an offline model exists (a hint: the engine may still go online).
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
             runCatching {
                 sr.cancel()
                 sr.startListening(speechIntent)
                 isListening = true
-                statusLabel = "Listening... Say items naturally"
+                statusLabel = tr("Listening... Say items naturally")
             }.onFailure {
                 isListening = false
-                statusLabel = "Voice engine unavailable right now — type below"
+                statusLabel = tr("Voice engine unavailable right now — type below")
             }
+        } else if (!speechAvailable) {
+            statusLabel = tr("Speech recognition isn't available on this device. Type items below.")
         }
     }
 
@@ -325,8 +406,12 @@ private fun ShoppingQuickOverlayCard(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasAudioPermission = granted
-        if (granted && speechAvailable && mode == VoiceShoppingOverlayActivity.MODE_VOICE) {
-            startListening()
+        if (granted) {
+            micBlocked = false
+            if (speechAvailable && mode == VoiceShoppingOverlayActivity.MODE_VOICE) startListening()
+        } else {
+            micBlocked = true
+            statusLabel = tr("Microphone permission denied. Type items below, or allow it in app settings.")
         }
     }
 
@@ -342,7 +427,7 @@ private fun ShoppingQuickOverlayCard(
                     willCreateNewList = false
                 } else {
                     activeListId = null
-                    activeListTitle = "Shopping List"
+                    activeListTitle = tr("Shopping List")
                     willCreateNewList = true
                 }
             }
@@ -355,25 +440,26 @@ private fun ShoppingQuickOverlayCard(
             sr.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListening = true
-                    statusLabel = "Listening... Speak naturally"
+                    statusLabel = tr("Listening... Speak naturally")
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     isListening = false
-                    statusLabel = "Processing speech..."
+                    statusLabel = tr("Processing speech...")
                 }
                 override fun onError(error: Int) {
                     isListening = false
-                    statusLabel = "Tap Mic to retry or edit items below."
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) micBlocked = true
+                    statusLabel = speechErrorMessage(error)
                 }
                 override fun onResults(results: Bundle?) {
                     isListening = false
                     val top = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
                     if (top.isNotBlank()) {
                         transcript = if (transcript.isBlank()) top else "$transcript, $top"
-                        statusLabel = "Ready — tap Add Items to List"
+                        statusLabel = tr("Ready — tap Add to List")
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -383,6 +469,9 @@ private fun ShoppingQuickOverlayCard(
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             recognizerHolder[0] = sr
+        }
+        if (!available) {
+            statusLabel = tr("Speech recognition isn't available on this device. Type items below.")
         }
         if (initialMode == VoiceShoppingOverlayActivity.MODE_VOICE) {
             if (!hasAudioPermission) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -438,24 +527,24 @@ private fun ShoppingQuickOverlayCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Quick Checklist Entry", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.ink)
+                        Text(text = tr("Quick Checklist Entry"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.ink)
                         Text(
-                            text = if (willCreateNewList) "Creates list: $activeListTitle" else "List: $activeListTitle",
+                            text = if (willCreateNewList) tr("Creates list: %s", activeListTitle) else tr("List: %s", activeListTitle),
                             fontSize = 11.sp,
                             color = palette.emeraldPrimary,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = palette.muted, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = tr("Close"), tint = palette.muted, modifier = Modifier.size(18.dp))
                     }
                 }
 
                 // Mode Switch: Quick Item vs Voice List
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        VoiceShoppingOverlayActivity.MODE_MANUAL to "Quick Item",
-                        VoiceShoppingOverlayActivity.MODE_VOICE to "Voice List",
+                        VoiceShoppingOverlayActivity.MODE_MANUAL to tr("Quick Item"),
+                        VoiceShoppingOverlayActivity.MODE_VOICE to tr("Voice List"),
                     ).forEach { (key, label) ->
                         val active = mode == key
                         FilterChip(
@@ -480,8 +569,8 @@ private fun ShoppingQuickOverlayCard(
                     OutlinedTextField(
                         value = itemName,
                         onValueChange = { itemName = it },
-                        label = { Text("Item Name") },
-                        placeholder = { Text("Milk, Bread, Rice...") },
+                        label = { Text(tr("Item Name")) },
+                        placeholder = { Text(tr("Milk, Bread, Rice...")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -490,7 +579,7 @@ private fun ShoppingQuickOverlayCard(
                         OutlinedTextField(
                             value = qtyText,
                             onValueChange = { qtyText = MoneyFormatter.sanitizeDecimalInput(it, maxDecimalsOverride = 3) },
-                            label = { Text("Qty") },
+                            label = { Text(tr("Qty")) },
                             placeholder = { Text("2") },
                             isError = qtyError != null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -501,7 +590,7 @@ private fun ShoppingQuickOverlayCard(
                         OutlinedTextField(
                             value = priceText,
                             onValueChange = { priceText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
-                            label = { Text("Est. Price ($baseCurrency)") },
+                            label = { Text(tr("Est. Price (%s)", baseCurrency)) },
                             placeholder = { Text("0") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
@@ -518,7 +607,7 @@ private fun ShoppingQuickOverlayCard(
                             FilterChip(
                                 selected = active,
                                 onClick = { selectedUnit = if (active && unit != ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) "" else unit },
-                                label = { Text(if (unit == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) "Custom" else unit, fontSize = 11.sp) },
+                                label = { Text(if (unit == ShoppingUnitCatalog.UNIT_CUSTOM_SENTINEL) tr("Custom") else unit, fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.emeraldSoft,
                                     selectedLabelColor = palette.emeraldPrimary,
@@ -530,8 +619,8 @@ private fun ShoppingQuickOverlayCard(
                         OutlinedTextField(
                             value = customUnitText,
                             onValueChange = { customUnitText = it },
-                            label = { Text("Custom Unit") },
-                            placeholder = { Text("jar, tray, pack...") },
+                            label = { Text(tr("Custom Unit")) },
+                            placeholder = { Text(tr("jar, tray, pack...")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -541,20 +630,20 @@ private fun ShoppingQuickOverlayCard(
                         Text(qtyError, fontSize = 11.sp, color = palette.roseOutflow)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onDismiss) { Text("Cancel", color = palette.muted) }
+                        TextButton(onClick = onDismiss) { Text(tr("Cancel"), color = palette.muted) }
                         Spacer(Modifier.width(8.dp))
                         Button(
                             enabled = !saving && itemName.isNotBlank() && qtyError == null && parsedPriceMinor >= 0L,
                             onClick = {
                                 saving = true
                                 scope.launch {
-                                    onSaveManualItem(activeListId, itemName.trim(), parsedQty, resolvedUnit, parsedPriceMinor.coerceAtLeast(0L))
+                                    onSaveManualItem(activeListId, itemName.trim(), parsedQty, resolvedUnit, parsedPriceMinor.coerceAtLeast(0L), onSaveFailed)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Add Item", color = palette.onEmerald, fontWeight = FontWeight.Bold)
+                            Text(tr("Add Item"), color = palette.onEmerald, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -574,7 +663,7 @@ private fun ShoppingQuickOverlayCard(
                                     else if (isListening) {
                                         runCatching { recognizerHolder[0]?.stopListening() }
                                         isListening = false
-                                    } else if (speechAvailable) startListening()
+                                    } else startListening()
                                 },
                                 shape = CircleShape,
                                 color = if (isListening) palette.emeraldPrimary else palette.emeraldSoft,
@@ -583,7 +672,11 @@ private fun ShoppingQuickOverlayCard(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = if (hasAudioPermission) Icons.Outlined.Mic else Icons.Outlined.MicOff,
-                                        contentDescription = "Microphone",
+                                        contentDescription = when {
+                                            !hasAudioPermission -> tr("Microphone permission needed")
+                                            isListening -> tr("Stop listening")
+                                            else -> tr("Start listening")
+                                        },
                                         tint = if (isListening) palette.onEmerald else palette.emeraldPrimary,
                                     )
                                 }
@@ -592,17 +685,28 @@ private fun ShoppingQuickOverlayCard(
                         }
                     }
 
+                    if (micBlocked) {
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }) { Text(tr("Open app settings"), fontSize = 12.sp, color = palette.emeraldPrimary) }
+                    }
+
                     OutlinedTextField(
                         value = transcript,
                         onValueChange = { transcript = it },
-                        label = { Text("Items (comma or 'and' separated)", fontSize = 12.sp) },
-                        placeholder = { Text("2 kg atta, milk, 500g paneer") },
+                        label = { Text(tr("Items (comma or 'and' separated)"), fontSize = 12.sp) },
+                        placeholder = { Text(tr("2 kg atta, milk, 500g paneer")) },
                         maxLines = 3,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
                             if (!saving && parsedVoiceItems.isNotEmpty()) {
                                 saving = true
-                                scope.launch { onSaveVoiceItems(parsedVoiceItems, activeListId) }
+                                scope.launch { onSaveVoiceItems(parsedVoiceItems, activeListId, onSaveFailed) }
                             }
                         }),
                         modifier = Modifier.fillMaxWidth(),
@@ -636,11 +740,11 @@ private fun ShoppingQuickOverlayCard(
                         OutlinedButton(
                             onClick = {
                                 if (!hasAudioPermission) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                else if (speechAvailable) startListening()
+                                else startListening()
                             },
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Mic", fontSize = 12.sp, color = palette.ink)
+                            Text(tr("Mic"), fontSize = 12.sp, color = palette.ink)
                         }
                         Spacer(Modifier.width(8.dp))
                         Button(
@@ -648,12 +752,12 @@ private fun ShoppingQuickOverlayCard(
                             onClick = {
                                 saving = true
                                 runCatching { recognizerHolder[0]?.stopListening() }
-                                scope.launch { onSaveVoiceItems(parsedVoiceItems, activeListId) }
+                                scope.launch { onSaveVoiceItems(parsedVoiceItems, activeListId, onSaveFailed) }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.emeraldPrimary),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Add to List", fontWeight = FontWeight.Bold, color = palette.onEmerald)
+                            Text(tr("Add to List"), fontWeight = FontWeight.Bold, color = palette.onEmerald)
                         }
                     }
                 }

@@ -1896,7 +1896,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         legacyQuantityLabel: String = "",
         nowMs: Long = System.currentTimeMillis(),
     ): ShoppingItemEntity? {
-        val cleanName = name.trim()
+        val cleanName = name.trim().take(ShoppingUnitCatalog.MAX_NAME_LENGTH)
         if (cleanName.isBlank()) return null
         val cleanPrice = estimatedPriceMinor.coerceAtLeast(0L)
         val parsedFallback = if (quantityValue == null && quantityUnit.isBlank() && legacyQuantityLabel.isNotBlank()) {
@@ -1938,7 +1938,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         estimatedPriceMinor: Long,
         nowMs: Long = System.currentTimeMillis(),
     ): ShoppingItemEntity? {
-        val cleanName = name.trim()
+        val cleanName = name.trim().take(ShoppingUnitCatalog.MAX_NAME_LENGTH)
         if (cleanName.isBlank()) return null
         val cleanPrice = estimatedPriceMinor.coerceAtLeast(0L)
         val cleanQty = quantityValue?.takeIf { it.isFinite() && it > 0.0 }
@@ -1963,6 +1963,36 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
             updated
         }
+    }
+
+    /** Soft-deletes a list and its items in one transaction, so no orphan items are left behind. */
+    suspend fun deleteShoppingListAtomic(
+        listId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = withTransaction {
+        val existing = shoppingListDao().getById(listId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction false
+        shoppingListDao().upsert(existing.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true))
+        val items = shoppingItemDao().getActiveForList(listId)
+        if (items.isNotEmpty()) {
+            shoppingItemDao().upsertAll(
+                items.map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
+            )
+        }
+        true
+    }
+
+    suspend fun deleteShoppingItemAtomic(
+        itemId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = withTransaction {
+        val existing = shoppingItemDao().getById(itemId)?.takeIf { it.deletedAtEpochMs == null }
+            ?: return@withTransaction false
+        shoppingItemDao().upsert(existing.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true))
+        shoppingListDao().getById(existing.listId)?.takeIf { it.deletedAtEpochMs == null }?.let { list ->
+            shoppingListDao().upsert(list.copy(updatedAtEpochMs = nowMs, pendingSync = true))
+        }
+        true
     }
 
     suspend fun clearCompletedShoppingItemsAtomic(
@@ -2020,7 +2050,8 @@ abstract class LedgerDatabase : RoomDatabase() {
         nowMs: Long = System.currentTimeMillis(),
     ): ConvertShoppingExpenseResult {
         val cleanMag = abs(totalMinor)
-        if (cleanMag <= 0L || itemIds.isEmpty()) {
+        // The default amount is the sum of the item estimates, so an oversized sum is refused up front.
+        if (cleanMag <= 0L || cleanMag > MAX_CONVERT_MINOR || itemIds.isEmpty()) {
             return ConvertShoppingExpenseResult(ConvertShoppingOutcomeStatus.INVALID_INPUT)
         }
         return withTransaction {
@@ -2045,13 +2076,16 @@ abstract class LedgerDatabase : RoomDatabase() {
                 }
             }
 
+            // A category deleted since the list default was set must not be written onto a new expense.
+            val categoryId = categoryId?.let { id -> categoryDao().getById(id)?.takeIf { it.deletedAtEpochMs == null }?.id }
             val parentList = shoppingListDao().getById(listId)?.takeIf { it.deletedAtEpochMs == null }
             if (!allowDuplicate && parentList != null &&
                 parentList.lastConvertedSignature == signature &&
                 !parentList.lastConvertedTxId.isNullOrBlank()
             ) {
+                // Only a recent twin counts: the same weekly basket, weeks later, is a new purchase.
                 val existingTx = transactionDao().getById(parentList.lastConvertedTxId)
-                    ?.takeIf { it.deletedAtEpochMs == null }
+                    ?.takeIf { it.deletedAtEpochMs == null && nowMs - it.createdAtEpochMs < DUPLICATE_CONVERT_WINDOW_MS }
                 if (existingTx != null) {
                     return@withTransaction ConvertShoppingExpenseResult(
                         status = ConvertShoppingOutcomeStatus.DUPLICATE_ALREADY_CONVERTED,
@@ -2121,14 +2155,21 @@ abstract class LedgerDatabase : RoomDatabase() {
         val addedCount: Int,
         val skippedDuplicateCount: Int,
         val createdNewList: Boolean,
+        val skippedNames: List<String> = emptyList(),
     )
 
+    /**
+     * Flips an item, or sets it to [desiredChecked] when given (a widget tap carries the state it was drawn in,
+     * so a stale widget cannot undo a tick made elsewhere; already in that state means nothing to write).
+     */
     suspend fun toggleShoppingItemCheckedAtomic(
         itemId: String,
         nowMs: Long = System.currentTimeMillis(),
+        desiredChecked: Boolean? = null,
     ): ShoppingItemEntity? = withTransaction {
         val existing = shoppingItemDao().getById(itemId) ?: return@withTransaction null
         if (existing.deletedAtEpochMs != null) return@withTransaction null
+        if (desiredChecked != null && existing.checked == desiredChecked) return@withTransaction existing
         val updated = existing.copy(
             checked = !existing.checked,
             updatedAtEpochMs = nowMs,
@@ -2176,16 +2217,19 @@ abstract class LedgerDatabase : RoomDatabase() {
 
             val toInsert = mutableListOf<ShoppingItemEntity>()
             var skipped = 0
+            val skippedNames = mutableListOf<String>()
             items.forEachIndexed { index, parsed ->
                 val cleanName = parsed.name.trim()
                 val key = VoiceShoppingParser.normalizeKey(cleanName)
                 if (cleanName.isBlank() || key.isBlank()) return@forEachIndexed
                 if (!existingKeys.add(key)) {
                     skipped++
+                    skippedNames += cleanName
                     return@forEachIndexed
                 }
                 val itemTs = nowMs + index.toLong()
-                val parsedQty = ShoppingUnitCatalog.parseLegacyLabel(parsed.quantityLabel)
+                // A bare "1" only means "no quantity was spoken", so it is stored as none.
+                val parsedQty = ShoppingUnitCatalog.parseLegacyLabel(parsed.quantityLabel.takeIf { it.trim() != "1" }.orEmpty())
                 toInsert += ShoppingItemEntity(
                     id = UUID.randomUUID().toString(),
                     listId = targetList.id,
@@ -2209,6 +2253,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 addedCount = toInsert.size,
                 skippedDuplicateCount = skipped,
                 createdNewList = createdNew,
+                skippedNames = skippedNames,
             )
         }
     }
@@ -2527,6 +2572,8 @@ abstract class LedgerDatabase : RoomDatabase() {
 
     companion object {
         private const val NOTIFICATION_UPDATE_WINDOW_MS = 10 * 60_000L
+        private const val DUPLICATE_CONVERT_WINDOW_MS = 24 * 60 * 60_000L
+        private const val MAX_CONVERT_MINOR = 1_000_000_000_000_00L
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

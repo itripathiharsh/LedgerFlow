@@ -1,5 +1,6 @@
 package com.ledgerflow.app.widget
 
+import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Paint
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -22,6 +24,7 @@ import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
 import com.ledgerflow.app.domain.WidgetMetricsCalculator
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.security.VaultSessionState
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.ui.theme.ThemeModes
@@ -72,10 +75,21 @@ data class WidgetRenderSnapshot(
     val totalCount: Int,
     val estimatedTotalDisplay: String,
     val checklistRows: List<WidgetShoppingRow>,
-) {
-    val uncheckedRows: List<WidgetShoppingRow>
-        get() = checklistRows.filter { !it.checked }
-}
+    /** True while the phone is locked and the user keeps widget details hidden there: list text is hidden too. */
+    val namesMasked: Boolean = false,
+)
+
+/** The list part of a widget snapshot, loaded separately so each shopping widget does not rescan all money data. */
+private data class ShoppingSection(
+    val hasActiveList: Boolean,
+    val activeListId: String?,
+    val activeListTitle: String,
+    val listCount: Int,
+    val checkedCount: Int,
+    val totalCount: Int,
+    val estimatedTotalDisplay: String,
+    val rows: List<WidgetShoppingRow>,
+)
 
 /**
  * Central asynchronous coordinator keeping all 4 LedgerFlow Home Screen Widgets
@@ -108,9 +122,26 @@ object LedgerWidgetCoordinator {
         return nightMode == Configuration.UI_MODE_NIGHT_YES
     }
 
+    /**
+     * Set when the screen turns off on a phone with a screen lock. A lock-after-N-seconds delay means the
+     * keyguard is not up yet at that moment, so the widgets are drawn as if already locked and redrawn on unlock.
+     */
+    @Volatile
+    private var screenOffAssumedLocked = false
+
+    fun onScreenOff(context: Context) {
+        screenOffAssumedLocked = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+        requestRefresh(context)
+    }
+
+    fun onUserPresent(context: Context) {
+        screenOffAssumedLocked = false
+        requestRefresh(context)
+    }
+
     fun isDeviceLocked(context: Context): Boolean {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
-        return keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true
+        return keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true || screenOffAssumedLocked
     }
 
     fun shouldMaskBalances(vault: VaultSessionState, deviceLocked: Boolean): Boolean =
@@ -150,12 +181,7 @@ object LedgerWidgetCoordinator {
 
             val perWidgetShoppingSnapshots = if (shoppingIds.isNotEmpty()) {
                 shoppingIds.associateWith { wid ->
-                    loadSnapshot(
-                        context = appContext,
-                        dbOverride = dbOverride,
-                        vaultOverride = vaultOverride,
-                        appWidgetId = wid,
-                    )
+                    shoppingSnapshotFor(baseSnapshot, appContext, dbOverride, vaultOverride, wid)
                 }
             } else emptyMap()
 
@@ -178,24 +204,68 @@ object LedgerWidgetCoordinator {
                     manager.updateAppWidget(id, buildQuickExpenseRemoteViews(appContext, baseSnapshot, options))
                 }
             }
+            scheduleDayChangeRefresh(appContext)
         }
     }
 
-    suspend fun refreshProviderIds(
+    /** The base snapshot with this widget's own checklist swapped in (no second scan of accounts/transactions). */
+    private suspend fun shoppingSnapshotFor(
+        base: WidgetRenderSnapshot,
         context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        isShoppingWidget: Boolean,
-        dbOverride: LedgerDatabase? = null,
-        vaultOverride: VaultStore? = null,
-    ) = refreshSpecificProviderIds(
-        context = context,
-        appWidgetManager = appWidgetManager,
-        appWidgetIds = appWidgetIds,
-        kind = if (isShoppingWidget) LedgerWidgetKind.SHOPPING_LIST else LedgerWidgetKind.FINANCE_BAR,
-        dbOverride = dbOverride,
-        vaultOverride = vaultOverride,
+        dbOverride: LedgerDatabase?,
+        vaultOverride: VaultStore?,
+        appWidgetId: Int,
+    ): WidgetRenderSnapshot {
+        val vaultStore = vaultOverride ?: VaultStore(context)
+        val section = loadShoppingSection(
+            db = dbOverride ?: LedgerDatabase.getInstance(context),
+            vaultStore = vaultStore,
+            vault = vaultStore.read(),
+            appWidgetId = appWidgetId,
+            masked = base.isMasked,
+            namesMasked = base.namesMasked,
+        )
+        return base.withShopping(section)
+    }
+
+    private fun WidgetRenderSnapshot.withShopping(section: ShoppingSection) = copy(
+        hasActiveList = section.hasActiveList,
+        activeListId = section.activeListId,
+        activeListTitle = section.activeListTitle,
+        listCount = section.listCount,
+        checkedCount = section.checkedCount,
+        totalCount = section.totalCount,
+        estimatedTotalDisplay = section.estimatedTotalDisplay,
+        checklistRows = section.rows,
     )
+
+    /**
+     * Midnight changes "today" and the light/dark theme can flip with the system, neither of which touches the
+     * database. One inexact alarm per day re-renders the widgets; a fresh one is set after every render.
+     */
+    fun scheduleDayChangeRefresh(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        runCatching {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+            val pi = PendingIntent.getBroadcast(
+                context,
+                REQ_DAY_CHANGE,
+                Intent(context, WidgetDayChangeReceiver::class.java).setAction(WidgetDayChangeReceiver.ACTION_DAY_CHANGED),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarms.set(AlarmManager.RTC, nextLocalMidnightMs(nowMs) + 30_000L, pi)
+        }
+    }
+
+    /** The next local midnight strictly after [nowMs] (DST-safe: calendar arithmetic, not 24 h). */
+    fun nextLocalMidnightMs(nowMs: Long, timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long =
+        Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMs
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
 
     suspend fun refreshSpecificProviderIds(
         context: Context,
@@ -215,12 +285,7 @@ object LedgerWidgetCoordinator {
             )
             val perWidgetSnapshots = if (kind == LedgerWidgetKind.SHOPPING_LIST) {
                 appWidgetIds.associateWith { wid ->
-                    loadSnapshot(
-                        context = appContext,
-                        dbOverride = dbOverride,
-                        vaultOverride = vaultOverride,
-                        appWidgetId = wid,
-                    )
+                    shoppingSnapshotFor(baseSnapshot, appContext, dbOverride, vaultOverride, wid)
                 }
             } else emptyMap()
 
@@ -254,26 +319,10 @@ object LedgerWidgetCoordinator {
 
         val accounts = db.accountDao().getAllActive()
         val transactions = db.transactionDao().getAllActive()
-        val lists = db.shoppingListDao().getAllActive()
-            .filter { it.deletedAtEpochMs == null }
-            .sortedByDescending { it.updatedAtEpochMs }
-
-        val selectedListId = appWidgetId
-            ?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-            ?.let { wid -> vault.widgetListSelections[wid.toString()] }
-        val activeList = selectedListId?.let { id -> lists.firstOrNull { it.id == id } }
-            ?: lists.firstOrNull()
-
-        val listItems: List<ShoppingItemEntity> = if (activeList != null) {
-            db.shoppingItemDao().getActiveOrderedForList(activeList.id)
-        } else {
-            emptyList()
-        }
-
         // Spending summaries leave out accounts excluded from statistics.
         val statsTransactions = StatsScope.transactions(transactions, db.accountDao().getAllIncludingDeleted())
         val metrics = WidgetMetricsCalculator.computeWidgetMetrics(
-            accounts = accounts,
+            accounts = StatsScope.accounts(accounts),
             transactions = statsTransactions,
             baseCurrency = vault.baseCurrency,
             nowMs = nowMs,
@@ -311,7 +360,66 @@ object LedgerWidgetCoordinator {
         val monthlyInStr = if (masked) "••••" else "+${MoneyFormatter.formatMinor(monthlyInflow, vault.baseCurrency)}"
         val monthlyOutStr = if (masked) "••••" else "-${MoneyFormatter.formatMinor(monthlyOutflow, vault.baseCurrency)}"
 
-        val orderedRows = listItems
+        val namesMasked = deviceLocked && !vault.showWidgetsOnLockScreen
+        val shopping = loadShoppingSection(
+            db = db,
+            vaultStore = vaultStore,
+            vault = vault,
+            appWidgetId = appWidgetId,
+            masked = masked,
+            namesMasked = namesMasked,
+        )
+
+        return WidgetRenderSnapshot(
+            themeStyle = resolveWidgetTheme(vault.themeMode, isSystemDarkTheme(context)),
+            baseCurrency = vault.baseCurrency.uppercase(),
+            todaySpendDisplay = todayStr,
+            liquidBalanceDisplay = liquidStr,
+            monthlyInflowDisplay = monthlyInStr,
+            monthlyOutflowDisplay = monthlyOutStr,
+            pendingReviewCount = pendingCount,
+            isMasked = masked,
+            hasActiveList = shopping.hasActiveList,
+            activeListId = shopping.activeListId,
+            activeListTitle = shopping.activeListTitle,
+            listCount = shopping.listCount,
+            checkedCount = shopping.checkedCount,
+            totalCount = shopping.totalCount,
+            estimatedTotalDisplay = shopping.estimatedTotalDisplay,
+            checklistRows = shopping.rows,
+            namesMasked = namesMasked,
+        )
+    }
+
+    private suspend fun loadShoppingSection(
+        db: LedgerDatabase,
+        vaultStore: VaultStore,
+        vault: VaultSessionState,
+        appWidgetId: Int?,
+        masked: Boolean,
+        namesMasked: Boolean,
+    ): ShoppingSection {
+        val lists = db.shoppingListDao().getAllActive()
+            .filter { it.deletedAtEpochMs == null }
+            .sortedByDescending { it.updatedAtEpochMs }
+        val validWidgetId = appWidgetId?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+        val selectedListId = validWidgetId?.let { wid -> vault.widgetListSelections[wid.toString()] }
+        val activeList = selectedListId?.let { id -> lists.firstOrNull { it.id == id } }
+            ?: lists.firstOrNull()
+        // A widget the user never switched would otherwise follow whichever list was touched last, hopping
+        // between lists on every tick. Pin the list it first showed (or the fallback after its list is deleted).
+        if (activeList != null && validWidgetId != null && selectedListId != activeList.id) {
+            runCatching {
+                vaultStore.update { it.copy(widgetListSelections = it.widgetListSelections + (validWidgetId.toString() to activeList.id)) }
+            }
+        }
+
+        val listItems: List<ShoppingItemEntity> = if (activeList != null) {
+            db.shoppingItemDao().getActiveOrderedForList(activeList.id)
+        } else {
+            emptyList()
+        }
+        val rows = listItems
             .sortedWith(compareBy<ShoppingItemEntity> { it.checked }.thenBy { it.createdAtEpochMs })
             .map { item ->
                 val qtyStr = ShoppingUnitCatalog.formatQuantityLabel(
@@ -326,33 +434,25 @@ object LedgerWidgetCoordinator {
                 }
                 WidgetShoppingRow(
                     id = item.id,
-                    name = item.name,
-                    qtyLabel = qtyStr,
+                    name = if (namesMasked) "••••" else item.name,
+                    qtyLabel = if (namesMasked) "" else qtyStr,
                     priceDisplay = priceStr,
                     checked = item.checked,
                 )
             }
-        val checkedCount = listItems.count { it.checked }
         val estimatedTotalMinor = listItems.sumOf { it.estimatedPriceMinor.coerceAtLeast(0L) }
-        val estimatedTotalDisplay = if (masked) "••••" else MoneyFormatter.formatMinor(estimatedTotalMinor, vault.baseCurrency)
-
-        return WidgetRenderSnapshot(
-            themeStyle = resolveWidgetTheme(vault.themeMode, isSystemDarkTheme(context)),
-            baseCurrency = vault.baseCurrency.uppercase(),
-            todaySpendDisplay = todayStr,
-            liquidBalanceDisplay = liquidStr,
-            monthlyInflowDisplay = monthlyInStr,
-            monthlyOutflowDisplay = monthlyOutStr,
-            pendingReviewCount = pendingCount,
-            isMasked = masked,
+        return ShoppingSection(
             hasActiveList = activeList != null,
             activeListId = activeList?.id,
-            activeListTitle = activeList?.title?.takeIf { it.isNotBlank() } ?: "Shopping List",
+            activeListTitle = when {
+                namesMasked -> "••••"
+                else -> activeList?.title?.takeIf { it.isNotBlank() } ?: tr("Shopping List")
+            },
             listCount = lists.size,
-            checkedCount = checkedCount,
+            checkedCount = listItems.count { it.checked },
             totalCount = listItems.size,
-            estimatedTotalDisplay = estimatedTotalDisplay,
-            checklistRows = orderedRows,
+            estimatedTotalDisplay = if (masked) "••••" else MoneyFormatter.formatMinor(estimatedTotalMinor, vault.baseCurrency),
+            rows = rows,
         )
     }
 
@@ -379,18 +479,20 @@ object LedgerWidgetCoordinator {
         if (snapshot.pendingReviewCount > 0 && !snapshot.isMasked) {
             views.setViewVisibility(R.id.widget_pending_pill, View.VISIBLE)
             views.setInt(R.id.widget_pending_pill, "setBackgroundResource", tokens.chipRes)
-            views.setTextViewText(R.id.widget_pending_pill, "${snapshot.pendingReviewCount} PENDING")
+            views.setTextViewText(R.id.widget_pending_pill, tr("%s PENDING", snapshot.pendingReviewCount))
         } else {
             views.setViewVisibility(R.id.widget_pending_pill, View.GONE)
         }
 
         views.setInt(R.id.widget_spend_well, "setBackgroundResource", tokens.wellRes)
         views.setTextColor(R.id.widget_today_spend_label, tokens.mutedColor)
+        views.setTextViewText(R.id.widget_today_spend_label, tr("TODAY'S SPEND"))
         views.setTextColor(R.id.widget_today_spend_value, tokens.primaryInkColor)
         views.setTextViewText(R.id.widget_today_spend_value, snapshot.todaySpendDisplay)
 
         views.setInt(R.id.widget_balance_well, "setBackgroundResource", tokens.wellRes)
         views.setTextColor(R.id.widget_liquid_balance_label, tokens.mutedColor)
+        views.setTextViewText(R.id.widget_liquid_balance_label, tr("LIQUID BALANCE"))
         views.setTextColor(R.id.widget_liquid_balance_value, tokens.accentColor)
         views.setTextViewText(R.id.widget_liquid_balance_value, snapshot.liquidBalanceDisplay)
 
@@ -401,13 +503,17 @@ object LedgerWidgetCoordinator {
             views.setViewVisibility(R.id.widget_monthly_strip, View.VISIBLE)
             views.setInt(R.id.widget_monthly_strip, "setBackgroundResource", tokens.wellRes)
             views.setTextColor(R.id.widget_monthly_label, tokens.mutedColor)
+            views.setTextViewText(R.id.widget_monthly_label, tr("THIS MONTH FLOW"))
             views.setTextViewText(R.id.widget_monthly_inflow, snapshot.monthlyInflowDisplay)
             views.setTextViewText(R.id.widget_monthly_outflow, snapshot.monthlyOutflowDisplay)
         } else {
             views.setViewVisibility(R.id.widget_monthly_strip, View.GONE)
         }
 
-        views.setTextViewText(R.id.btn_add_expense, if (minWidthDp in 1..215) "+ Exp" else "+ Expense")
+        views.setTextViewText(R.id.btn_add_expense, if (minWidthDp in 1..215) tr("+ Exp") else tr("+ Expense"))
+        views.setContentDescription(R.id.btn_voice_list, tr("Voice Expense"))
+        views.setContentDescription(R.id.btn_add_income, tr("Add Income"))
+        views.setContentDescription(R.id.btn_smart_paste, tr("Smart Paste"))
         views.setViewVisibility(R.id.btn_smart_paste, if (minWidthDp in 1..225) View.GONE else View.VISIBLE)
 
         views.setInt(R.id.btn_voice_list, "setBackgroundResource", tokens.circleBtnRes)
@@ -483,32 +589,40 @@ object LedgerWidgetCoordinator {
         views.setInt(R.id.btn_shopping_open_list, "setBackgroundResource", tokens.chipRes)
         views.setTextColor(R.id.btn_shopping_open_list, tokens.primaryInkColor)
 
+        // Intents that differ only by extras compare equal, so two widgets would share one PendingIntent and
+        // the later render would overwrite the first one's target. A per-widget data URI keeps them distinct.
         val openListPi = PendingIntent.getActivity(
             context,
-            REQ_OPEN_SHOPPING_LISTS + (appWidgetId.coerceAtLeast(0) % 50),
+            REQ_OPEN_SHOPPING_LISTS + appWidgetId.coerceAtLeast(0),
             MainActivity.widgetLaunchIntent(
                 context = context,
                 route = MainActivity.ROUTE_SHOPPING_LISTS,
                 shoppingListId = snapshot.activeListId,
-            ),
+            ).scopedTo(appWidgetId, "open", snapshot.activeListId.orEmpty()),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.btn_shopping_open_list, openListPi)
 
         val addItemPi = PendingIntent.getActivity(
             context,
-            REQ_VOICE_LIST + (appWidgetId.coerceAtLeast(0) % 50),
+            REQ_ADD_SHOPPING_ITEM + appWidgetId.coerceAtLeast(0),
             VoiceShoppingOverlayActivity.newIntent(
                 context = context,
                 listId = snapshot.activeListId,
                 initialMode = VoiceShoppingOverlayActivity.MODE_MANUAL,
-            ),
+            ).scopedTo(appWidgetId, "add", snapshot.activeListId.orEmpty()),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.btn_shopping_add_item, addItemPi)
 
+        views.setTextViewText(R.id.btn_shopping_add_item, tr("+ Add Item"))
+        views.setTextViewText(R.id.btn_shopping_open_list, tr("Open List"))
+        views.setContentDescription(R.id.shopping_list_switcher, tr("Switch list"))
+
         if (!snapshot.hasActiveList) {
-            views.setTextViewText(R.id.shopping_list_title, "SHOPPING LISTS")
+            views.setTextViewText(R.id.shopping_list_title, tr("SHOPPING LISTS"))
+            views.setTextViewText(R.id.shopping_empty_text, tr("Plan groceries or errands neatly"))
+            views.setTextViewText(R.id.btn_create_shopping_list, tr("Create Shopping List"))
             views.setViewVisibility(R.id.shopping_switch_icon, View.GONE)
             views.setViewVisibility(R.id.shopping_est_total, View.GONE)
             views.setViewVisibility(R.id.shopping_progress_badge, View.GONE)
@@ -543,8 +657,8 @@ object LedgerWidgetCoordinator {
         val headerPi = if (snapshot.listCount > 1 && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             PendingIntent.getActivity(
                 context,
-                REQ_SWITCH_LIST_BASE + (appWidgetId.coerceAtLeast(0) % 50),
-                WidgetListPickerActivity.newIntent(context, appWidgetId),
+                REQ_SWITCH_LIST_BASE + appWidgetId.coerceAtLeast(0),
+                WidgetListPickerActivity.newIntent(context, appWidgetId).scopedTo(appWidgetId, "switch"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         } else {
@@ -559,7 +673,7 @@ object LedgerWidgetCoordinator {
 
         if (snapshot.totalCount > 0) {
             views.setViewVisibility(R.id.shopping_est_total, View.VISIBLE)
-            views.setTextViewText(R.id.shopping_est_total, "Est. ${snapshot.estimatedTotalDisplay}")
+            views.setTextViewText(R.id.shopping_est_total, tr("Est. %s", snapshot.estimatedTotalDisplay))
         } else {
             views.setViewVisibility(R.id.shopping_est_total, View.GONE)
         }
@@ -571,7 +685,7 @@ object LedgerWidgetCoordinator {
             views.setViewVisibility(R.id.shopping_all_done_container, View.VISIBLE)
             views.setInt(R.id.shopping_all_done_container, "setBackgroundResource", tokens.wellRes)
             views.setTextColor(R.id.shopping_all_done_text, tokens.mutedColor)
-            views.setTextViewText(R.id.shopping_all_done_text, "${snapshot.activeListTitle} is empty • Tap + Add Item")
+            views.setTextViewText(R.id.shopping_all_done_text, tr("%s is empty • Tap + Add Item", snapshot.activeListTitle))
             views.setOnClickPendingIntent(R.id.shopping_all_done_container, addItemPi)
             return views
         }
@@ -671,10 +785,13 @@ object LedgerWidgetCoordinator {
                     views.setViewVisibility(priceIds[index], View.GONE)
                 }
 
+                // The tap carries the state this row is drawn in, so a stale widget cannot flip an item
+                // that was already ticked (or unticked) in the app.
                 val togglePi = PendingIntent.getBroadcast(
                     context,
-                    REQ_TOGGLE_ITEM_BASE + (appWidgetId.coerceAtLeast(0) % 20) * 10 + index,
-                    WidgetShoppingActionReceiver.toggleIntent(context, row.id),
+                    REQ_TOGGLE_ITEM_BASE + appWidgetId.coerceAtLeast(0) * 10 + index,
+                    WidgetShoppingActionReceiver.toggleIntent(context, row.id, targetChecked = !row.checked)
+                        .scopedTo(appWidgetId, "toggle", row.id),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 views.setOnClickPendingIntent(rowIds[index], togglePi)
@@ -686,7 +803,7 @@ object LedgerWidgetCoordinator {
         val remainingCount = (snapshot.checklistRows.size - maxRows).coerceAtLeast(0)
         if (remainingCount > 0) {
             views.setViewVisibility(R.id.shopping_more_count, View.VISIBLE)
-            views.setTextViewText(R.id.shopping_more_count, "+$remainingCount more items")
+            views.setTextViewText(R.id.shopping_more_count, tr("+%s more items", remainingCount))
             views.setTextColor(R.id.shopping_more_count, tokens.mutedColor)
             views.setOnClickPendingIntent(R.id.shopping_more_count, openListPi)
         } else {
@@ -717,15 +834,18 @@ object LedgerWidgetCoordinator {
 
         views.setInt(R.id.mini_spend_well, "setBackgroundResource", tokens.wellRes)
         views.setTextColor(R.id.mini_today_label, tokens.mutedColor)
+        views.setTextViewText(R.id.mini_today_label, tr("TODAY'S SPEND"))
         views.setTextColor(R.id.mini_today_spend_value, tokens.primaryInkColor)
         views.setTextViewText(R.id.mini_today_spend_value, snapshot.todaySpendDisplay)
 
         views.setInt(R.id.mini_balance_well, "setBackgroundResource", tokens.wellRes)
         views.setTextColor(R.id.mini_balance_label, tokens.mutedColor)
+        views.setTextViewText(R.id.mini_balance_label, tr("BALANCE"))
         views.setTextColor(R.id.mini_liquid_balance_value, tokens.accentColor)
         views.setTextViewText(R.id.mini_liquid_balance_value, snapshot.liquidBalanceDisplay)
 
-        views.setTextViewText(R.id.btn_mini_add_expense, if (minWidthDp in 1..140) "+ Exp" else "+ Expense")
+        views.setTextViewText(R.id.btn_mini_add_expense, if (minWidthDp in 1..140) tr("+ Exp") else tr("+ Expense"))
+        views.setContentDescription(R.id.btn_mini_voice, tr("Voice Expense"))
         views.setViewVisibility(R.id.btn_mini_voice, if (minWidthDp in 1..145) View.GONE else View.VISIBLE)
         views.setInt(R.id.btn_mini_voice, "setBackgroundResource", tokens.circleBtnRes)
         views.setInt(R.id.icon_mini_voice, "setColorFilter", tokens.primaryInkColor)
@@ -773,8 +893,12 @@ object LedgerWidgetCoordinator {
         views.setInt(R.id.widget_root, "setBackgroundResource", tokens.backgroundRes)
         views.setTextColor(R.id.quick_brand_label, tokens.accentColor)
         views.setTextColor(R.id.quick_today_spend_text, tokens.secondaryLabelColor)
-        views.setTextViewText(R.id.quick_today_spend_text, snapshot.todaySpendDisplay)
-        views.setViewVisibility(R.id.quick_brand_pill, if (minWidthDp in 1..205) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.quick_today_spend_text, tr("%s today", snapshot.todaySpendDisplay))
+        // Only the brand name yields at narrow widths: the amount shares this block and must stay visible.
+        views.setViewVisibility(R.id.quick_brand_label, if (minWidthDp in 1..205) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.btn_quick_add_expense, tr("+ Expense"))
+        views.setContentDescription(R.id.btn_quick_voice_expense, tr("Voice Expense"))
+        views.setContentDescription(R.id.btn_quick_add_income, tr("Quick Income"))
 
         views.setInt(R.id.btn_quick_voice_expense, "setBackgroundResource", tokens.circleBtnRes)
         views.setInt(R.id.icon_quick_voice, "setColorFilter", tokens.primaryInkColor)
@@ -864,7 +988,7 @@ object LedgerWidgetCoordinator {
 
     private const val REQ_OPEN_HOME = 101
     private const val REQ_ADD_EXPENSE = 102
-    private const val REQ_VOICE_LIST = 103
+    private const val REQ_ADD_SHOPPING_ITEM = 103
     private const val REQ_SMART_PASTE = 104
     private const val REQ_ADD_INCOME = 105
     private const val REQ_OPEN_SHOPPING_LISTS = 106
@@ -872,4 +996,10 @@ object LedgerWidgetCoordinator {
     private const val REQ_VOICE_EXPENSE = 108
     private const val REQ_SWITCH_LIST_BASE = 150
     private const val REQ_TOGGLE_ITEM_BASE = 200
+    private const val REQ_DAY_CHANGE = 109
+
+    /** Makes this intent unique to one widget and purpose (PendingIntents ignore extras when comparing). */
+    internal fun Intent.scopedTo(appWidgetId: Int, purpose: String, key: String = ""): Intent = apply {
+        data = Uri.parse("ledgerflow-widget://$appWidgetId/$purpose/" + Uri.encode(key))
+    }
 }

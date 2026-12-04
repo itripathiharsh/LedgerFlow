@@ -43,6 +43,17 @@ object VoiceShoppingParser {
         "ten" to "10",
         "eleven" to "11",
         "twelve" to "12",
+        "thirteen" to "13",
+        "fourteen" to "14",
+        "fifteen" to "15",
+        "sixteen" to "16",
+        "seventeen" to "17",
+        "eighteen" to "18",
+        "nineteen" to "19",
+        "twenty" to "20",
+        "thirty" to "30",
+        "forty" to "40",
+        "fifty" to "50",
         "half" to "0.5",
         "quarter" to "0.25",
     )
@@ -110,13 +121,22 @@ object VoiceShoppingParser {
     )
 
     private val unitAlternation = unitMap.keys.sortedByDescending { it.length }.joinToString("|")
+    private val numberWordAlternation = wordNumbers.keys.filter { it != "half" && it != "quarter" }
+        .sortedByDescending { it.length }.joinToString("|")
+
+    // Well-known pairs that are one item, not two joined by "and".
+    private val protectedPairs = listOf(
+        "mac and cheese", "bread and butter", "salt and pepper", "fish and chips", "rice and beans",
+        "peanut butter and jelly", "chips and salsa", "pav and bhaji",
+    )
+    private const val AND_GLUE = '\u0001'
 
     private val leadingFillerRegex = Regex(
-        """(?i)^(?:please\s+|hey\s+ledgerflow\s+|can\s+you\s+)?(?:add|buy|get|need|pick\s+up|remember\s+to\s+buy|put)\s+"""
+        """(?i)^(?:please\s+|hey\s+ledgerflow\s+|(?:can|could)\s+you\s+(?:please\s+)?)?(?:(?:i|we)\s+(?:need|want)(?:\s+to\s+(?:buy|get))?|add|buy|get|need|pick\s+up|remember\s+to\s+buy|put)\s+"""
     )
 
     private val trailingFillerRegex = Regex(
-        """(?i)\s+(?:to\s+(?:my\s+|the\s+)?(?:shopping\s+)?list|on\s+(?:the\s+)?list|in\s+(?:my\s+)?cart|please)$"""
+        """(?i)\s+(?:to\s+(?:my\s+|the\s+|our\s+)?(?:[a-z]+\s+)?list|on\s+(?:the\s+|my\s+)?list|in\s+(?:my\s+)?cart|please)$"""
     )
 
     private val delimiterRegex = Regex(
@@ -128,11 +148,16 @@ object VoiceShoppingParser {
     )
 
     private val leadingWordQtyRegex = Regex(
-        """(?i)^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)\s+($unitAlternation)?\b\s*(?:of\s+)?(.+)$"""
+        """(?i)^($numberWordAlternation|half|quarter)\s+($unitAlternation)?\b\s*(?:of\s+)?(.+)$"""
     )
 
     private val leadingStandaloneWordQtyRegex = Regex(
-        """(?i)^(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:of\s+)?(.+)$"""
+        """(?i)^($numberWordAlternation|half|quarter)\s+(?:of\s+)?(.+)$"""
+    )
+
+    // "tomatoes one kg", "milk two litres": the quantity comes last, spoken as a word.
+    private val trailingWordQtyRegex = Regex(
+        """(?i)^(.+?)\s+($numberWordAlternation)\s+($unitAlternation)$"""
     )
 
     private val trailingQtyRegex = Regex(
@@ -162,16 +187,25 @@ object VoiceShoppingParser {
         return andFractionRegex.replace(unitFirst) { withFraction(it.groupValues[1], it.groupValues[2]) }
     }
 
-    fun parse(rawTranscript: String): List<ParsedShoppingItem> {
+    fun parse(
+        rawTranscript: String,
+        decimalComma: Boolean = AmountText.localeUsesDecimalComma(),
+    ): List<ParsedShoppingItem> {
         var cleaned = rawTranscript.trim()
         if (cleaned.isBlank()) return emptyList()
+        // "1,5 kg" is one and a half kilos where the comma is the decimal mark, not two items.
+        if (decimalComma) cleaned = cleaned.replace(Regex("""(\d),(\d{1,2})(?!\d)"""), "$1.$2")
 
         cleaned = trailingFillerRegex.replace(cleaned, "").trim()
         // Strip outer command phrase once before splitting chunks
         cleaned = leadingFillerRegex.replace(cleaned, "").trim()
         if (cleaned.isBlank()) return emptyList()
 
-        val rawChunks = joinSpokenFractions(cleaned).split(delimiterRegex)
+        var joined = joinSpokenFractions(cleaned)
+        for (pair in protectedPairs) {
+            joined = Regex(Regex.escape(pair), RegexOption.IGNORE_CASE).replace(joined) { it.value.replace(" and ", " ${AND_GLUE} ") }
+        }
+        val rawChunks = joined.split(delimiterRegex).map { it.replace(" ${AND_GLUE} ", " and ") }
         val result = mutableListOf<ParsedShoppingItem>()
         val seenKeys = HashSet<String>()
 
@@ -193,22 +227,25 @@ object VoiceShoppingParser {
     fun normalizeKey(name: String): String =
         name.trim()
             .lowercase(Locale.US)
-            .replace(Regex("""[^\p{L}\p{N}\s]"""), "")
+            // Keep combining marks (\p{M}): Devanagari vowel signs are marks, and dropping them made
+            // different words ("चीनी", "चना") compare equal.
+            .replace(Regex("""[^\p{L}\p{M}\p{N}\s]"""), "")
             .replace(Regex("""\s+"""), " ")
             .trim()
 
     private fun parseSingleChunk(chunk: String): ParsedShoppingItem? {
         // Handle special phrase "half kg <item>" -> "500 g <item>" or "0.5 kg <item>"
-        val halfUnitMatch = Regex("""(?i)^half\s+(?:a\s+)?($unitAlternation)\b\s*(?:of\s+)?(.+)$""").find(chunk)
+        val halfUnitMatch = Regex("""(?i)^(?:a\s+)?(half|quarter)\s+(?:a\s+)?($unitAlternation)\b\s*(?:of\s+)?(.+)$""").find(chunk)
         if (halfUnitMatch != null) {
-            val rawUnit = halfUnitMatch.groupValues[1].lowercase(Locale.US)
+            val quarter = halfUnitMatch.groupValues[1].equals("quarter", ignoreCase = true)
+            val rawUnit = halfUnitMatch.groupValues[2].lowercase(Locale.US)
             val normUnit = unitMap[rawUnit] ?: rawUnit
-            val itemName = cleanItemName(halfUnitMatch.groupValues[2])
+            val itemName = cleanItemName(halfUnitMatch.groupValues[3])
             if (itemName.isBlank()) return null
             val qty = when (normUnit) {
-                "kg" -> "500 g"
-                "L" -> "500 ml"
-                else -> "0.5 $normUnit"
+                "kg" -> if (quarter) "250 g" else "500 g"
+                "L" -> if (quarter) "250 ml" else "500 ml"
+                else -> "${if (quarter) "0.25" else "0.5"} $normUnit"
             }
             return ParsedShoppingItem(name = itemName, quantityLabel = qty)
         }
@@ -250,6 +287,17 @@ object VoiceShoppingParser {
             val itemName = cleanItemName(leadWordMatch.groupValues[2])
             if (itemName.isNotBlank()) {
                 return ParsedShoppingItem(name = itemName, quantityLabel = num)
+            }
+        }
+
+        // 3b. Trailing word quantity with a unit ("tomatoes one kg")
+        val trailWordMatch = trailingWordQtyRegex.find(chunk)
+        if (trailWordMatch != null) {
+            val itemName = cleanItemName(trailWordMatch.groupValues[1])
+            val num = wordNumbers[trailWordMatch.groupValues[2].lowercase(Locale.US)] ?: "1"
+            val rawUnit = trailWordMatch.groupValues[3].lowercase(Locale.US)
+            if (itemName.isNotBlank()) {
+                return ParsedShoppingItem(name = itemName, quantityLabel = "$num ${unitMap[rawUnit] ?: rawUnit}")
             }
         }
 

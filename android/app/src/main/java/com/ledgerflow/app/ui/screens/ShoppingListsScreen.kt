@@ -114,6 +114,7 @@ import com.ledgerflow.app.ui.theme.SlateInk
 import com.ledgerflow.app.ui.theme.SlateTint
 import com.ledgerflow.app.ui.theme.SurfaceCard
 import com.ledgerflow.app.ui.theme.TabularStyle
+import com.ledgerflow.app.domain.AccountTypeCatalog
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,6 +132,9 @@ fun ShoppingListsScreen(
     var pendingDeleteConfirm by remember { mutableStateOf<PendingDelete?>(null) }
     val lists by vm.shoppingLists.collectAsState()
     val allItems by vm.shoppingItems.collectAsState()
+    val allTransactions by vm.allTransactions.collectAsState()
+    // The "Logged" pill only holds while its expense still exists in Records.
+    val liveTxIds = remember(allTransactions) { allTransactions.mapTo(HashSet()) { it.id } }
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
     val allCategoriesLookup by vm.categoriesIncludingDeleted.collectAsState()
@@ -149,6 +153,7 @@ fun ShoppingListsScreen(
     var checkedExpanded by remember { mutableStateOf(true) }
     var listPendingDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var showClearChecklistConfirm by remember { mutableStateOf(false) }
+    var showClearDoneConfirm by remember { mutableStateOf(false) }
 
     val activeList = remember(lists, activeListId) {
         lists.firstOrNull { it.id == activeListId }
@@ -158,8 +163,12 @@ fun ShoppingListsScreen(
         if (!initialListId.isNullOrBlank()) {
             if (lists.any { it.id == initialListId }) {
                 activeListId = initialListId
+                onConsumeInitialList()
+            } else if (lists.isNotEmpty()) {
+                // The lists have loaded and this one is gone: nothing to open, so stop waiting.
+                onConsumeInitialList()
             }
-            onConsumeInitialList()
+            // An empty list means the flow has not emitted yet (cold start): keep the request and retry.
         }
     }
 
@@ -275,7 +284,7 @@ fun ShoppingListsScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        if (!list.lastConvertedTxId.isNullOrBlank()) {
+                                        if (!list.lastConvertedTxId.isNullOrBlank() && list.lastConvertedTxId in liveTxIds) {
                                             StatusPill(tr("Logged"), EmeraldSoft, EmeraldDark)
                                         }
                                     }
@@ -307,7 +316,7 @@ fun ShoppingListsScreen(
                                 }
                                 IconButton(
                                     onClick = { listPendingDelete = list },
-                                    modifier = Modifier.minimumInteractiveComponentSize().size(34.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
@@ -561,7 +570,7 @@ fun ShoppingListsScreen(
                                     color = MutedSlate,
                                 )
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { vm.clearCompletedShoppingItems(activeList.id) }) {
+                                TextButton(onClick = { showClearDoneConfirm = true }) {
                                     Text(tr("Clear done"), fontSize = 12.sp, color = MutedSlate)
                                 }
                                 TextButton(onClick = { checkedExpanded = !checkedExpanded }) {
@@ -688,6 +697,36 @@ fun ShoppingListsScreen(
         )
     }
 
+    // Clear Completed Items Confirmation (there is no undo, so ask first like the other deletes)
+    if (showClearDoneConfirm && activeList != null) {
+        AlertDialog(
+            onDismissRequest = { showClearDoneConfirm = false },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Clear completed items in \"%s\"?", activeList.title), color = SlateInk) },
+            text = {
+                Text(
+                    tr("Removes the checked items from this checklist."),
+                    color = MutedSlate,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.clearCompletedShoppingItems(activeList.id)
+                        showClearDoneConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
+                ) {
+                    Text(tr("Clear done"), color = OnRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDoneConfirm = false }) { Text(tr("Cancel")) }
+            },
+        )
+    }
+
     // Clear Entire Checklist Confirmation
     if (showClearChecklistConfirm && activeList != null) {
         AlertDialog(
@@ -779,17 +818,20 @@ fun ShoppingListsScreen(
 
     if (showConvertSheet && activeList != null) {
         val currentListItems = allItems.filter { it.listId == activeList.id }
-        val itemsToConvert = if (convertScopeCheckedOnly) {
-            currentListItems.filter { it.checked }.ifEmpty { currentListItems }
-        } else {
-            currentListItems
+        // Decide the scope once, when the sheet opens: a tick from the widget while it is open must not
+        // silently switch "checked only" into "everything" or re-seed the amount.
+        val scopedIds = remember(activeList.id, convertScopeCheckedOnly) {
+            (if (convertScopeCheckedOnly) currentListItems.filter { it.checked }.ifEmpty { currentListItems } else currentListItems)
+                .map { it.id }.toSet()
         }
+        val itemsToConvert = currentListItems.filter { it.id in scopedIds }
         ConvertShoppingExpenseBottomSheet(
             list = activeList,
             itemsToConvert = itemsToConvert,
             accounts = accounts,
             categories = categories,
             baseCurrency = baseCurrency,
+            masked = masked,
             onDismiss = { showConvertSheet = false },
             onConfirm = { accId, catId, totalMinor, merchant, allowDup, onDupBlocked ->
                 vm.convertCheckedShoppingToExpense(
@@ -837,7 +879,8 @@ private fun ShoppingItemRow(
         ) {
             Checkbox(
                 checked = item.checked,
-                onCheckedChange = { onToggle() },
+                // The whole row is the toggle; a second toggle here would make TalkBack announce two.
+                onCheckedChange = null,
                 colors = CheckboxDefaults.colors(
                     checkedColor = EmeraldPrimary,
                     uncheckedColor = MutedSlate,
@@ -880,7 +923,7 @@ private fun ShoppingItemRow(
             }
             IconButton(
                 onClick = onEdit,
-                modifier = Modifier.minimumInteractiveComponentSize().size(30.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
@@ -891,7 +934,7 @@ private fun ShoppingItemRow(
             }
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.minimumInteractiveComponentSize().size(30.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
@@ -914,11 +957,11 @@ private fun NewShoppingListBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val expenseCats = remember(categories) { categories.filter { it.kind == "EXPENSE" } }
     var title by remember { mutableStateOf("") }
-    var selectedCategoryId by remember(expenseCats) {
-        mutableStateOf(
-            expenseCats.firstOrNull { it.name.contains("Groceries", ignoreCase = true) }?.id
-                ?: expenseCats.firstOrNull()?.id
-        )
+    // The user's own pick (or "none") survives category refreshes; the default only applies until then.
+    var pickedCategory by remember { mutableStateOf<Pair<Boolean, String?>>(false to null) }
+    val selectedCategoryId = if (pickedCategory.first) pickedCategory.second else {
+        expenseCats.firstOrNull { it.name.contains("Groceries", ignoreCase = true) }?.id
+            ?: expenseCats.firstOrNull()?.id
     }
     var showCatPicker by remember { mutableStateOf(false) }
 
@@ -978,8 +1021,8 @@ private fun NewShoppingListBottomSheet(
             multiSelect = false,
             nullOptionLabel = tr("No default category"),
             nullSelected = selectedCategoryId == null,
-            onSelectNull = { selectedCategoryId = null },
-            onSelectSingle = { selectedCategoryId = it.id },
+            onSelectNull = { pickedCategory = true to null },
+            onSelectSingle = { pickedCategory = true to it.id },
             onDismiss = { showCatPicker = false },
         )
     }
@@ -1342,6 +1385,7 @@ private fun ConvertShoppingExpenseBottomSheet(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     baseCurrency: String,
+    masked: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (
         accountId: String,
@@ -1357,15 +1401,26 @@ private fun ConvertShoppingExpenseBottomSheet(
     val estimatedSum = remember(itemsToConvert) { itemsToConvert.sumOf { it.estimatedPriceMinor.coerceAtLeast(0L) } }
 
     var merchant by remember(list) { mutableStateOf(list.title) }
-    var totalText by remember(estimatedSum) {
+    // Typed values live as long as the list does; a balance update or a widget tick must not reset them.
+    // With "hide balances" on, the estimate is not pre-filled (it would show the hidden sum).
+    var totalText by remember(list.id) {
         mutableStateOf(
-            if (estimatedSum > 0L) MoneyFormatter.formatEditableDecimal(estimatedSum, baseCurrency) else ""
+            if (estimatedSum > 0L && !masked) MoneyFormatter.formatEditableDecimal(estimatedSum, baseCurrency) else ""
         )
     }
-    var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id) }
-    var selectedCategoryId by remember(list, expenseCats) {
-        mutableStateOf(list.defaultCategoryId ?: expenseCats.firstOrNull()?.id)
+    val payableAccounts = remember(accounts) {
+        accounts.filter { !AccountTypeCatalog.isLiability(it.accountType) }.ifEmpty { accounts }
     }
+    var pickedAccountId by remember(list.id) { mutableStateOf<String?>(null) }
+    // Default pay-from: first everyday account in the checklist currency, else the first one.
+    val selectedAccountId = accounts.firstOrNull { it.id == pickedAccountId }?.id
+        ?: payableAccounts.firstOrNull { it.currency.equals(baseCurrency, ignoreCase = true) }?.id
+        ?: payableAccounts.firstOrNull()?.id
+    // The list default may point at a category deleted since; never pre-select (or save to) a removed one.
+    var pickedCategoryId by remember(list.id) { mutableStateOf<String?>(null) }
+    val selectedCategoryId = pickedCategoryId?.takeIf { id -> expenseCats.any { it.id == id } }
+        ?: list.defaultCategoryId?.takeIf { id -> expenseCats.any { it.id == id } }
+        ?: expenseCats.firstOrNull()?.id
     var showCatPicker by remember { mutableStateOf(false) }
     var duplicateDetected by remember { mutableStateOf(false) }
 
@@ -1441,7 +1496,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                             )
                             Text(
                                 text = if (item.estimatedPriceMinor > 0L) {
-                                    MoneyFormatter.formatMinor(item.estimatedPriceMinor, baseCurrency)
+                                    if (masked) "••••" else MoneyFormatter.formatMinor(item.estimatedPriceMinor, baseCurrency)
                                 } else "—",
                                 style = TabularStyle,
                                 fontSize = 12.sp,
@@ -1454,7 +1509,7 @@ private fun ConvertShoppingExpenseBottomSheet(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(tr("Estimated Sum"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                             Text(
-                                text = MoneyFormatter.formatMinor(estimatedSum, baseCurrency),
+                                text = if (masked) "••••" else MoneyFormatter.formatMinor(estimatedSum, baseCurrency),
                                 style = TabularStyle,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1494,10 +1549,13 @@ private fun ConvertShoppingExpenseBottomSheet(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (accounts.isEmpty()) {
+                        Text(tr("Add an account first to log this expense."), fontSize = 12.sp, color = AmberWarn)
+                    }
                     accounts.forEach { acc ->
                         FilterChip(
                             selected = selectedAccountId == acc.id,
-                            onClick = { selectedAccountId = acc.id },
+                            onClick = { pickedAccountId = acc.id },
                             label = { Text(acc.name, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = EmeraldSoft,
@@ -1578,7 +1636,7 @@ private fun ConvertShoppingExpenseBottomSheet(
             kindFilter = "EXPENSE",
             selectedIds = listOfNotNull(selectedCategoryId).toSet(),
             multiSelect = false,
-            onSelectSingle = { selectedCategoryId = it.id },
+            onSelectSingle = { pickedCategoryId = it.id },
             onDismiss = { showCatPicker = false },
         )
     }

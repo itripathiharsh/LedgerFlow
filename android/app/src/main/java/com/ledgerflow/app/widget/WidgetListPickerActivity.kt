@@ -53,6 +53,7 @@ import com.ledgerflow.app.data.local.ShoppingItemEntity
 import com.ledgerflow.app.data.local.ShoppingListEntity
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.ui.theme.LedgerFlowTheme
 import com.ledgerflow.app.ui.theme.resolveLedgerPalette
@@ -149,13 +150,13 @@ class WidgetListPickerActivity : FragmentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Switch Widget Checklist",
+                                        text = tr("Switch Widget Checklist"),
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.ink,
                                     )
                                     IconButton(onClick = { finishWithoutAnimation() }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = palette.muted, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = tr("Close"), tint = palette.muted, modifier = Modifier.size(18.dp))
                                     }
                                 }
     
@@ -167,7 +168,8 @@ class WidgetListPickerActivity : FragmentActivity() {
                                 ) {
                                     items(lists, key = { it.id }) { list ->
                                         val summary = AnalyticsCalculator.summarizeShoppingList(list, allItems)
-                                        val selected = list.id == currentListId || (currentListId == null && lists.firstOrNull()?.id == list.id)
+                                        val selected = list.id == currentListId ||
+                                            (lists.none { it.id == currentListId } && lists.firstOrNull()?.id == list.id)
                                         Surface(
                                             onClick = {
                                                 scope.launch {
@@ -208,7 +210,7 @@ class WidgetListPickerActivity : FragmentActivity() {
                                                     Spacer(Modifier.height(2.dp))
                                                     val est = if (vault.hideBalances) "••••" else MoneyFormatter.formatMinor(summary.estimatedTotalMinor, vault.baseCurrency)
                                                     Text(
-                                                        text = "${summary.checkedItems}/${summary.totalItems} completed • Est. $est",
+                                                        text = tr("%s/%s completed • Est. %s", summary.checkedItems, summary.totalItems, est),
                                                         fontSize = 11.sp,
                                                         color = palette.muted,
                                                     )
@@ -216,7 +218,7 @@ class WidgetListPickerActivity : FragmentActivity() {
                                                 if (selected) {
                                                     Icon(
                                                         imageVector = Icons.Outlined.CheckCircle,
-                                                        contentDescription = "Selected",
+                                                        contentDescription = tr("Selected"),
                                                         tint = palette.emeraldPrimary,
                                                         modifier = Modifier.size(20.dp),
                                                     )
