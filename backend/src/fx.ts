@@ -3,6 +3,17 @@ export interface FxRatesResponse {
   source: "frankfurter" | "offline-fallback";
   updatedAt: string;
   rates: Record<string, number>;
+  /** Only on the offline table: these numbers are approximate and must never be shown as live rates. */
+  stale?: true;
+  note?: string;
+}
+
+/** Live rates could not be fetched, and no approximate table is allowed (or exists for the base). */
+export class FxUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FxUnavailableError";
+  }
 }
 
 const USD_BASE_RATES: Record<string, number> = {
@@ -26,12 +37,27 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>();
+const failures = new Map<string, number>();
+const inFlight = new Map<string, Promise<FxRatesResponse>>();
 const MAX_CACHE_BASES = 20;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+/** After an upstream failure, do not ask again for this long: each ask costs up to 3.5 s of the free upstream. */
+const FAILURE_BACKOFF_MS = 60 * 1000;
 
+export function isKnownFallbackBase(base: string): boolean {
+  return Object.prototype.hasOwnProperty.call(USD_BASE_RATES, base.toUpperCase());
+}
+
+/**
+ * A small hardcoded table for when the live source is down. It is clearly marked (`source`, `stale`, `note`)
+ * and only exists for the bases in the table: any other base would be a made-up number, so it is refused.
+ */
 export function buildFallbackRates(base: string): FxRatesResponse {
   const normalizedBase = base.toUpperCase();
-  const baseFactor = USD_BASE_RATES[normalizedBase] ?? 1.0;
+  if (!isKnownFallbackBase(normalizedBase)) {
+    throw new FxUnavailableError(`No offline rates for ${normalizedBase}`);
+  }
+  const baseFactor = USD_BASE_RATES[normalizedBase];
   const rates: Record<string, number> = {};
   for (const [code, usdRate] of Object.entries(USD_BASE_RATES)) {
     rates[code] = Number((usdRate / baseFactor).toFixed(6));
@@ -41,17 +67,12 @@ export function buildFallbackRates(base: string): FxRatesResponse {
     source: "offline-fallback",
     updatedAt: new Date().toISOString(),
     rates,
+    stale: true,
+    note: "Approximate built-in rates; not live market data.",
   };
 }
 
-export async function fetchFxRates(base = "USD"): Promise<FxRatesResponse> {
-  const normalizedBase = base.toUpperCase();
-  const now = Date.now();
-  const cached = cache.get(normalizedBase);
-  if (cached && cached.expiresAt > now) {
-    return cached.data;
-  }
-
+async function fetchLive(normalizedBase: string, now: number): Promise<FxRatesResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
@@ -76,10 +97,42 @@ export async function fetchFxRates(base = "USD"): Promise<FxRatesResponse> {
       if (oldestKey !== undefined) cache.delete(oldestKey);
     }
     cache.set(normalizedBase, { data: result, expiresAt: now + SIX_HOURS_MS });
+    failures.delete(normalizedBase);
     return result;
   } catch {
-    return buildFallbackRates(normalizedBase);
+    failures.set(normalizedBase, now + FAILURE_BACKOFF_MS);
+    throw new FxUnavailableError("Live rates are unavailable right now");
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Live rates only (cached for six hours). Throws [FxUnavailableError] instead of inventing numbers; callers
+ * that can tolerate approximate rates ask for [buildFallbackRates] themselves and say so.
+ */
+export async function fetchFxRates(base = "USD"): Promise<FxRatesResponse> {
+  const normalizedBase = base.toUpperCase();
+  const now = Date.now();
+  const cached = cache.get(normalizedBase);
+  if (cached && cached.expiresAt > now) {
+    return cached.data;
+  }
+  const blockedUntil = failures.get(normalizedBase);
+  if (blockedUntil !== undefined && blockedUntil > now) {
+    throw new FxUnavailableError("Live rates are unavailable right now");
+  }
+  // One upstream call per base at a time, however many requests are waiting.
+  const pending = inFlight.get(normalizedBase);
+  if (pending) return pending;
+  const request = fetchLive(normalizedBase, now).finally(() => inFlight.delete(normalizedBase));
+  inFlight.set(normalizedBase, request);
+  return request;
+}
+
+/** For tests. */
+export function resetFxStateForTests(): void {
+  cache.clear();
+  failures.clear();
+  inFlight.clear();
 }

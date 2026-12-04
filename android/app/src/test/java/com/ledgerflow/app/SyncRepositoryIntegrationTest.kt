@@ -45,6 +45,8 @@ import kotlin.concurrent.thread
 
 internal class LocalLoopbackHttpServer(
     private val handlerWithBody: ((method: String, pathAndQuery: String, requestBody: String) -> Pair<Int, String>)? = null,
+    /** Extra response headers for a request, e.g. PostgREST's Content-Range. */
+    private val responseHeaders: (method: String, pathAndQuery: String) -> Map<String, String> = { _, _ -> emptyMap() },
     private val handler: (method: String, pathAndQuery: String) -> Pair<Int, String> = { _, _ -> 200 to "[]" },
 ) {
     private val serverSocket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
@@ -103,6 +105,7 @@ internal class LocalLoopbackHttpServer(
                     val head = (
                         "HTTP/1.1 $status OK\r\n" +
                             "Content-Type: application/json\r\n" +
+                            responseHeaders(method, target).entries.joinToString("") { "${it.key}: ${it.value}\r\n" } +
                             "Content-Length: ${bodyBytes.size}\r\n" +
                             "Connection: close\r\n\r\n"
                         ).toByteArray(Charsets.US_ASCII)

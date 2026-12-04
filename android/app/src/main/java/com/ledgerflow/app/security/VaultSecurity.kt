@@ -57,6 +57,12 @@ data class VaultSessionState(
     val pendingInstallResumeVersionCode: Long = 0L,
     val cachedFxRatesJson: String? = null,
     val cachedFxDate: String? = null,
+    // When the cached rates were fetched and where from; lets the app say how old they are.
+    val cachedFxFetchedEpochMs: Long = 0L,
+    val cachedFxSource: String? = null,
+    val lastFxAttemptEpochMs: Long = 0L,
+    // Why the last sync did not finish cleanly (rows the cloud refused, edits it ignored); null when clean.
+    val lastSyncIssue: String? = null,
     val onboardingCompleted: Boolean = false,
     val userName: String = "",
     val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
@@ -292,6 +298,7 @@ class VaultStore(context: Context) {
             lastSyncWatermarkIso = null,
             cloudDetailColumnsMissing = false,
             lastServerCursorIso = null,
+            lastSyncIssue = null,
             hideBalances = false,
         )
     }

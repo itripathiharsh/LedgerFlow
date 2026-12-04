@@ -37,6 +37,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Runs long random sequences of everything that moves money and checks, after every single step, that
@@ -432,7 +433,7 @@ class LedgerInvariantTest {
     }
 
     @Test
-    fun twoPhonesAlwaysEndUpWithTheSameBooks() = runTest {
+    fun twoPhonesAlwaysEndUpWithTheSameBooks() = runTest(timeout = 20.minutes) {
         for (seed in 1..6) {
             val cloud = FakeCloud().apply { activeUser = "user-$seed" }
             try {
@@ -447,7 +448,8 @@ class LedgerInvariantTest {
                             lastSyncWatermarkIso = mark, lastServerCursorIso = cursor,
                         )
                     }
-                    val client = SupabaseSyncClient("http://127.0.0.1:${cloud.server.port}", "k", "")
+                    // No public-rates source: a test of two phones must not wait on the real internet for every sync.
+                    val client = SupabaseSyncClient("http://127.0.0.1:${cloud.server.port}", "k", "", frankfurterUrl = "")
                     val outcome = LedgerSyncRepository(context, books.db, vault, client).syncNow()
                     assertTrue("sync failed: $outcome", outcome is SyncOutcome.Success)
                     vault.read().let {

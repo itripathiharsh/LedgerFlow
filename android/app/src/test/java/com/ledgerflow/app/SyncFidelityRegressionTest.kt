@@ -59,6 +59,23 @@ internal class FakeCloud {
     val tables = ConcurrentHashMap<String, LinkedHashMap<String, JsonObject>>()
     private var serverClock = 0L
 
+    /** Rows with these ids make the whole POST batch fail (RLS clash, CHECK violation, ...). */
+    val poisonIds = ConcurrentHashMap.newKeySet<String>()
+    @Volatile var poisonStatus = 403
+
+    /** Runs on the server thread just before a POST is applied; lets a test edit something "meanwhile". */
+    @Volatile var beforeWrite: ((table: String) -> Unit)? = null
+
+    /** Migration 0012: a client_updated_at later than the server's own clock is pulled back to it. */
+    @Volatile var clampsClientTime = true
+    @Volatile var maxRows = 500
+    @Volatile var emitContentRange = false
+    @Volatile private var lastTotal: Int? = null
+    val postCount = java.util.concurrent.atomic.AtomicInteger()
+    val postsByTable = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    val loggedOut = java.util.concurrent.atomic.AtomicInteger()
+    val deletedUsers = ConcurrentHashMap.newKeySet<String>()
+
     private val detailColumns = mapOf(
         "accounts" to mapOf<String, JsonElement>(
             "credit_limit_minor" to JsonPrimitive(0), "account_subtype" to JsonPrimitive(""), "detail_version" to JsonPrimitive(0),
@@ -83,7 +100,13 @@ internal class FakeCloud {
     )
     private val coreAccountTypes = setOf("CHECKING", "CARD", "CASH", "SAVINGS", "INVESTMENT", "SHARED")
 
-    val server = LocalLoopbackHttpServer(handlerWithBody = { method, path, body -> handle(method, path, body) })
+    val server = LocalLoopbackHttpServer(
+        handlerWithBody = { method, path, body -> handle(method, path, body) },
+        responseHeaders = { method, _ ->
+            val total = lastTotal
+            if (method == "GET" && emitContentRange && total != null) mapOf("Content-Range" to "0-0/$total") else emptyMap()
+        },
+    )
 
     fun rows(table: String, user: String = activeUser): List<JsonObject> = synchronized(this) {
         tables[table].orEmpty().values.filter { it.text("user_id") == user }
@@ -97,6 +120,15 @@ internal class FakeCloud {
     }
 
     private fun handle(method: String, path: String, body: String): Pair<Int, String> = synchronized(this) {
+        if (path.startsWith("/auth/v1/logout")) {
+            loggedOut.incrementAndGet()
+            return@synchronized 204 to ""
+        }
+        if (path.startsWith("/rest/v1/rpc/delete_my_account")) {
+            tables.values.forEach { store -> store.entries.removeAll { it.value.text("user_id") == activeUser } }
+            deletedUsers += activeUser
+            return@synchronized 200 to "null"
+        }
         if (!path.startsWith("/rest/v1/")) return@synchronized 404 to "{}"
         val table = path.removePrefix("/rest/v1/").substringBefore('?')
         val store = tables.getOrPut(table) { LinkedHashMap() }
@@ -107,15 +139,25 @@ internal class FakeCloud {
             val since = Regex("[&?]$column=gt\\.([^&]+)").find(path)?.groupValues?.get(1)
                 ?.let { IsoTime.parseOr(URLDecoder.decode(it, "UTF-8"), 0L) }
             val offset = Regex("offset=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 0
-            val visible = store.values
+            val matching = store.values
                 .filter { it.text("user_id") == activeUser }
                 .filter { since == null || IsoTime.parseOr(it.text(column), 0L) > since }
                 .sortedBy { IsoTime.parseOr(it.text(column), 0L) }
-                .drop(offset)
-                .take(500)
+            lastTotal = matching.size
+            val visible = matching.drop(offset).take(minOf(500, maxRows))
             return@synchronized 200 to JsonArray(visible).toString()
         }
-        val incoming = Json.parseToJsonElement(body).jsonArray.map { it.jsonObject }
+        postCount.incrementAndGet()
+        postsByTable.getOrPut(table) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        beforeWrite?.invoke(table)
+        val incoming = Json.parseToJsonElement(body).jsonArray.map { it.jsonObject }.map { row ->
+            val sent = row.text("client_updated_at")?.let { IsoTime.parseOr(it, 0L) }
+            if (clampsClientTime && hasVersionColumns && sent != null && sent > System.currentTimeMillis()) {
+                JsonObject(row + ("client_updated_at" to JsonPrimitive(IsoTime.format(System.currentTimeMillis()))))
+            } else {
+                row
+            }
+        }
         val detail = detailColumns[table].orEmpty()
         val unknown = buildSet {
             if (!hasDetailColumns) addAll(detail.keys)
@@ -128,9 +170,13 @@ internal class FakeCloud {
         if (table == "accounts" && incoming.any { it.text("account_type") !in coreAccountTypes }) {
             return@synchronized 400 to """{"code":"23514"}"""
         }
+        if (incoming.any { it.text("id") in poisonIds }) {
+            return@synchronized poisonStatus to """{"code":"23514","message":"poisoned row"}"""
+        }
         if (incoming.any { row -> store[row.text("id")]?.let { it.text("user_id") != row.text("user_id") } == true }) {
             return@synchronized 403 to """{"code":"42501","message":"row-level security"}"""
         }
+        val storedIds = mutableListOf<JsonElement>()
         for (row in incoming) {
             val id = row.text("id")!!
             val existing = store[id]
@@ -139,15 +185,18 @@ internal class FakeCloud {
                 val defaults = (if (hasDetailColumns) detail else emptyMap()) +
                     (if (hasVersionColumns) versionColumns[table].orEmpty() else emptyMap())
                 store[id] = JsonObject(defaults + row + stamped)
+                storedIds += JsonObject(mapOf("id" to JsonPrimitive(id)))
             } else {
                 val newEdit = row.text("client_updated_at")?.let { IsoTime.parseOr(it, 0L) }
                 val oldEdit = existing.text("client_updated_at")?.let { IsoTime.parseOr(it, 0L) }
                 if (hasVersionColumns && newEdit != null && oldEdit != null && newEdit < oldEdit) continue
                 val updatedAt = maxOf(IsoTime.parseOr(row.text("updated_at"), 0L), System.currentTimeMillis())
                 store[id] = JsonObject(existing + row + ("updated_at" to JsonPrimitive(IsoTime.format(updatedAt))) + stamped)
+                storedIds += JsonObject(mapOf("id" to JsonPrimitive(id)))
             }
         }
-        201 to ""
+        // Prefer: return=representation&select=id answers with the rows actually written.
+        if ("select=id" in path) 201 to JsonArray(storedIds).toString() else 201 to ""
     }
 
     /** What migrations 0010 and 0011 do to rows that already exist. */

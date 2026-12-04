@@ -49,6 +49,10 @@ interface AccountDao {
     @Query("UPDATE accounts SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE accounts SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
+
     @Query("DELETE FROM accounts")
     suspend fun deleteAll()
 }
@@ -87,6 +91,10 @@ interface CategoryDao {
 
     @Query("UPDATE categories SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
+
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE categories SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
 
     @Query("DELETE FROM categories")
     suspend fun deleteAll()
@@ -161,6 +169,10 @@ interface TransactionDao {
     @Query("UPDATE transactions SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE transactions SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
+
     @Query("UPDATE transactions SET pendingSync = 1 WHERE id IN (:ids)")
     suspend fun markDirty(ids: List<String>)
 
@@ -197,6 +209,10 @@ interface BudgetDao {
     @Query("UPDATE budgets SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE budgets SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
+
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()
 
@@ -230,6 +246,10 @@ interface PlannedPaymentDao {
     @Query("UPDATE planned_payments SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE planned_payments SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
+
     @Query("DELETE FROM planned_payments")
     suspend fun deleteAll()
 
@@ -260,6 +280,10 @@ interface HoldingDao {
     @Query("UPDATE holdings SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE holdings SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
+
     @Query("DELETE FROM holdings")
     suspend fun deleteAll()
 
@@ -289,6 +313,10 @@ interface MagicRuleDao {
 
     @Query("UPDATE magic_rules SET pendingSync = 0 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
+
+    /** Clears the flag only if the row is still the version that was uploaded; an edit made meanwhile stays queued. */
+    @Query("UPDATE magic_rules SET pendingSync = 0 WHERE id = :id AND updatedAtEpochMs = :updatedAtEpochMs")
+    suspend fun markSyncedAt(id: String, updatedAtEpochMs: Long)
 
     @Query("DELETE FROM magic_rules")
     suspend fun deleteAll()

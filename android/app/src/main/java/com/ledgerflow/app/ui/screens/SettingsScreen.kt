@@ -199,6 +199,7 @@ fun SettingsScreen(
     var zeroKeptAccountBalances by remember { mutableStateOf(false) }
     var deleteFromCloud by remember { mutableStateOf(true) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -267,6 +268,7 @@ fun SettingsScreen(
                             tr("Last synced %s", lastSync),
                             tr("%s waiting", pending).takeIf { pending > 0 },
                             tr("offline").takeIf { !isOnline },
+                            vault.lastSyncIssue,
                         ).joinToString(" • "),
                         enabled = !syncBusy,
                         onClick = { vm.syncNow() },
@@ -277,6 +279,22 @@ fun SettingsScreen(
                         title = tr("Sign out"),
                         subtitle = vault.userEmail,
                         onClick = { vm.signOutSupabase() },
+                    )
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.Outlined.DeleteOutline,
+                        title = tr("Delete cloud account"),
+                        subtitle = tr("Removes your account and cloud copy; this phone keeps its data"),
+                        danger = true,
+                        enabled = isOnline,
+                        onClick = { showDeleteAccountConfirm = true },
+                    )
+                    RowDivider()
+                    Text(
+                        tr("Cloud sync covers accounts, records, categories, budgets, bills, investments and rules. Debts, goals, shopping lists and reminders stay on this phone."),
+                        fontSize = 11.sp,
+                        color = MutedSlate,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 } else {
                     ActionRow(
@@ -928,6 +946,35 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteAccountConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountConfirm = false },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Delete your cloud account?"), color = SlateInk) },
+            text = {
+                Text(
+                    tr("Your account and every record in the cloud will be deleted for good. Other phones signed in to it will stop syncing. The data on this phone stays."),
+                    fontSize = 13.sp,
+                    color = MutedSlate,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteCloudAccount()
+                        showDeleteAccountConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
+                ) {
+                    Text(tr("Delete account"), color = OnRose)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountConfirm = false }) { Text(tr("Cancel")) }
+            },
+        )
     }
 
     if (showResetConfirm) {
