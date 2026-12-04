@@ -6,14 +6,15 @@ export interface EnrichedMerchant {
   autoRuleMatched: boolean;
 }
 
+// Whole words only: "rent" must not match "Parent", nor "water" "Waterstones", nor "mart" "Smart".
 const MERCHANT_RULES: Array<{ pattern: RegExp; cleanName?: string; category: string; labels: string[] }> = [
-  { pattern: /blue\s*bottle|starbucks|cafe|coffee|espresso/i, category: "Dining & Coffee", labels: ["coffee"] },
-  { pattern: /whole\s*foods|trader\s*joe|aldi|tesco|grocery|supermarket|mart/i, category: "Groceries", labels: ["weekly"] },
-  { pattern: /uber|lyft|metro|transit|shell|chevron|fuel|petrol/i, category: "Transport & Fuel", labels: ["commute"] },
-  { pattern: /spotify|netflix|figma|apple\s*services|icloud|youtube/i, category: "Subscriptions", labels: ["recurring"] },
-  { pattern: /salary|payroll|employer|dividend|interest/i, category: "Income", labels: ["inflow"] },
-  { pattern: /rent|landlord|utility|electric|water|gas\s*bill/i, category: "Housing & Bills", labels: ["bills"] },
-  { pattern: /pharmacy|clinic|hospital|dental|health/i, category: "Health", labels: ["medical"] },
+  { pattern: /\b(?:blue\s*bottle|starbucks|cafe|coffee|espresso)\b/i, category: "Dining & Coffee", labels: ["coffee"] },
+  { pattern: /\b(?:whole\s*foods|trader\s*joe|aldi|tesco|grocery|supermarket|walmart|d-?mart|mart)\b/i, category: "Groceries", labels: ["weekly"] },
+  { pattern: /\b(?:uber|lyft|metro|transit|shell|chevron|fuel|petrol)\b/i, category: "Transport & Fuel", labels: ["commute"] },
+  { pattern: /\b(?:spotify|netflix|figma|apple\s*services|icloud|youtube)\b/i, category: "Subscriptions", labels: ["recurring"] },
+  { pattern: /\b(?:salary|payroll|employer|dividend|interest)\b/i, category: "Income", labels: ["inflow"] },
+  { pattern: /\b(?:rent|landlord|utility|electric|water|gas\s*bill)\b/i, category: "Housing & Bills", labels: ["bills"] },
+  { pattern: /\b(?:pharmacy|clinic|hospital|dental|health)\b/i, category: "Health", labels: ["medical"] },
 ];
 
 export function enrichMerchant(rawMerchant: string, note = ""): EnrichedMerchant {
@@ -79,6 +80,17 @@ function splitCsvLine(line: string, delimiter: string): string[] {
   return result;
 }
 
+/** ISO 4217 minor units: most currencies use hundredths, some none, a few thousandths. */
+const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK", "UGX", "PYG", "RWF", "XAF", "XOF", "XPF", "KMF", "GNF", "DJF", "VUV", "BIF"]);
+const THREE_DECIMAL = new Set(["BHD", "KWD", "OMR", "JOD", "TND", "IQD", "LYD"]);
+
+export function minorUnitsPerMajor(currency: string): number {
+  const code = currency.toUpperCase();
+  if (ZERO_DECIMAL.has(code)) return 1;
+  if (THREE_DECIMAL.has(code)) return 1000;
+  return 100;
+}
+
 export function parseCsvStatement(csvContent: string, defaultCurrency = "USD"): ParsedCsvRow[] {
   const lines = csvContent
     .split(/\r?\n/)
@@ -108,8 +120,7 @@ export function parseCsvStatement(csvContent: string, defaultCurrency = "USD"): 
     if (isParensNegative && numeric > 0) numeric = -numeric;
 
     const currency = (currencyIdx >= 0 && cols[currencyIdx] ? cols[currencyIdx] : defaultCurrency).toUpperCase().slice(0, 3);
-    // Yen has no minor unit; every other supported currency uses hundredths.
-    const amountMinor = Math.round(numeric * (currency === "JPY" ? 1 : 100));
+    const amountMinor = Math.round(numeric * minorUnitsPerMajor(currency));
     const txType: "EXPENSE" | "INCOME" = amountMinor < 0 ? "EXPENSE" : "INCOME";
     const merchant = cols[merchantIdx] || "Imported Entry";
     const note = noteIdx >= 0 ? (cols[noteIdx] ?? "") : "";
