@@ -20,3 +20,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Signed release output (APK, manifest) from releases/sign-release.ps1
+releases/dist/
