@@ -80,6 +80,7 @@ import com.ledgerflow.app.data.local.AccountDeletionImpact
 import com.ledgerflow.app.data.local.AccountEntity
 import com.ledgerflow.app.ui.theme.OnRose
 import com.ledgerflow.app.domain.AccountTypeCatalog
+import com.ledgerflow.app.domain.SupportedPaymentApps
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.AnalyticsEngine
 import com.ledgerflow.app.domain.FxConverter
@@ -249,7 +250,7 @@ fun AccountsScreen(
     }
 
     val gpayCapturedCount = remember(transactions) {
-        transactions.count { it.sourceTag == "GPAY_AUTO" || it.sourceTag == "BANK_SYNC" || it.paymentAppName.isNotBlank() }
+        transactions.count { SupportedPaymentApps.isAutoDetected(it) }
     }
 
     var showAddAccount by remember { mutableStateOf(false) }
@@ -477,23 +478,24 @@ fun AccountsScreen(
 
         // Opt-in Privacy-First Payment Detection Card
         item {
+            val detectionActive = enabledListeners && vault.payAndTrackEnabled && vault.notificationDisclosureAccepted
             val statusLabel = when {
-                enabledListeners && vault.payAndTrackEnabled -> tr("Notification Access Active (%s)", gpayCapturedCount)
+                detectionActive -> tr("Notification Access Active (%s)", gpayCapturedCount)
                 enabledListeners -> tr("Detection Paused")
                 else -> tr("Notification Access Off")
             }
             val pillBg = when {
-                enabledListeners && vault.payAndTrackEnabled -> SurfaceCard
+                detectionActive -> SurfaceCard
                 enabledListeners -> AmberSoft
                 else -> SlateTint
             }
             val pillFg = when {
-                enabledListeners && vault.payAndTrackEnabled -> EmeraldDark
+                detectionActive -> EmeraldDark
                 enabledListeners -> AmberWarn
                 else -> MutedSlate
             }
             val dotCol = when {
-                enabledListeners && vault.payAndTrackEnabled -> EmeraldPrimary
+                detectionActive -> EmeraldPrimary
                 enabledListeners -> AmberWarn
                 else -> MutedSlate
             }
@@ -527,16 +529,21 @@ fun AccountsScreen(
                     }
                     if (enabledListeners) {
                         Switch(
-                            checked = vault.payAndTrackEnabled,
-                            onCheckedChange = { vm.setPayAndTrackEnabled(it) },
+                            checked = vault.payAndTrackEnabled && vault.notificationDisclosureAccepted,
+                            onCheckedChange = { on ->
+                                // Turning detection on without having seen the privacy notice shows it first.
+                                if (on && !vault.notificationDisclosureAccepted) showNotificationDisclosure = true else vm.setPayAndTrackEnabled(on)
+                            },
                             colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary),
                         )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (enabledListeners) {
-                        tr("Detects supported payment & bank notifications locally into Pending Review — you always choose category and purpose.")
+                    text = if (enabledListeners && !vault.notificationDisclosureAccepted) {
+                        tr("Notification Access is on, but nothing is read until you review the privacy notice and turn on detection here.")
+                    } else if (enabledListeners) {
+                        tr("Detects supported payment & bank notifications on this phone into Pending Review. Nothing is filed until you confirm it; the one-tap Confirm buttons use the suggested category and leave the spending purpose empty.")
                     } else {
                         tr("Optionally enable Notification Access (GPay, PhonePe, Paytm, BHIM, Banks) or use Share-to-Track & Smart Paste privately.")
                     },

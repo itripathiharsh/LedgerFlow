@@ -1,5 +1,6 @@
 package com.ledgerflow.app.domain
 
+import com.ledgerflow.app.data.local.TransactionEntity
 import java.util.Locale
 
 data class SupportedPaymentApp(
@@ -50,6 +51,15 @@ object SupportedPaymentApps {
     }
 
     fun isSupported(packageName: String?): Boolean = resolve(packageName) != null
+
+    /**
+     * Whether [tx] was captured from a payment or bank app, as opposed to typed, pasted, planned or
+     * imported. Pasted rows made by older versions carry GPAY_AUTO with the app name "Smart Paste".
+     */
+    fun isAutoDetected(tx: TransactionEntity): Boolean =
+        (tx.sourceTag == "BANK_SYNC" || tx.sourceTag == "GPAY_AUTO") && tx.paymentAppName != SMART_PASTE_APP_NAME
+
+    const val SMART_PASTE_APP_NAME = "Smart Paste"
 
     val disclosedCategoriesSummary: List<String> = listOf(
         "Google Pay India",

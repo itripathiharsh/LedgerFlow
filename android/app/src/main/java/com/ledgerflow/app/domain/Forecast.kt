@@ -124,7 +124,7 @@ object ForecastEngine {
 
         val past = transactions.mapNotNull { tx ->
             if (tx.deletedAtEpochMs != null || tx.occurredAtEpochMs > nowMs + DAY_MS) return@mapNotNull null
-            if (tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW && tx.accountId.isBlank()) return@mapNotNull null
+            if (tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW && (tx.accountId.isBlank() || (tx.isCapturedAwaitingReview() && tx.appliedMinor == null))) return@mapNotNull null
             val date = dateOf(tx.occurredAtEpochMs)
             if (date.isAfter(today)) return@mapNotNull null
             val magnitude = abs(base(tx.amountMinor, tx.currency))

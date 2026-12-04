@@ -311,16 +311,19 @@ class SyncRepositoryIntegrationTest {
 
         val appDb = LedgerDatabase.getInstance(context)
         SeedData.ensureMinimalSetup(appDb, nowMs = 1_700_000_000_000L)
+        vault.update { it.copy(notificationDisclosureAccepted = true) }
         val firstCapture = PayAndTrackCapture.capturePayment(
             context = context,
             title = "Paid \$9.50 at Peet's Coffee",
             text = "Google Pay",
+            occurredAtEpochMs = 1_700_000_000_000L,
             manualEntry = false,
         )
         val duplicateCapture = PayAndTrackCapture.capturePayment(
             context = context,
             title = "Paid \$9.50 at Peet's Coffee",
             text = "Google Pay",
+            occurredAtEpochMs = 1_700_000_000_000L,
             manualEntry = false,
         )
         assertTrue(firstCapture)
@@ -435,6 +438,7 @@ class SyncRepositoryIntegrationTest {
             it.copy(
                 baseCurrency = "INR",
                 payAndTrackEnabled = true,
+                notificationDisclosureAccepted = true,
                 userId = "user-sync-privacy",
                 accessToken = "valid-token",
             )
@@ -468,7 +472,7 @@ class SyncRepositoryIntegrationTest {
         assertNull(pendingRow.categoryId) // Must NEVER guess category!
         assertEquals("", pendingRow.spendingPurpose)
         assertEquals(TransactionEntity.STATUS_PENDING_REVIEW, pendingRow.reviewStatus)
-        assertEquals(165_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor) // Included once immediately
+        assertEquals(200_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor) // pending: nothing applied until confirmed
 
         // Cross-app duplicate with same UPI Ref ID is ignored without double deduction
         val bankCrossDup = PayAndTrackCapture.capturePaymentDetailed(
@@ -481,7 +485,7 @@ class SyncRepositoryIntegrationTest {
             dbOverride = db,
         )
         assertFalse(bankCrossDup.captured)
-        assertEquals(165_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(200_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
 
         // Unidentifiable bank/card stays Unassigned ("") and touches zero balances
         val unassignedCaptured = PayAndTrackCapture.capturePaymentDetailed(
@@ -496,7 +500,7 @@ class SyncRepositoryIntegrationTest {
         )
         assertTrue(unassignedCaptured.captured)
         assertEquals(TransactionEntity.UNASSIGNED_ACCOUNT_ID, unassignedCaptured.matchedAccountId)
-        assertEquals(165_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(200_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
         assertEquals(0L, db.accountDao().getById(wallet.id)!!.balanceMinor)
 
         // When online returns, PENDING_REVIEW transactions must NEVER be uploaded before user classification

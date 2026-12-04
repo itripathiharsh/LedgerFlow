@@ -1,5 +1,6 @@
 package com.ledgerflow.app.service
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -7,6 +8,7 @@ import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.LedgerDatabase.DetectedCaptureAction
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.AccountMatcher
+import com.ledgerflow.app.domain.AlertDate
 import com.ledgerflow.app.domain.CategorySuggester
 import com.ledgerflow.app.notify.Notifier
 import com.ledgerflow.app.security.VaultSessionState
@@ -47,7 +49,7 @@ object PayAndTrackCapture {
     fun isOsListenerEnabled(context: Context): Boolean {
         if (!isOsListenerAvailable(context)) return false
         val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
-        return flat.contains("${context.packageName}/")
+        return flat.split(':').any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }
     }
 
     suspend fun capturePayment(
@@ -87,7 +89,8 @@ object PayAndTrackCapture {
     ): CaptureOutcome {
         val vault = VaultStore(context)
         val state = vault.read()
-        if (!manualEntry && !state.payAndTrackEnabled) return CaptureOutcome(false)
+        // Reading other apps' alerts needs the user's own yes: the switch and the privacy notice both.
+        if (!manualEntry && !(state.payAndTrackEnabled && state.notificationDisclosureAccepted)) return CaptureOutcome(false)
 
         val cleanPkg = packageName.trim().lowercase(Locale.US)
         val supportedApp = SupportedPaymentApps.resolve(cleanPkg)
@@ -96,9 +99,10 @@ object PayAndTrackCapture {
         }
 
         val resolvedAppName = appName.trim().ifBlank {
-            supportedApp?.displayName ?: if (manualEntry) "Smart Paste" else "Google Pay"
+            supportedApp?.displayName ?: if (manualEntry) SupportedPaymentApps.SMART_PASTE_APP_NAME else "Google Pay"
         }
-        val sourceTag = supportedApp?.remoteSourceTag ?: "GPAY_AUTO"
+        // Text the user pasted or shared is theirs, not something detected from another app.
+        val sourceTag = supportedApp?.remoteSourceTag ?: if (manualEntry) "MANUAL" else "GPAY_AUTO"
 
         val inspection = NotificationParser.inspectNotification(
             title = title,
@@ -111,7 +115,12 @@ object PayAndTrackCapture {
 
         val db = dbOverride ?: LedgerDatabase.getInstance(context)
         val now = System.currentTimeMillis()
-        val safeOccurredAt = occurredAtEpochMs.takeIf { it > 0L } ?: now
+        // A pasted alert is dated by what it says (an SMS pasted next day is not today's); a notification by its post time.
+        val safeOccurredAt = if (manualEntry) {
+            AlertDate.parse("$title $text", now) ?: occurredAtEpochMs.takeIf { it > 0L } ?: now
+        } else {
+            occurredAtEpochMs.takeIf { it > 0L } ?: now
+        }
 
         if (inspection.kind == NotificationParser.NotificationParseKind.FAILURE_OR_DECLINED) {
             val cancelled = db.handleDetectedFailureNotificationAtomic(
@@ -122,7 +131,12 @@ object PayAndTrackCapture {
             if (cancelled && dbOverride == null) {
                 LedgerWidgetCoordinator.requestRefresh(context)
             }
-            return CaptureOutcome(false, action = DetectedCaptureAction.CANCELLED_BY_FAILURE)
+            val action = when {
+                cancelled -> DetectedCaptureAction.CANCELLED_BY_FAILURE
+                inspection.notAPayment -> DetectedCaptureAction.IGNORED_NOT_A_PAYMENT
+                else -> DetectedCaptureAction.IGNORED_FAILED_PAYMENT
+            }
+            return CaptureOutcome(false, action = action)
         }
 
         val parsed = inspection.payment ?: return CaptureOutcome(false)
@@ -143,9 +157,12 @@ object PayAndTrackCapture {
             parsed.accountLastFour?.let { "••$it" },
         ).joinToString(" ")
 
-        val minuteBucket = safeOccurredAt / 60_000L
+        // A notification is told apart by the exact moment it was posted: re-delivery of the same one
+        // repeats it, while two payments of the same amount to the same shop a minute apart do not.
+        // Pasted text has no post time, so the same paste within the hour counts as the same payment.
+        val fingerprintTime = if (manualEntry) "m${now / 3_600_000L}" else "n$safeOccurredAt"
         val fingerprint = sha256Hex(
-            "$cleanPkg|${title.trim()}|${text.trim()}|${parsed.amountMinor}|${parsed.currency}|${parsed.txType}|$minuteBucket"
+            "$cleanPkg|${title.trim()}|${text.trim()}|${parsed.amountMinor}|${parsed.currency}|${parsed.txType}|$fingerprintTime"
         )
 
         // Strict user-controlled classification: NEVER guess category or spending purpose automatically.

@@ -692,7 +692,7 @@ class LedgerDatabaseRobolectricTest {
         val hdfc = AccountEntity("a_hdfc", "HDFC Bank", "HDFC", "CHECKING", "INR", 500_000L, "4821", 0L, "MANUAL", "OK", null, 1L, 1L)
         db.accountDao().upsert(hdfc)
 
-        // 1. Initial notification for HDFC arrives as PENDING_REVIEW with no category and deducts HDFC once
+        // 1. Initial notification for HDFC arrives as PENDING_REVIEW with no category and moves no balance until confirmed
         val pendingTx = TransactionEntity(
             id = "tx_pending_1",
             accountId = hdfc.id,
@@ -714,12 +714,12 @@ class LedgerDatabaseRobolectricTest {
         )
         val firstRes = db.upsertDetectedPaymentAtomic(pendingTx, nowMs = 10_000L)
         assertEquals(LedgerDatabase.DetectedCaptureAction.CREATED_PENDING, firstRes.action)
-        assertEquals(455_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(500_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor) // pending: nothing applied yet
 
         // 2. Duplicate reposted notification with same fingerprint/reference ID is ignored without double deduction
         val dupRes = db.upsertDetectedPaymentAtomic(pendingTx.copy(id = "tx_dup"), nowMs = 10_500L)
         assertEquals(LedgerDatabase.DetectedCaptureAction.IGNORED_DUPLICATE, dupRes.action)
-        assertEquals(455_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(500_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor) // pending: nothing applied yet
 
         // 3. Updated Android notification sharing same notificationKey corrects amount (-450 -> -480) cleanly
         val updatedNotif = pendingTx.copy(
@@ -730,7 +730,7 @@ class LedgerDatabaseRobolectricTest {
         )
         val updRes = db.upsertDetectedPaymentAtomic(updatedNotif, nowMs = 11_000L)
         assertEquals(LedgerDatabase.DetectedCaptureAction.UPDATED_PENDING, updRes.action)
-        assertEquals(452_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(500_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
 
         // 4. User confirms, edits parsed amount (-480 -> -500), assigns category + spending purpose
         assertTrue(
@@ -851,7 +851,7 @@ class LedgerDatabaseRobolectricTest {
             notificationFingerprint = "fp_tent",
         )
         db.upsertDetectedPaymentAtomic(tentativeTx, nowMs = 30_000L)
-        assertEquals(470_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
+        assertEquals(480_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
         assertTrue(db.handleDetectedFailureNotificationAtomic("0|com.phonepe.app|9|null|300", "", nowMs = 31_000L))
         assertEquals(480_000L, db.accountDao().getById(hdfc.id)!!.balanceMinor)
     }

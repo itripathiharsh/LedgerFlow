@@ -117,7 +117,7 @@ fun NotificationAccessPrivacyDialog(
                     ) {
                         Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldDark, modifier = Modifier.size(18.dp))
                         Text(
-                            text = tr("Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it."),
+                            text = tr("Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it, and the Confirm buttons on a notification or on Home confirm it under that suggestion with no spending purpose."),
                             fontSize = 11.sp,
                             color = SlateInk,
                         )
@@ -157,6 +157,7 @@ fun ReviewTransactionBottomSheet(
     onDismiss: () -> Unit,
     onDelete: (TransactionEntity) -> Unit,
     suggester: CategorySuggester? = null,
+    possibleDuplicate: TransactionEntity? = null,
     onSave: (
         txType: String,
         magnitudeMinor: Long,
@@ -303,6 +304,21 @@ fun ReviewTransactionBottomSheet(
                             color = AmberWarn,
                         )
                     }
+                }
+            }
+
+            possibleDuplicate?.let { other ->
+                CleanCard(containerColor = AmberSoft, padding = 10.dp) {
+                    Text(
+                        text = tr(
+                            "Possible duplicate of %s (%s). Delete one if it is the same payment.",
+                            listOf(MoneyFormatter.formatMinor(abs(other.amountMinor), other.currency), other.merchant)
+                                .filter { it.isNotBlank() }.joinToString(" "),
+                            dateTimeFmt.format(Date(other.occurredAtEpochMs)),
+                        ),
+                        fontSize = 12.sp,
+                        color = AmberWarn,
+                    )
                 }
             }
 

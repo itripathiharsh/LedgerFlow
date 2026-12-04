@@ -17,7 +17,7 @@ object CashFlow {
     ): Boolean =
         tx.deletedAtEpochMs == null &&
             tx.linkType.isBlank() &&
-            !(tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW && tx.accountId.isBlank()) &&
+            !(tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW && (tx.accountId.isBlank() || (tx.isCapturedAwaitingReview() && tx.appliedMinor == null))) &&
             tx.occurredAtEpochMs <= endOfDay(nowMs, timeZone)
 
     private fun endOfDay(nowMs: Long, timeZone: TimeZone): Long =

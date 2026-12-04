@@ -104,6 +104,13 @@ data class TransactionEntity(
     val linkType: String = "",
     val linkId: String = "",
 ) {
+    /**
+     * A payment captured from an alert that still waits for the user. Such a row moves no balance until
+     * it is confirmed; rows the user typed in without a category are pending too, but do move money.
+     */
+    fun isCapturedAwaitingReview(): Boolean =
+        reviewStatus == STATUS_PENDING_REVIEW && notificationFingerprint.isNotBlank()
+
     companion object {
         const val UNASSIGNED_ACCOUNT_ID = ""
         const val STATUS_PENDING_REVIEW = "PENDING_REVIEW"

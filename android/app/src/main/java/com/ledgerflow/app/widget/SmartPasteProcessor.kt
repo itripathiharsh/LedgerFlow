@@ -5,6 +5,7 @@ import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.domain.AmountText
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.NotificationParser
+import com.ledgerflow.app.domain.SupportedPaymentApps
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.service.PayAndTrackCapture
 import kotlin.math.abs
@@ -24,7 +25,6 @@ sealed interface SmartPasteOutcome {
         val prefillCurrency: String,
         val prefillTxType: String,
         val prefillMerchant: String,
-        val rawNote: String,
     ) : SmartPasteOutcome
 
     data object UnsupportedContent : SmartPasteOutcome
@@ -86,7 +86,7 @@ object SmartPasteProcessor {
                         title = title,
                         text = body,
                         packageName = "",
-                        appName = "Smart Paste",
+                        appName = SupportedPaymentApps.SMART_PASTE_APP_NAME,
                         manualEntry = true,
                         noteText = "Widget Smart Paste",
                         dbOverride = dbOverride,
@@ -118,13 +118,15 @@ object SmartPasteProcessor {
             val hasContextHint = partialCreditKeywordRegex.containsMatchIn(cleaned) ||
                 partialDebitKeywordRegex.containsMatchIn(cleaned)
             val txType = if (partialCreditKeywordRegex.containsMatchIn(cleaned)) "INCOME" else "EXPENSE"
-            if (hasContextHint || cleaned.length <= 120) {
+            // Only text that talks about money moving is offered; a short promo with an amount is not.
+            if (hasContextHint && !NotificationParser.isPromotionOrReminder(cleaned)) {
                 return SmartPasteOutcome.NeedsConfirmation(
                     prefillAmountMinor = parsedMinor,
                     prefillCurrency = detectedCurrency,
                     prefillTxType = txType,
+                    // The pasted text itself is never carried into the entry: it can hold balances and
+                    // account digits, and whatever is in the entry's note becomes its merchant.
                     prefillMerchant = "",
-                    rawNote = cleaned.take(160),
                 )
             }
         }

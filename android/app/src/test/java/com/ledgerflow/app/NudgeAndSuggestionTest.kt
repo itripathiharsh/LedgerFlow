@@ -226,7 +226,7 @@ class NudgeAndSuggestionTest {
             record("p", "Swiggy", null, now, status = TransactionEntity.STATUS_PENDING_REVIEW)
         )
         db.recordTransactionAtomic(
-            record("u", "Swiggy", null, now, status = TransactionEntity.STATUS_PENDING_REVIEW, account = "")
+            record("u", "Swiggy", null, now - 3_600_000L, status = TransactionEntity.STATUS_PENDING_REVIEW, account = "")
         )
         val before = db.accountDao().getById("acc")!!.balanceMinor
         // An income category cannot be put on an expense.

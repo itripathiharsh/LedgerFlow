@@ -133,25 +133,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE referenceId = :referenceId AND :referenceId != '' AND deletedAtEpochMs IS NULL ORDER BY updatedAtEpochMs DESC LIMIT 1")
     suspend fun findByReferenceId(referenceId: String): TransactionEntity?
 
+    /** One reference can name a payment and the refund that quotes it, so callers pick the one they mean. */
+    @Query("SELECT * FROM transactions WHERE referenceId = :referenceId AND :referenceId != '' AND deletedAtEpochMs IS NULL ORDER BY updatedAtEpochMs DESC")
+    suspend fun findAllByReferenceId(referenceId: String): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE notificationFingerprint = :fingerprint AND :fingerprint != '' AND deletedAtEpochMs IS NULL ORDER BY updatedAtEpochMs DESC LIMIT 1")
     suspend fun findByFingerprint(fingerprint: String): TransactionEntity?
 
-    @Query(
-        "SELECT * FROM transactions WHERE deletedAtEpochMs IS NULL " +
-            "AND amountMinor = :amountMinor AND currency = :currency " +
-            "AND LOWER(merchant) = LOWER(:merchant) " +
-            "AND (:referenceId = '' OR referenceId = '' OR referenceId = :referenceId) " +
-            "AND occurredAtEpochMs BETWEEN :minEpochMs AND :maxEpochMs " +
-            "LIMIT 1"
-    )
-    suspend fun findRecentDuplicate(
-        amountMinor: Long,
-        currency: String,
-        merchant: String,
-        referenceId: String,
-        minEpochMs: Long,
-        maxEpochMs: Long,
-    ): TransactionEntity?
+    /** Includes removed rows, so an alert the user already deleted is not brought back when it is delivered again. */
+    @Query("SELECT * FROM transactions WHERE notificationFingerprint = :fingerprint AND :fingerprint != '' ORDER BY updatedAtEpochMs DESC LIMIT 1")
+    suspend fun findByFingerprintEvenIfDeleted(fingerprint: String): TransactionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(tx: TransactionEntity)

@@ -449,7 +449,7 @@ class MainActivity : FragmentActivity() {
             intent.removeExtra(EXTRA_SHOPPING_LIST_ID)
         }
         if (intent.action != Intent.ACTION_SEND) return
-        val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val shared = sharedTextOf(intent)
         if (shared.isNotBlank()) {
             // Any app can send this, so nothing is recorded until the user confirms it, after unlocking.
             vm.offerSharedPayment(shared)
@@ -463,6 +463,13 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_WIDGET_ROUTE = "extra_widget_route"
         const val EXTRA_OPEN_CREATE_SHOPPING_LIST = "extra_open_create_shopping_list"
         const val EXTRA_SHOPPING_LIST_ID = "extra_shopping_list_id"
+
+        /**
+         * The text another app shared. Apps may send a Spannable or other CharSequence, for which
+         * getStringExtra returns null, so it is read as a CharSequence.
+         */
+        fun sharedTextOf(intent: Intent): String =
+            runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim() }.getOrNull().orEmpty()
 
         fun sharedTextIntent(context: android.content.Context, text: String): Intent =
             Intent(context, MainActivity::class.java).apply {

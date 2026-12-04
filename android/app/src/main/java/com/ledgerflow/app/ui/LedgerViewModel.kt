@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.flowOn
 import com.ledgerflow.app.domain.TextSearch
 import com.ledgerflow.app.domain.NotificationParser
 import com.ledgerflow.app.domain.AccountMatcher
+import com.ledgerflow.app.domain.SupportedPaymentApps
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -170,7 +171,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 parsed.merchant?.takeIf { it.isNotBlank() }?.let { append('\n').append(it) }
                 append('\n')
                 append(
-                    account?.let { tr("This changes the balance of %s.", it.name) }
+                    account?.let { tr("Matched account: %s. Nothing changes until you confirm it.", it.name) }
                         ?: tr("No account matched. Choose one when you review it.")
                 )
             }
@@ -280,10 +281,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) { list, filter, v ->
         when (filter) {
             "PENDING_REVIEW" -> list.filter { it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW }
-            "MANUAL" -> list.filter { it.sourceTag == "MANUAL" }
-            "GPAY_AUTO", "AUTO" -> list.filter {
-                it.sourceTag == "GPAY_AUTO" || it.sourceTag == "BANK_SYNC" || it.paymentAppName.isNotBlank()
-            }
+            "MANUAL" -> list.filter { it.sourceTag == "MANUAL" || (it.sourceTag == "GPAY_AUTO" && !SupportedPaymentApps.isAutoDetected(it)) }
+            "GPAY_AUTO", "AUTO" -> list.filter { SupportedPaymentApps.isAutoDetected(it) }
             "PLANNED" -> list.filter { it.sourceTag == "PLANNED" }
             "IMPORT" -> list.filter { it.sourceTag == "IMPORT" }
             "MULTIFX" -> list.filter { it.currency != v.baseCurrency }
@@ -2049,6 +2048,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 outcome.action == LedgerDatabase.DetectedCaptureAction.IGNORED_DUPLICATE ->
                     tr("Duplicate payment alert skipped")
                 outcome.action == LedgerDatabase.DetectedCaptureAction.CANCELLED_BY_FAILURE ->
+                    tr("Failed payment alert: the waiting payment was removed")
+                outcome.action == LedgerDatabase.DetectedCaptureAction.IGNORED_FAILED_PAYMENT ->
                     tr("Failed/declined alert ignored")
                 else ->
                     tr("Could not extract a completed payment amount")

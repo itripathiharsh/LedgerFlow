@@ -5,6 +5,7 @@ import com.ledgerflow.app.MainActivity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import com.ledgerflow.app.work.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,7 +38,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                     processClipboardNow()
                 }
             },
-            450L,
+            focusWaitMs(),
         )
     }
 
@@ -49,6 +51,7 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        activityScope.cancel()
         super.onDestroy()
     }
 
@@ -116,8 +119,8 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
                             prefillAmountMinor = outcome.prefillAmountMinor,
                             prefillCurrency = outcome.prefillCurrency,
                             prefillMerchant = outcome.prefillMerchant,
-                            prefillNote = outcome.rawNote,
-                            prefillSourceTag = "IMPORT",
+                            prefillNote = "",
+                            prefillSourceTag = "MANUAL",
                         )
                     )
                 }
@@ -150,6 +153,13 @@ class SmartPasteTrampolineActivity : ComponentActivity() {
     }
 
     companion object {
+        /**
+         * How long to wait for window focus before reading the clipboard anyway. From Android 10 an app
+         * without focus reads an empty clipboard, so waiting longer is the only way to read it at all.
+         */
+        internal fun focusWaitMs(sdkInt: Int = Build.VERSION.SDK_INT): Long =
+            if (sdkInt >= Build.VERSION_CODES.Q) 2_500L else 450L
+
         fun newIntent(context: Context): Intent =
             Intent(context, SmartPasteTrampolineActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)

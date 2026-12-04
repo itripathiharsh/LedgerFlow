@@ -315,6 +315,10 @@ object MagicRuleEngine {
 }
 
 object NotificationParser {
+    // Currency codes an alert can name; Settings offers these, so an alert in one is read as that money.
+    private const val CODES = "INR|USD|EUR|GBP|JPY|CAD|AUD|SGD"
+    private val dollarCurrencies = setOf("USD", "CAD", "AUD", "SGD", "NZD", "HKD")
+
     // Balances and card limits quoted in an alert are not the amount that moved.
     private val balanceClausePattern = Regex(
         """(?i)\b(?:avl\.?\s*(?:bal(?:ance)?|lmt|limit)|avail(?:able)?\.?\s*(?:credit\s*)?(?:bal(?:ance)?|lmt|limit)|(?:total\s+)?credit\s+(?:lmt|limit)|closing\s*bal(?:ance)?|total\s*bal(?:ance)?|cur\.?\s*bal(?:ance)?|updated\s*bal(?:ance)?)\b(?:\s*is)?\s*[:\-]?\s*(?:Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*(?:${AmountText.ALERT_NUMBER}|[0-9,]+(?:\.[0-9]{1,2})?)"""
@@ -331,6 +335,21 @@ object NotificationParser {
     private val failurePattern = Regex(
         """(?i)\b(failed|declined|unsuccessful|could\s+not\s+(?:be\s+)?complete(?:d)?|couldn't\s+complete|not\s+completed|rejected|cancelled|canceled|timed\s*out|expired|insufficient\s+(?:balance|funds)|wrong\s+pin|incorrect\s+pin|invalid\s+pin|unable\s+to\s+process|is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|weekly\s+summary|monthly\s+statement)\b"""
     )
+
+    // Wording that makes an alert not a payment at all (a code, a summary, a request for money).
+    private val notAPaymentPattern = Regex(
+        """(?i)\b(is\s+requesting|request\s+from|requested\s+(?:money|₹|rs|inr)|collect\s+request|approve\s+(?:payment|mandate)|otp\s+is|one\s+time\s+password|verification\s+code|weekly\s+summary|monthly\s+statement)\b"""
+    )
+
+    // Failure words that can also appear in a side remark of a completed payment ("failed payments are refunded").
+    private val softFailureWord = Regex(
+        """(?i)^(failed|declined|unsuccessful|rejected|cancelled|canceled|timed\s*out|expired)$"""
+    )
+
+    private val futureWording = Regex("""(?i)\b(?:will|shall|would)\s+be\b""")
+
+    // What marks failure wording as a general remark rather than the verdict on this payment.
+    private val sideRemarkCue = Regex("""(?i)\b(?:earlier|previous(?:ly)?|past|any|if|in\s+case|incase|whenever|may|might|can|could|failed\s+(?:payments?|transactions?|txns?))\b""")
 
     // Reminders and future debits mention money that has not moved.
     private val notYetAPaymentPattern = Regex(
@@ -369,20 +388,27 @@ object NotificationParser {
     )
 
     private val paidVerbAmountPattern = Regex(
-        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|debit|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])?\s*(${AmountText.ALERT_NUMBER})"""
+        """(?i)\b(?:paid|spent|charged|purchase(?:d)?|sent|debited|auto-?debited|debit|received|credited|refund(?:ed)?|deposited|withdrawn|deducted|transferred)\b(?:\s+(?:you|of|by|for|with|from|amount))*\s*(Rs\.?|${CODES}|[€$£₹¥])?\s*(${AmountText.ALERT_NUMBER})"""
     )
 
     private val amountBeforeVerbPattern = Regex(
-        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})\s+(?:has\s+been\s+|was\s+|is\s+)?(?:paid|spent|charged|debited|credited|received|refunded|reversed|sent|deducted|withdrawn|deposited)"""
+        """(?i)(?<![A-Za-z])(Rs\.?|${CODES}|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})\s+(?:has\s+been\s+|was\s+|is\s+)?(?:paid|spent|charged|debited|credited|received|refunded|reversed|sent|deducted|withdrawn|deposited)"""
     )
 
     private val currencyBeforeAmountPattern = Regex(
-        """(?i)(Rs\.?|INR|USD|EUR|GBP|JPY|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})"""
+        """(?i)(?<![A-Za-z])(Rs\.?|${CODES}|[€$£₹¥])\s*(${AmountText.ALERT_NUMBER})"""
     )
 
     private val currencyAfterAmountPattern = Regex(
-        """(?i)\b(${AmountText.ALERT_NUMBER})\s*(INR|USD|EUR|GBP|JPY)\b"""
+        """(?i)\b(${AmountText.ALERT_NUMBER})\s*(${CODES})\b"""
     )
+
+    // A bare code after the amount ("Debited 50 AED"): money in a currency this app cannot read.
+    private val supportedCodeAfterAmount = Regex("""(?i)^\s*(${CODES})\b""")
+    private val codeAfterAmount = Regex("""^\s*([A-Z]{3})\b""")
+    private val isoCurrencyCodes: Set<String> by lazy {
+        java.util.Currency.getAvailableCurrencies().map { it.currencyCode }.toSet()
+    }
 
     private val merchantIncomeFromPattern = Regex(
         """(?i)\bfrom\s+([A-Za-z0-9][A-Za-z0-9 &'.\-]{1,64}?)(?=\s+(?:credited|deposited|received|sent|paid|via|in|into|on|to|using|for|ref|upi|utr|rrn|txn|order|with|avl)\b|\.\s|\s*[•|(\[\n]|$)"""
@@ -397,7 +423,7 @@ object NotificationParser {
     )
 
     private val referenceIdPattern = Regex(
-        """(?i)(?:upi\s*ref(?:\s*(?:no\.?|id))?|rrn|utr|txn\s*(?:id|no\.?|ref)?|transaction\s*(?:id|no\.?)|order\s*id|ref(?:\s*(?:no\.?|id|#))?)[:\s#-]*([A-Z0-9]{6,24})\b"""
+        """(?i)\b(?:upi\s*ref(?:erence)?(?:\s*(?:no\.?|number|id))?|rrn|utr|txn\s*(?:id|no\.?|ref)?|transaction\s*(?:id|no\.?|ref(?:erence)?(?:\s*(?:no\.?|number|id))?)|order\s*id|ref(?:erence)?(?:\s*(?:no\.?|number|id|#))?)[:\s#-]*([A-Z0-9]{6,24})\b"""
     )
 
     private val lastFourPatterns = listOf(
@@ -439,7 +465,43 @@ object NotificationParser {
         val kind: NotificationParseKind,
         val payment: ParsedPayment? = null,
         val referenceId: String? = null,
+        /** For [NotificationParseKind.FAILURE_OR_DECLINED]: the alert is a code, summary or request, not a failed payment. */
+        val notAPayment: Boolean = false,
     )
+
+    /**
+     * When the only failure wording is a side remark in a sentence that names no amount, and another
+     * sentence reports a completed payment, returns the parts without the remark. Null means the
+     * alert really is a failure.
+     */
+    private fun withoutSideRemarks(parts: List<String>): List<String>? {
+        var remarkSeen = false
+        var completed = false
+        val kept = parts.map { part ->
+            part.split(sentenceBreak).filter { sentence ->
+                val failure = failurePattern.findAll(sentence).toList()
+                if (failure.isEmpty()) {
+                    if (completedPaymentVerb.containsMatchIn(sentence) && !futureWording.containsMatchIn(sentence) &&
+                        (currencyBeforeAmountPattern.containsMatchIn(sentence) ||
+                            currencyAfterAmountPattern.containsMatchIn(sentence) ||
+                            paidVerbAmountPattern.containsMatchIn(sentence))
+                    ) {
+                        completed = true
+                    }
+                    return@filter true
+                }
+                val names = failure.any { !softFailureWord.matches(it.value.trim()) } ||
+                    !sideRemarkCue.containsMatchIn(sentence) ||
+                    currencyBeforeAmountPattern.containsMatchIn(sentence) ||
+                    currencyAfterAmountPattern.containsMatchIn(sentence) ||
+                    paidVerbAmountPattern.containsMatchIn(sentence)
+                if (names) return null
+                remarkSeen = true
+                false
+            }.joinToString(" ")
+        }
+        return kept.takeIf { remarkSeen && completed }
+    }
 
     fun inspectNotification(
         title: String,
@@ -457,13 +519,15 @@ object NotificationParser {
 
         val refId = extractReferenceId(fullCombined)
         // Advertising is cut away first, so its words and amounts cannot decide anything.
-        val parts = listOf(cleanTitle, cleanText, cleanSub)
+        var parts = listOf(cleanTitle, cleanText, cleanSub)
             .map { cutSentences(withoutSafetyFooter(it), promotionPattern).first }
 
-        if (failurePattern.containsMatchIn(parts.filter { it.isNotEmpty() }.joinToString(" . "))) {
-            return ParseInspection(
+        val failureText = parts.filter { it.isNotEmpty() }.joinToString(" . ")
+        if (failurePattern.containsMatchIn(failureText)) {
+            parts = withoutSideRemarks(parts) ?: return ParseInspection(
                 kind = NotificationParseKind.FAILURE_OR_DECLINED,
                 referenceId = refId,
+                notAPayment = notAPaymentPattern.containsMatchIn(failureText),
             )
         }
         val happened = parts.map { cutSentences(it, notYetAPaymentPattern) }
@@ -495,7 +559,7 @@ object NotificationParser {
             ?: currencyAfterAmountPattern.find(amountSearchText)
             ?: return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
 
-        val rawSym: String
+        var rawSym: String
         val rawNumStr: String
         if (amountMatch.groupValues[1].firstOrNull()?.isDigit() == true) {
             rawNumStr = AmountText.fromAlert(amountMatch.groupValues[1])
@@ -505,14 +569,26 @@ object NotificationParser {
             rawNumStr = AmountText.fromAlert(amountMatch.groupValues[2])
         }
 
+        if (rawSym.isEmpty()) {
+            // "Debited 50 AED": a code this app cannot read is not the user's own currency.
+            val tail = amountSearchText.substring(amountMatch.range.last + 1)
+            val named = supportedCodeAfterAmount.find(tail)?.groupValues?.get(1)?.uppercase(Locale.US)
+            val code = codeAfterAmount.find(tail)?.groupValues?.get(1)
+            if (named != null) {
+                rawSym = named
+            } else if (code != null && code in isoCurrencyCodes && code != defaultCurrency.trim().uppercase(Locale.US)) {
+                return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
+            }
+        }
+        val baseCode = defaultCurrency.trim().uppercase(Locale.US)
         val currency = when (rawSym) {
-            "$" -> "USD"
+            "$" -> if (baseCode in dollarCurrencies) baseCode else "USD"
             "€" -> "EUR"
             "£" -> "GBP"
             "¥" -> "JPY"
             "₹", "RS", "RS." -> "INR"
-            "USD", "EUR", "GBP", "INR", "JPY" -> rawSym
-            else -> defaultCurrency.trim().uppercase(Locale.US).ifBlank { "USD" }
+            "USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD", "SGD" -> rawSym
+            else -> baseCode.ifBlank { "USD" }
         }
 
         val bd = rawNumStr.toBigDecimalOrNull() ?: return ParseInspection(NotificationParseKind.IGNORED, referenceId = refId)
@@ -528,7 +604,9 @@ object NotificationParser {
         val signedMinor = if (txType == "INCOME") magMinor else -magMinor
         val merchant = extractMerchant(titlePart, textPart, isCredit)
         val lastFour = extractLastFour(fullCombined)
-        val bankHint = extractBankHint(fullCombined) ?: defaultBankHint?.takeIf { it.isNotBlank() }
+        // A bank named as the merchant ("to HDFC Bank Credit Card") is not the account the money left.
+        val hintText = merchant?.takeIf { it.isNotBlank() }?.let { fullCombined.replace(it, " ", ignoreCase = true) } ?: fullCombined
+        val bankHint = extractBankHint(hintText) ?: defaultBankHint?.takeIf { it.isNotBlank() }
 
         return ParseInspection(
             kind = NotificationParseKind.PAYMENT,
@@ -546,6 +624,10 @@ object NotificationParser {
             ),
         )
     }
+
+    /** Advertising or a reminder about money that has not moved: never worth offering as a payment. */
+    fun isPromotionOrReminder(text: String): Boolean =
+        promotionPattern.containsMatchIn(text) || notYetAPaymentPattern.containsMatchIn(text)
 
     fun parsePaymentNotification(
         title: String,
@@ -586,9 +668,10 @@ object NotificationParser {
     }
 
     private fun extractReferenceId(text: String): String? {
-        val m = referenceIdPattern.find(text) ?: return null
-        val candidate = m.groupValues.getOrNull(1)?.trim()?.uppercase(Locale.US).orEmpty()
-        return candidate.takeIf { it.length >= 6 && it.any(Char::isDigit) }
+        // The first label can be followed by a word, not an id ("reference number 4123..."), so keep looking.
+        return referenceIdPattern.findAll(text)
+            .map { it.groupValues.getOrNull(1)?.trim()?.uppercase(Locale.US).orEmpty() }
+            .firstOrNull { it.length >= 6 && it.any(Char::isDigit) }
     }
 
     private fun extractLastFour(text: String): String? {
@@ -647,6 +730,8 @@ object NotificationParser {
 }
 
 object AccountMatcher {
+    private val genericHints = setOf("credit card", "debit card", "checking", "savings", "cash wallet")
+
     /**
      * Deterministically matches an active account by explicit last-4 digits or bank/account hint.
      * Returns UNASSIGNED ("") rather than guessing when ambiguous or unidentifiable.
@@ -683,6 +768,8 @@ object AccountMatcher {
     private fun matchesBankHint(account: AccountEntity, cleanHint: String): Boolean {
         val nameLower = account.name.lowercase(Locale.US)
         val instLower = account.institution.lowercase(Locale.US)
+        // "Savings" or "Credit Card" says what kind of account, not whose: it must be the whole name.
+        if (cleanHint in genericHints) return nameLower == cleanHint || instLower == cleanHint
         return nameLower.contains(cleanHint) || instLower.contains(cleanHint)
     }
 }
