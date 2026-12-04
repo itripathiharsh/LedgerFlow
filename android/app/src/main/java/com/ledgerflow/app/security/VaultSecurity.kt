@@ -174,7 +174,7 @@ class VaultCryptoEngine(
             pin: String,
             saltBase64: String,
             expectedHashBase64: String,
-            iterations: Int = LEGACY_PIN_ITERATIONS,
+            iterations: Int = PIN_ITERATIONS,
         ): Boolean {
             val salt = Base64.getDecoder().decode(saltBase64)
             val expected = Base64.getDecoder().decode(expectedHashBase64)
