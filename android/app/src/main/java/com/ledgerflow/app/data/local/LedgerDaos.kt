@@ -100,14 +100,6 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deletedAtEpochMs IS NULL ORDER BY occurredAtEpochMs DESC")
     fun observeActive(): Flow<List<TransactionEntity>>
 
-    @Query(
-        "SELECT transactions.* FROM transactions " +
-            "JOIN transactions_fts ON transactions.rowid = transactions_fts.rowid " +
-            "WHERE transactions_fts MATCH :ftsQuery AND transactions.deletedAtEpochMs IS NULL " +
-            "ORDER BY transactions.occurredAtEpochMs DESC"
-    )
-    suspend fun searchFts(ftsQuery: String): List<TransactionEntity>
-
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): TransactionEntity?
 
@@ -412,6 +404,10 @@ interface NudgeLogDao {
     @Query("DELETE FROM nudge_log WHERE sentAtEpochMs < :beforeMs")
     suspend fun deleteBefore(beforeMs: Long)
 
+    /** Forgets only the nudges whose key starts with [prefix] (e.g. "due:REMINDER:"), leaving every other kind. */
+    @Query("DELETE FROM nudge_log WHERE `key` LIKE :prefix || '%'")
+    suspend fun deleteWithKeyPrefix(prefix: String)
+
     @Query("DELETE FROM nudge_log")
     suspend fun deleteAll()
 }
@@ -447,4 +443,36 @@ interface ShoppingItemDao {
 
     @Query("DELETE FROM shopping_items")
     suspend fun deleteAll()
+}
+
+/** Counts of rows still waiting to be uploaded, tombstones included. Mirrors what the sync push sends. */
+@Dao
+interface SyncStatusDao {
+    @Query(
+        """
+        SELECT
+          (SELECT COUNT(*) FROM accounts WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM categories WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM transactions WHERE pendingSync = 1 AND reviewStatus != 'PENDING_REVIEW' AND accountId != '') +
+          (SELECT COUNT(*) FROM budgets WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM planned_payments WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM holdings WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM magic_rules WHERE pendingSync = 1)
+        """
+    )
+    fun observePendingUploadCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT
+          (SELECT COUNT(*) FROM accounts WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM categories WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM transactions WHERE pendingSync = 1 AND reviewStatus != 'PENDING_REVIEW' AND accountId != '') +
+          (SELECT COUNT(*) FROM budgets WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM planned_payments WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM holdings WHERE pendingSync = 1) +
+          (SELECT COUNT(*) FROM magic_rules WHERE pendingSync = 1)
+        """
+    )
+    suspend fun pendingUploadCount(): Int
 }

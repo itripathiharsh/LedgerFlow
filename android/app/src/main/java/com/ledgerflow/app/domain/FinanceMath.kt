@@ -189,8 +189,11 @@ object FxConverter {
         val from = fromCurrency.uppercase(Locale.US)
         val to = toCurrency.uppercase(Locale.US)
         if (from == to) return amountMinor
-        val fromRate = usdRates[from] ?: 1.0
-        val toRate = usdRates[to] ?: 1.0
+        // A code with no rate is never converted: guessing "1 unit = 1 USD" would freeze a wrong
+        // appliedMinor into the books. Input paths reject such codes (hasRate); data arriving from a
+        // backup or another phone is carried through unchanged instead of being mis-scaled.
+        val fromRate = usdRates[from] ?: return amountMinor
+        val toRate = usdRates[to] ?: return amountMinor
         val ratio = toRate / fromRate
         // The rate applies to major units, and currencies differ in how many minor units make one.
         return BigDecimal.valueOf(amountMinor)
@@ -218,8 +221,11 @@ object CalculatorEngine {
         if (trimmed.isEmpty()) return null
         val value = evaluateExpression(trimmed) ?: return null
         if (!value.isFinite() || value < 0.0 || value > 10_000_000_000_000.0) return null
-        val scaleFactor = if (currency.equals("JPY", ignoreCase = true)) 1.0 else 100.0
-        val minor = (value * scaleFactor).roundToLong()
+        // Scale in decimal: 8.325 * 100.0 is 832.4999... in binary floating point and would round down.
+        val minor = BigDecimal.valueOf(value)
+            .movePointRight(MoneyFormatter.decimalPlaces(currency))
+            .setScale(0, RoundingMode.HALF_UP)
+            .toLong()
         return if (minor < 0L || minor > 1_000_000_000_000_00L) null else minor
     }
 
@@ -285,10 +291,17 @@ object MagicRuleEngine {
         val matched: Boolean,
     )
 
+    /**
+     * Finds the first enabled rule that matches. When [categories] (the active ones) is given, a rule
+     * whose category is gone, or is the wrong kind for [txType], still contributes its label but never
+     * its category: records must not be filed under a deleted or wrong-kind category.
+     */
     fun apply(
         merchant: String,
         note: String,
         rules: List<MagicRuleEntity>,
+        categories: List<CategoryEntity>? = null,
+        txType: String? = null,
     ): MatchResult {
         val haystack = "$merchant $note".lowercase(Locale.US)
         for (rule in rules) {
@@ -296,7 +309,7 @@ object MagicRuleEngine {
             val patterns = rule.matchPattern.split("|", ",").map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }
             if (patterns.any { haystack.contains(it) }) {
                 return MatchResult(
-                    categoryId = rule.targetCategoryId,
+                    categoryId = rule.targetCategoryId?.takeIf { usableTarget(it, categories, txType) },
                     label = rule.targetLabel.ifBlank { null },
                     matched = true,
                 )
@@ -305,12 +318,11 @@ object MagicRuleEngine {
         return MatchResult(categoryId = null, label = null, matched = false)
     }
 
-    fun sanitizeFtsQuery(userInput: String): String {
-        val terms = userInput
-            .trim()
-            .split(Regex("[^\\p{Alnum}_]+"))
-            .filter { it.isNotEmpty() }
-        return terms.joinToString(" ") { "$it*" }
+    /** No category list means "not checked"; otherwise the category must be live and, given [txType], fit it. */
+    fun usableTarget(categoryId: String, categories: List<CategoryEntity>?, txType: String?): Boolean {
+        if (categories == null) return true
+        val category = categories.firstOrNull { it.id == categoryId && it.deletedAtEpochMs == null } ?: return false
+        return txType == null || (category.kind == "INCOME") == (txType == "INCOME")
     }
 }
 

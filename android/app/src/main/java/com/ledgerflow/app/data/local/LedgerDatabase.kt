@@ -13,6 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.CategoryTree
+import com.ledgerflow.app.domain.DueSource
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.ParsedShoppingItem
@@ -100,7 +101,6 @@ data class ClearSelectedDataResult(
         AccountEntity::class,
         CategoryEntity::class,
         TransactionEntity::class,
-        TransactionFtsEntity::class,
         BudgetEntity::class,
         PlannedPaymentEntity::class,
         HoldingEntity::class,
@@ -112,7 +112,7 @@ data class ClearSelectedDataResult(
         ReminderEntity::class,
         NudgeLogEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -129,6 +129,7 @@ abstract class LedgerDatabase : RoomDatabase() {
     abstract fun shoppingItemDao(): ShoppingItemDao
     abstract fun reminderDao(): ReminderDao
     abstract fun nudgeLogDao(): NudgeLogDao
+    abstract fun syncStatusDao(): SyncStatusDao
 
     /**
      * Atomically saves a transaction and adjusts the affected account balance(s)
@@ -182,6 +183,15 @@ abstract class LedgerDatabase : RoomDatabase() {
         ensureLinkedBases()
         // Turned into a different kind of movement: it no longer pays off or funds anything.
         if (after.txType != before.txType) return after.copy(linkType = "", linkId = "")
+        // A repayment or contribution is counted in the debt's or goal's own currency at today's rate on every
+        // refresh, so changing its currency would make the debt drift with each rate update. Settle what it
+        // contributed into the debt or goal now, at the old (same-currency) terms, and let the record go.
+        if (after.currency != before.currency &&
+            (before.linkType == TransactionEntity.LINK_DEBT_REPAYMENT || before.linkType == TransactionEntity.LINK_GOAL)
+        ) {
+            keepLinkedAmountsLocked(setOf(before.id))
+            return after.copy(linkType = "", linkId = "")
+        }
         if (before.linkType == TransactionEntity.LINK_DEBT_OPEN &&
             (after.amountMinor != before.amountMinor || after.currency != before.currency)
         ) {
@@ -542,6 +552,9 @@ abstract class LedgerDatabase : RoomDatabase() {
         savingsGoalDao().getAllActive().filter { it.linkedAccountId == accountId }.forEach {
             savingsGoalDao().upsert(it.copy(linkedAccountId = target.id, updatedAtEpochMs = nowMs, pendingSync = true))
         }
+        reminderDao().getAllActive().filter { it.accountId == accountId }.forEach {
+            reminderDao().upsert(it.copy(accountId = target.id, updatedAtEpochMs = nowMs))
+        }
 
         // The opening balance absorbs rounding, so the combined balance is exactly the sum of the two.
         val totals = transactionTotalsByAccount()
@@ -879,20 +892,39 @@ abstract class LedgerDatabase : RoomDatabase() {
         plannedId: String,
         fallbackAccountId: String?,
         nowMs: Long = System.currentTimeMillis(),
-    ): Boolean {
+    ): Boolean = payPlannedAtomic(plannedId, fallbackAccountId, nowMs = nowMs).let {
+        it == PlannedPayResult.RECORDED || it == PlannedPayResult.ALREADY_RECORDED
+    }
+
+    enum class PlannedPayResult { RECORDED, ALREADY_RECORDED, NO_ACTIVE_ACCOUNT, MISSING, STALE }
+
+    /**
+     * Records the bill's current occurrence. [expectedDueAtEpochMs] is the due date the user was shown:
+     * if the bill has moved on since (a double tap, another phone) nothing is posted (STALE), so a
+     * second tap can never post the following month.
+     */
+    suspend fun payPlannedAtomic(
+        plannedId: String,
+        fallbackAccountId: String?,
+        expectedDueAtEpochMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PlannedPayResult {
         return withTransaction {
-            val item = plannedPaymentDao().getById(plannedId) ?: return@withTransaction false
-            if (item.deletedAtEpochMs != null || item.amountMinor <= 0L) return@withTransaction false
+            val item = plannedPaymentDao().getById(plannedId) ?: return@withTransaction PlannedPayResult.MISSING
+            if (item.deletedAtEpochMs != null || item.amountMinor <= 0L) return@withTransaction PlannedPayResult.MISSING
+            if (expectedDueAtEpochMs != null && item.nextDueAtEpochMs != expectedDueAtEpochMs) {
+                return@withTransaction PlannedPayResult.STALE
+            }
             val targetAccount = resolveActiveAccountForPlannedLocked(item.accountId, fallbackAccountId)
-                ?: return@withTransaction false
+                ?: return@withTransaction PlannedPayResult.NO_ACTIVE_ACCOUNT
             val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
             val signedAmount = if (normType == "EXPENSE") -abs(item.amountMinor) else abs(item.amountMinor)
             // The id names this occurrence, so another phone's auto-pay cannot record it a second time.
             val occurrenceId = plannedOccurrenceId(item.id, item.nextDueAtEpochMs)
             val recorded = transactionDao().getById(occurrenceId)
-            if (recorded != null && recorded.deletedAtEpochMs == null) {
+            if ((recorded != null && recorded.deletedAtEpochMs == null) || (recorded == null && lookalikeOccurrenceExistsLocked(item, item.nextDueAtEpochMs, liveOnly = true))) {
                 moveToNextDueLocked(item, nowMs)
-                return@withTransaction true
+                return@withTransaction PlannedPayResult.ALREADY_RECORDED
             }
             val tx = TransactionEntity(
                 id = if (recorded == null) occurrenceId else UUID.randomUUID().toString(),
@@ -905,14 +937,15 @@ abstract class LedgerDatabase : RoomDatabase() {
                 note = "Planned ${item.cadence.lowercase()} ${if (normType == "INCOME") "income" else "bill"}",
                 sourceTag = "PLANNED",
                 autoRuleApplied = true,
-                occurredAtEpochMs = nowMs,
+                // Dated like an auto-paid or "record what is due" occurrence: the due date, never in the future.
+                occurredAtEpochMs = minOf(item.nextDueAtEpochMs, nowMs),
                 createdAtEpochMs = nowMs,
                 updatedAtEpochMs = nowMs,
                 pendingSync = true,
             )
             recordTransactionAtomic(tx)
             moveToNextDueLocked(item, nowMs)
-            true
+            PlannedPayResult.RECORDED
         }
     }
 
@@ -932,13 +965,38 @@ abstract class LedgerDatabase : RoomDatabase() {
     private fun plannedOccurrenceId(plannedId: String, dueMs: Long): String =
         UUID.nameUUIDFromBytes("autopay:$plannedId:$dueMs".toByteArray()).toString()
 
+    /**
+     * The occurrence id is a hash of the exact due instant, but two phones in different time zones
+     * advance the same bill to instants that differ by hours, so the ids stop colliding. A planned-source
+     * record of the same bill (title, amount, currency, account) dated within a day of the due moment is
+     * the same occurrence. Daily bills are exempt: their occurrences really are a day apart.
+     */
+    private suspend fun lookalikeOccurrenceExistsLocked(
+        item: PlannedPaymentEntity,
+        dueMs: Long,
+        liveOnly: Boolean = false,
+    ): Boolean {
+        if (item.cadence.equals("DAILY", ignoreCase = true)) return false
+        val signed = if (item.txType.equals("INCOME", ignoreCase = true)) abs(item.amountMinor) else -abs(item.amountMinor)
+        return transactionDao().getAllIncludingDeleted().any {
+            it.sourceTag == "PLANNED" && it.merchant == item.title && it.amountMinor == signed &&
+                it.currency == item.currency &&
+                (item.accountId.isNullOrBlank() || it.accountId == item.accountId) &&
+                abs(it.occurredAtEpochMs - dueMs) <= 20L * 3_600_000L &&
+                (!liveOnly || it.deletedAtEpochMs == null)
+        }
+    }
+
+    /** [expectedDueAtEpochMs]: the due date the user was shown; a bill that has moved on is left alone. */
     suspend fun skipPlannedPaymentAtomic(
         plannedId: String,
         nowMs: Long = System.currentTimeMillis(),
+        expectedDueAtEpochMs: Long? = null,
     ): Boolean {
         return withTransaction {
             val item = plannedPaymentDao().getById(plannedId) ?: return@withTransaction false
             if (item.deletedAtEpochMs != null) return@withTransaction false
+            if (expectedDueAtEpochMs != null && item.nextDueAtEpochMs != expectedDueAtEpochMs) return@withTransaction false
             plannedPaymentDao().upsert(
                 item.copy(
                     nextDueAtEpochMs = advanceDueDateEpochMs(
@@ -1007,7 +1065,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         automatic: Boolean,
     ): Boolean {
         val txId = plannedOccurrenceId(item.id, dueMs)
-        if (transactionDao().getById(txId) != null) return false
+        if (transactionDao().getById(txId) != null || lookalikeOccurrenceExistsLocked(item, dueMs)) return false
         val normType = if (item.txType.equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
         val kind = if (normType == "INCOME") "income" else "bill"
         recordTransactionAtomic(
@@ -1271,19 +1329,49 @@ abstract class LedgerDatabase : RoomDatabase() {
         accountId: String?,
         recordTransaction: Boolean,
         nowMs: Long = System.currentTimeMillis(),
-    ): Boolean {
+    ): Boolean = repayDebtAtomic(debtId, amountMinor, accountId, recordTransaction, nowMs).status ==
+        RepaymentStatus.RECORDED
+
+    enum class RepaymentStatus { RECORDED, INVALID_AMOUNT, MISSING_OR_SETTLED, NO_ACTIVE_ACCOUNT }
+
+    /**
+     * What a repayment did. [appliedMinor] can be less than [requestedMinor] when more than the
+     * remaining amount was entered; nothing is changed unless the status is RECORDED.
+     */
+    data class RepaymentOutcome(val status: RepaymentStatus, val appliedMinor: Long = 0L, val requestedMinor: Long = 0L) {
+        val cappedToRemaining: Boolean get() = status == RepaymentStatus.RECORDED && appliedMinor < requestedMinor
+    }
+
+    /**
+     * Like [recordDebtRepaymentAtomic] but says why it refused. Asking for a ledger record when no active
+     * account can be resolved is a refusal (NO_ACTIVE_ACCOUNT) instead of quietly recording a repayment
+     * that never moved any money.
+     */
+    suspend fun repayDebtAtomic(
+        debtId: String,
+        amountMinor: Long,
+        accountId: String?,
+        recordTransaction: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): RepaymentOutcome {
         val rawMag = abs(amountMinor)
-        if (rawMag <= 0L) return false
+        if (rawMag <= 0L) return RepaymentOutcome(RepaymentStatus.INVALID_AMOUNT, 0L, 0L)
         return withTransaction {
             ensureLinkedBases()
-            val existing = debtDao().getById(debtId) ?: return@withTransaction false
-            if (existing.deletedAtEpochMs != null || existing.remainingAmountMinor <= 0L) return@withTransaction false
+            val existing = debtDao().getById(debtId)
+                ?: return@withTransaction RepaymentOutcome(RepaymentStatus.MISSING_OR_SETTLED, 0L, rawMag)
+            if (existing.deletedAtEpochMs != null || existing.remainingAmountMinor <= 0L) {
+                return@withTransaction RepaymentOutcome(RepaymentStatus.MISSING_OR_SETTLED, 0L, rawMag)
+            }
 
             val applied = rawMag.coerceAtMost(existing.remainingAmountMinor)
             val newRemaining = (existing.remainingAmountMinor - applied).coerceAtLeast(0L)
             val chosenAcc = (accountId ?: existing.accountId)
                 ?.let { accountDao().getById(it) }
                 ?.takeIf { it.deletedAtEpochMs == null }
+            if (recordTransaction && chosenAcc == null) {
+                return@withTransaction RepaymentOutcome(RepaymentStatus.NO_ACTIVE_ACCOUNT, 0L, rawMag)
+            }
             val recordsMoney = recordTransaction && chosenAcc != null
 
             // With a ledger record, the record carries the repayment; without one the debt does.
@@ -1324,7 +1412,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 )
             }
             refreshLinkedRecords()
-            true
+            RepaymentOutcome(RepaymentStatus.RECORDED, applied, rawMag)
         }
     }
 
@@ -1338,17 +1426,36 @@ abstract class LedgerDatabase : RoomDatabase() {
         accountId: String?,
         deductFromAccount: Boolean,
         nowMs: Long = System.currentTimeMillis(),
-    ): Boolean {
+    ): Boolean = contributeToGoalAtomic(goalId, amountMinor, accountId, deductFromAccount, nowMs) ==
+        GoalContributionStatus.ADDED
+
+    enum class GoalContributionStatus { ADDED, INVALID_AMOUNT, MISSING, NO_ACTIVE_ACCOUNT }
+
+    /**
+     * Like [addGoalContributionAtomic] but says why it refused. Asking to deduct from an account when
+     * none can be resolved (removed, or never linked) is a refusal that changes nothing, not a goal
+     * top-up that never moved any money.
+     */
+    suspend fun contributeToGoalAtomic(
+        goalId: String,
+        amountMinor: Long,
+        accountId: String?,
+        deductFromAccount: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): GoalContributionStatus {
         val mag = abs(amountMinor)
-        if (mag <= 0L) return false
+        if (mag <= 0L) return GoalContributionStatus.INVALID_AMOUNT
         return withTransaction {
             ensureLinkedBases()
-            val existing = savingsGoalDao().getById(goalId) ?: return@withTransaction false
-            if (existing.deletedAtEpochMs != null) return@withTransaction false
+            val existing = savingsGoalDao().getById(goalId) ?: return@withTransaction GoalContributionStatus.MISSING
+            if (existing.deletedAtEpochMs != null) return@withTransaction GoalContributionStatus.MISSING
 
             val chosenAcc = (accountId ?: existing.linkedAccountId)
                 ?.let { accountDao().getById(it) }
                 ?.takeIf { it.deletedAtEpochMs == null }
+            if (deductFromAccount && chosenAcc == null) {
+                return@withTransaction GoalContributionStatus.NO_ACTIVE_ACCOUNT
+            }
             val recordsMoney = deductFromAccount && chosenAcc != null
 
             savingsGoalDao().upsert(
@@ -1380,7 +1487,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 )
             }
             refreshLinkedRecords()
-            true
+            GoalContributionStatus.ADDED
         }
     }
 
@@ -1696,6 +1803,11 @@ abstract class LedgerDatabase : RoomDatabase() {
                     it.copy(defaultCategoryId = validReplacementId, updatedAtEpochMs = nowMs, pendingSync = true)
                 }
             if (listUpdates.isNotEmpty()) shoppingListDao().upsertAll(listUpdates)
+        } else {
+            // "Keep history" is about past records only (they keep their old labels). Nothing that acts
+            // in the future may keep pointing at a category that no longer exists: a rule would file new
+            // records under it, a bill would post under it, and no picker could show it.
+            clearDeadCategoryReferencesLocked(deletedIds, nowMs)
         }
 
         CategoryDeleteResult(
@@ -1703,6 +1815,43 @@ abstract class LedgerDatabase : RoomDatabase() {
             movedChildrenCount = movedChildrenCount,
             reassignedUsagesCount = reassignedUsagesCount,
         )
+    }
+
+    /**
+     * Detaches budgets, planned payments, magic rules and shopping-list defaults from [deletedIds]
+     * without touching transactions. A budget for a gone category has no meaning (and nulling it would
+     * turn it into an overall budget), so it is removed; a rule with no label left would do nothing, so it
+     * is removed too; the rest simply lose their category.
+     */
+    private suspend fun clearDeadCategoryReferencesLocked(deletedIds: Set<String>, nowMs: Long) {
+        budgetDao().getAllActive().filter { it.categoryId in deletedIds }.let { rows ->
+            if (rows.isNotEmpty()) {
+                budgetDao().upsertAll(rows.map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) })
+            }
+        }
+        plannedPaymentDao().getAllActive().filter { it.categoryId in deletedIds }.let { rows ->
+            if (rows.isNotEmpty()) {
+                plannedPaymentDao().upsertAll(rows.map { it.copy(categoryId = null, updatedAtEpochMs = nowMs, pendingSync = true) })
+            }
+        }
+        magicRuleDao().getAllActive().filter { it.targetCategoryId in deletedIds }.let { rows ->
+            if (rows.isNotEmpty()) {
+                magicRuleDao().upsertAll(
+                    rows.map {
+                        if (it.targetLabel.isBlank()) {
+                            it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true)
+                        } else {
+                            it.copy(targetCategoryId = null, updatedAtEpochMs = nowMs, pendingSync = true)
+                        }
+                    }
+                )
+            }
+        }
+        shoppingListDao().getAllActive().filter { it.defaultCategoryId in deletedIds }.let { rows ->
+            if (rows.isNotEmpty()) {
+                shoppingListDao().upsertAll(rows.map { it.copy(defaultCategoryId = null, updatedAtEpochMs = nowMs, pendingSync = true) })
+            }
+        }
     }
 
     enum class ConvertShoppingOutcomeStatus {
@@ -2048,7 +2197,7 @@ abstract class LedgerDatabase : RoomDatabase() {
     }
 
     private suspend fun deleteAllRowsLocked() {
-        // Delete child transactions first so Room's FTS4 external-content triggers clean transactions_fts cleanly.
+        // Children first, so transactions never briefly point at nothing.
         transactionDao().deleteAll()
         reminderDao().deleteAll()
         nudgeLogDao().deleteAll()
@@ -2113,7 +2262,8 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
             if (ClearDataSection.REMINDERS in sections) {
                 reminderDao().deleteAll()
-                nudgeLogDao().deleteAll()
+                // Only the reminders' own nudges: the log is shared with backup and other nudges.
+                nudgeLogDao().deleteWithKeyPrefix("due:${DueSource.REMINDER.name}:")
             }
             if (ClearDataSection.BUDGETS in sections) {
                 if (keepDeletionMarkers) budgetDao().markAllDeleted(nowMs) else budgetDao().deleteAll()
@@ -2221,6 +2371,12 @@ abstract class LedgerDatabase : RoomDatabase() {
                         debtDao().upsertAll(
                             keptDebts.map { it.copy(accountId = null, updatedAtEpochMs = nowMs, pendingSync = true) }
                         )
+                    }
+                }
+                if (ClearDataSection.REMINDERS !in sections) {
+                    // Reminders carry no sync flag; the account they pointed at no longer exists at all.
+                    reminderDao().getAllActive().filter { it.accountId != null }.forEach {
+                        reminderDao().upsert(it.copy(accountId = null, updatedAtEpochMs = nowMs))
                     }
                 }
                 if (ClearDataSection.SAVINGS_GOALS !in sections) {
@@ -2426,6 +2582,25 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Drops the unused full-text search index (nothing queried it, yet four triggers and a shadow
+         * table were paid for on every transaction write) and swaps the lone deletedAtEpochMs index for one
+         * that also orders by date.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("BEFORE_UPDATE", "BEFORE_DELETE", "AFTER_UPDATE", "AFTER_INSERT").forEach {
+                    db.execSQL("DROP TRIGGER IF EXISTS `room_fts_content_sync_transactions_fts_$it`")
+                }
+                db.execSQL("DROP TABLE IF EXISTS `transactions_fts`")
+                db.execSQL("DROP INDEX IF EXISTS `index_transactions_deletedAtEpochMs`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transactions_deletedAtEpochMs_occurredAtEpochMs` " +
+                        "ON `transactions` (`deletedAtEpochMs`, `occurredAtEpochMs`)"
+                )
+            }
+        }
+
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE debts ADD COLUMN upiId TEXT NOT NULL DEFAULT ''")
@@ -2479,7 +2654,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 )
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9,
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()

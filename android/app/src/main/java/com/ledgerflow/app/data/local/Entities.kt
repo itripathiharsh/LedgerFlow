@@ -2,7 +2,6 @@ package com.ledgerflow.app.data.local
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
-import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -59,7 +58,8 @@ data class CategoryEntity(
         Index("categoryId"),
         Index("occurredAtEpochMs"),
         Index("updatedAtEpochMs"),
-        Index("deletedAtEpochMs"),
+        // Serves the hot "live rows, newest first" query. A lone deletedAtEpochMs index never helped: nearly all rows are live.
+        Index(value = ["deletedAtEpochMs", "occurredAtEpochMs"]),
         Index("reviewStatus"),
         Index("referenceId"),
         Index("notificationKey"),
@@ -75,6 +75,11 @@ data class TransactionEntity(
     val txType: String, // EXPENSE, INCOME, TRANSFER
     val amountMinor: Long, // negative for expense, positive for income, positive magnitude on transfer
     val currency: String = "USD",
+    /**
+     * Informational only: nothing in analytics or the UI reads these two. Callers fill them differently (record
+     * currency vs account currency) and they go stale when the base currency changes, so never rely on them for
+     * money. Kept because backups and sync carry them.
+     */
     val convertedMinor: Long? = null,
     val convertedCurrency: String? = null,
     val merchant: String,
@@ -113,14 +118,6 @@ data class TransactionEntity(
         const val LINK_GOAL = "GOAL"
     }
 }
-
-@Fts4(contentEntity = TransactionEntity::class)
-@Entity(tableName = "transactions_fts")
-data class TransactionFtsEntity(
-    val merchant: String,
-    val note: String,
-    val labelsCsv: String,
-)
 
 @Entity(
     tableName = "budgets",

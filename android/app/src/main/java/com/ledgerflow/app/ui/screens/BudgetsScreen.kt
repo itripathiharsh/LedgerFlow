@@ -778,10 +778,10 @@ fun BudgetsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedButton(onClick = { vm.payPlannedNow(p.id) }) {
+                                OutlinedButton(onClick = { vm.payPlannedNow(p.id, p.nextDueAtEpochMs) }) {
                                     Text(tr("Record"), fontSize = 13.sp, color = EmeraldPrimary)
                                 }
-                                TextButton(onClick = { vm.skipPlannedPayment(p.id) }) {
+                                TextButton(onClick = { vm.skipPlannedPayment(p.id, p.nextDueAtEpochMs) }) {
                                     Text(tr("Skip"), fontSize = 13.sp, color = MutedSlate)
                                 }
                                 Spacer(Modifier.weight(1f))

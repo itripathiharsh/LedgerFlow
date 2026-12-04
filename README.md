@@ -35,7 +35,7 @@ Install the latest signed release directly on Android (`minSdk 26` / Android 8.0
 
 ## Key Architecture & Features
 
-- **Offline-First Core (`android/`)**: Local-first Room SQLite ledger (`v9`) with search across any part of a word, WorkManager background sync & update checks, and Material 3 Compose UI starting cleanly at zero balance.
+- **Offline-First Core (`android/`)**: Local-first Room SQLite ledger (`v10`) with search across any part of a word, WorkManager background sync & update checks, and Material 3 Compose UI starting cleanly at zero balance.
 - **Accounts**: cash, debit card, credit card, loan, checking, savings, overdraft, investment and insurance. Each can use its own currency, and any account can be left out of statistics and analytics with one tick.
 - **Spending priority**: each expense category can be marked **Must**, **Need** or **Want** (subcategories follow their parent); Analytics shows the mix.
 - **Structured Shopping Lists & Expense Conversion**: Supports structured items (`Item Name`, numeric `Quantity` + grouped `Unit` selector across Weight/Volume/Count/Packaging/Length/Other + custom units, and standalone `Estimated Price`), live completion totals, full CRUD, and list-preserving duplicate-safe **Convert Basket to Expense**.
@@ -51,7 +51,7 @@ Install the latest signed release directly on Android (`minSdk 26` / Android 8.0
 - **Hindi**: English text is looked up in `assets/i18n/hi.tsv`; a unit test fails when new screen text has no Hindi.
 - **Security & Encrypted Storage**: AES-256-GCM `VaultStore` (`VaultSecurity.kt`), live ECB FX caching (`api.frankfurter.dev`), strict release AdMob gating (`OnlineAdBanner.kt`), and zero embedded backend service-role secrets.
 - **Verified In-App Auto-Updater**: Checks on launch and every 12h via WorkManager (`UpdateCheckWorker.kt`), modal dialog (**Update Now** / **Later** in `UpdateDialog.kt`), SHA-256 + signing certificate pinning verification (`AppUpdateManager.kt`, `AppUpdatePolicy.kt`), and `PackageInstaller` session restart flow (`UpdateInstallReceivers.kt`).
-- **Cloud Sync & Database (`supabase/`)**: Optional two-way Supabase sync of the core ledger tables (pull before push, newest edit wins, balances derived from transactions). Debts, savings goals and shopping lists stay on the device. Row-Level Security policies are included.
+- **Cloud Sync & Database (`supabase/`)**: Optional two-way Supabase sync of the core ledger tables (pull before push, newest edit wins, balances derived from transactions). Debts, savings goals, shopping lists and important dates stay on the device; the money movements they create (a repayment, a goal contribution) are ordinary records that do sync, so a second phone shows them as plain income or expenses with no debt or goal behind them. Row-Level Security policies are included.
 - **Companion Backend (`backend/`, `render.yaml`)**: Optional Node.js + TypeScript Express API (`/health`, `/v1/fx/rates`, `/v1/enrich`, `/v1/import/csv`, and env-configured `/v1/app/update`).
 
 ---
