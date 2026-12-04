@@ -2,6 +2,7 @@ package com.ledgerflow.app.ui
 
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.data.local.ReminderEntity
+import com.ledgerflow.app.domain.AppUpdatePolicy
 import com.ledgerflow.app.domain.CategorySuggester
 import com.ledgerflow.app.domain.DueDates
 import com.ledgerflow.app.domain.DueItem
@@ -81,9 +82,11 @@ import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.PlannedSchedule
 import com.ledgerflow.app.domain.AutoPayDecision
-import android.os.SystemClock
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
 import com.ledgerflow.app.domain.UpdateManifest
+import com.ledgerflow.app.security.AppLockController
+import com.ledgerflow.app.security.LockChange
+import com.ledgerflow.app.security.PinAttempt
 import com.ledgerflow.app.security.VaultSessionState
 import com.ledgerflow.app.service.PayAndTrackCapture
 import com.ledgerflow.app.ui.theme.ThemeModes
@@ -141,7 +144,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val _isLocked = MutableStateFlow(vault.read().appLockEnabled)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
-    private var lastBackgroundedAtMs: Long = 0L
+    private val lockController = AppLockController(vault)
+
+    /** True while the saved settings cannot be read; the screen then offers retry or an explicit reset. */
+    private val _vaultUnreadable = MutableStateFlow(vault.isUnreadable())
+    val vaultUnreadable: StateFlow<Boolean> = _vaultUnreadable.asStateFlow()
 
     private val _availableUpdate = MutableStateFlow<UpdateManifest?>(null)
     val availableUpdate: StateFlow<UpdateManifest?> = _availableUpdate.asStateFlow()
@@ -2851,45 +2858,70 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _vaultState.value = vault.update { it.copy(autoLockSeconds = seconds.coerceAtLeast(0)) }
     }
 
-    fun setTelemetryOptIn(enabled: Boolean) {
-        _vaultState.value = vault.update { it.copy(telemetryOptIn = enabled) }
-    }
-
     fun configurePinLock(pin: String) {
-        if (pin.length < 4) {
-            _statusMessage.value = tr("PIN must be at least 4 digits")
-            return
+        when (lockController.configurePin(pin)) {
+            LockChange.PIN_TOO_SHORT -> _statusMessage.value = tr("PIN must be at least 4 digits")
+            LockChange.NEEDS_REAUTH -> _statusMessage.value = tr("Confirm your current PIN or screen lock first")
+            LockChange.DONE -> {
+                _vaultState.value = vault.read()
+                _statusMessage.value = tr("Biometric & PIN lock enabled")
+            }
         }
-        _vaultState.value = vault.setPin(pin)
-        _statusMessage.value = tr("Biometric & PIN lock enabled")
     }
 
     fun disablePinLock() {
-        _vaultState.value = vault.update {
-            it.copy(appLockEnabled = false, pinHashBase64 = null, pinSaltBase64 = null)
+        when (lockController.disable()) {
+            LockChange.NEEDS_REAUTH -> _statusMessage.value = tr("Confirm your current PIN or screen lock first")
+            else -> {
+                _vaultState.value = vault.read()
+                _isLocked.value = false
+                _statusMessage.value = tr("App Lock disabled")
+            }
         }
-        _isLocked.value = false
-        _statusMessage.value = tr("App Lock disabled")
+    }
+
+    /** Checks the current PIN before the lock is switched off or the PIN replaced. */
+    fun reauthenticateWithPin(pin: String): PinAttempt = lockController.reauthenticateWithPin(pin)
+
+    /** The phone's own biometric or screen-lock prompt confirmed the owner. */
+    fun markReauthenticated() = lockController.markReauthenticated()
+
+    /** Called just before the app opens a system screen of its own accord (file picker, share sheet, settings). */
+    fun onExternalActivityLaunched() = lockController.onExternalActivityLaunched()
+
+    fun retryUnreadableVault() {
+        val state = vault.read()
+        _vaultState.value = state
+        _vaultUnreadable.value = vault.isUnreadable()
+        if (!_vaultUnreadable.value) _isLocked.value = state.appLockEnabled
+    }
+
+    /** The user's explicit choice to start with fresh settings; the unreadable file is kept as a .corrupt copy. */
+    fun resetUnreadableVault() {
+        val state = vault.resetUnreadableVault()
+        _vaultState.value = state
+        _vaultUnreadable.value = vault.isUnreadable()
+        _isLocked.value = state.appLockEnabled
     }
 
     fun unlockViaBiometric() {
         _isLocked.value = false
     }
 
-    fun onAppBackgrounded() {
-        lastBackgroundedAtMs = SystemClock.elapsedRealtime()
+    /** [configChange]: the screen is only being recreated (language, rotation), not left, so the lock stays as it is. */
+    fun onAppBackgrounded(configChange: Boolean = false) {
+        lockController.onBackgrounded(configChange)
     }
 
     fun onAppForegrounded() {
         // Background work may have written settings, such as the time of the last backup.
+        updater.expireStalePendingRelaunch()
         _vaultState.value = vault.read()
+        _vaultUnreadable.value = vault.isUnreadable()
         clock.value = System.currentTimeMillis()
         val state = _vaultState.value
-        if (state.appLockEnabled && lastBackgroundedAtMs > 0L) {
-            val elapsedMs = SystemClock.elapsedRealtime() - lastBackgroundedAtMs
-            if (elapsedMs >= state.autoLockSeconds * 1000L) {
-                _isLocked.value = true
-            }
+        if (lockController.shouldRelockOnReturn(state)) {
+            _isLocked.value = true
         }
         viewModelScope.launch {
             db.processDueAutoPayPlannedPayments()
@@ -2920,6 +2952,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             _updateCheckInProgress.value = true
+            try {
             val outcome = updater.checkForUpdate(ignoreDismissed = manual)
             _vaultState.value = vault.read()
             when (outcome) {
@@ -2943,7 +2976,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     if (manual) _statusMessage.value = outcome.message
                 }
             }
-            _updateCheckInProgress.value = false
+            } finally {
+                _updateCheckInProgress.value = false
+            }
         }
     }
 
@@ -2969,12 +3004,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun dismissUpdateForLater() {
         val current = _availableUpdate.value ?: return
         val s = _updateInstallState.value
-        if (s is UpdateInstallProgress.CheckingPermission ||
+        val busy = s is UpdateInstallProgress.CheckingPermission ||
             s is UpdateInstallProgress.Downloading ||
             s is UpdateInstallProgress.VerifyingSignature ||
             s is UpdateInstallProgress.AwaitingUserConfirmation
+        when (
+            AppUpdatePolicy.laterAction(
+                busy = busy,
+                installing = s is UpdateInstallProgress.Installing,
+                required = AppUpdatePolicy.isRequired(current, installedVersionCode()),
+            )
         ) {
-            return
+            AppUpdatePolicy.LaterAction.IGNORE -> return
+            AppUpdatePolicy.LaterAction.HIDE_ONLY -> {
+                _availableUpdate.value = null
+                _updateInstallState.value = null
+                return
+            }
+            AppUpdatePolicy.LaterAction.SNOOZE -> Unit
         }
         _vaultState.value = vault.update {
             it.copy(

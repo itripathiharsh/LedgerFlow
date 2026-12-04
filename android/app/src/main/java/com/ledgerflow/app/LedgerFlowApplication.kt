@@ -60,6 +60,7 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
             // Shared reports and backups are plain text, so copies do not stay around.
             ExportCache.purge(this@LedgerFlowApplication)
             // Cleared first, before any slower database work, so it cannot remove a newer download.
+            updateManager.expireStalePendingRelaunch()
             if (!vaultStore.read().pendingUpdateRelaunch) {
                 AppUpdateManager.cleanupUpdateCache(this@LedgerFlowApplication)
             }
@@ -87,7 +88,8 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         SyncWorker.schedulePeriodic(this)
         Notifier.ensureChannels(this)
         NudgeWorker.schedule(this)
-        UpdateCheckWorker.schedulePeriodic(this)
+        // Builds that never update themselves (Play, the test app) have nothing for this job to do.
+        if (AppUpdateManager.selfUpdateAllowed) UpdateCheckWorker.schedulePeriodic(this) else UpdateCheckWorker.cancel(this)
     }
 
     private fun registerLockScreenPrivacyReceiver() {

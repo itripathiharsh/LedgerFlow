@@ -57,6 +57,18 @@ object Notifier {
 
     private fun channelId(channel: NudgeChannel) = "ledger_${channel.name.lowercase()}"
 
+    /** Channel for "update ready" and "updated" messages from the in-app updater. */
+    const val UPDATES_CHANNEL_ID = "ledgerflow_updates"
+
+    fun ensureUpdateChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(UPDATES_CHANNEL_ID, tr("App updates"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("Tells you when a LedgerFlow update is ready or has finished installing")
+            },
+        )
+    }
+
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         listOf(
@@ -67,6 +79,7 @@ object Notifier {
         ).forEach { (channel, name, importance) ->
             manager.createNotificationChannel(NotificationChannel(channelId(channel), tr(name), importance))
         }
+        ensureUpdateChannel(context)
     }
 
     private fun openApp(context: Context, route: String, requestCode: Int): PendingIntent {

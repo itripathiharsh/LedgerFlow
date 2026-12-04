@@ -3,6 +3,7 @@ package com.ledgerflow.app.ui.screens
 import androidx.compose.material.icons.outlined.Translate
 import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.i18n.I18n
+import com.ledgerflow.app.ui.components.ConfirmItsYouDialog
 import com.ledgerflow.app.ui.components.SwitchRow
 import com.ledgerflow.app.ui.components.Spacing
 import com.ledgerflow.app.ui.components.SettingsGroup
@@ -193,6 +194,8 @@ fun SettingsScreen(
     }
     var showAutoLockDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    // Turning the lock off (or replacing the PIN) asks for the current PIN or screen lock first.
+    var confirmBeforeLockOff by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var showClearDataSheet by remember { mutableStateOf(false) }
     var selectedClearSections by remember { mutableStateOf<Set<ClearDataSection>>(emptySet()) }
@@ -376,7 +379,7 @@ fun SettingsScreen(
                     title = tr("App lock"),
                     subtitle = tr("PIN, fingerprint or screen lock"),
                     checked = vault.appLockEnabled,
-                    onCheckedChange = { enable -> if (enable) showPinDialog = true else vm.disablePinLock() },
+                    onCheckedChange = { enable -> if (enable) showPinDialog = true else confirmBeforeLockOff = true },
                 )
                 if (vault.appLockEnabled) {
                     RowDivider()
@@ -587,6 +590,22 @@ fun SettingsScreen(
                 TextButton(onClick = { showCurrencyDialog = false }) { Text(tr("Close")) }
             },
         )
+    }
+
+    if (confirmBeforeLockOff) {
+        val lockActivity = context as? androidx.fragment.app.FragmentActivity
+        if (lockActivity != null) {
+            ConfirmItsYouDialog(
+                activity = lockActivity,
+                verifyPin = { vm.reauthenticateWithPin(it) },
+                onConfirmed = {
+                    vm.markReauthenticated()
+                    confirmBeforeLockOff = false
+                    vm.disablePinLock()
+                },
+                onDismiss = { confirmBeforeLockOff = false },
+            )
+        }
     }
 
     if (showPinDialog) {

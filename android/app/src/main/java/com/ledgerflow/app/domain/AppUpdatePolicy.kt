@@ -105,21 +105,52 @@ object AppUpdatePolicy {
         if (!isValidSha256Hex(manifest.sha256)) {
             return EligibilityResult.Rejected("Release manifest missing valid SHA-256 checksum")
         }
+        val trusted = trustedCertSet(installedCertDigests, pinnedExpectedCertHex)
+        // A build signed with another key (a self-built APK, say) could never install the official update:
+        // say so now, rather than after the whole APK has been downloaded.
+        if (trusted.isEmpty() && isValidSha256Hex(normalizeHex(pinnedExpectedCertHex))) {
+            return EligibilityResult.Rejected(
+                "This copy of LedgerFlow is not signed with the official release key, so it cannot update itself."
+            )
+        }
         val normalizedManifestCert = normalizeHex(manifest.signingCertSha256)
         if (normalizedManifestCert.isNotEmpty()) {
             if (!isValidSha256Hex(normalizedManifestCert)) {
                 return EligibilityResult.Rejected("Manifest signing certificate digest is malformed")
             }
-            val trusted = trustedCertSet(installedCertDigests, pinnedExpectedCertHex)
             if (trusted.isNotEmpty() && normalizedManifestCert !in trusted) {
-                return EligibilityResult.Rejected("Release certificate does not match trusted publisher key")
+                return EligibilityResult.Rejected("This update was not signed with LedgerFlow's official release key, so it was not used.")
             }
         }
-        if (!ignoreDismissed && !manifest.mandatory && manifest.versionCode <= dismissedVersionCode) {
+        if (!ignoreDismissed && !isRequired(manifest, installedVersionCode) && manifest.versionCode <= dismissedVersionCode) {
             return EligibilityResult.Dismissed(manifest)
         }
         return EligibilityResult.Available(manifest)
     }
+
+    /** How long "an install is under way" is believed without any word from the system installer. */
+    const val PENDING_RELAUNCH_TTL_MS = 10 * 60_000L
+
+    /** [sinceMs] is 0 for a mark left by an older version, which is trusted once so that update still relaunches. */
+    fun isPendingRelaunchFresh(sinceMs: Long, nowMs: Long): Boolean =
+        sinceMs <= 0L || nowMs - sinceMs in 0L..PENDING_RELAUNCH_TTL_MS
+
+    enum class LaterAction { IGNORE, HIDE_ONLY, SNOOZE }
+
+    /**
+     * What tapping "Later" does. Mid-download or while waiting for the user it does nothing; a required update
+     * cannot be put off; while the system is installing it only closes the dialog, because snoozing that version
+     * would hide it for good if the install then fails.
+     */
+    fun laterAction(busy: Boolean, installing: Boolean, required: Boolean): LaterAction = when {
+        busy || required -> LaterAction.IGNORE
+        installing -> LaterAction.HIDE_ONLY
+        else -> LaterAction.SNOOZE
+    }
+
+    /** An update that cannot be put off: the release is marked mandatory, or this version is below the supported minimum. */
+    fun isRequired(manifest: UpdateManifest, installedVersionCode: Long): Boolean =
+        manifest.mandatory || installedVersionCode < manifest.minSupportedVersionCode
 
     fun verifyArchiveTrust(
         archivePackageName: String?,
@@ -152,7 +183,13 @@ object AppUpdatePolicy {
         }
         val trustedInstalled = trustedCertSet(installedCertDigests, pinnedExpectedCertHex)
         if (trustedInstalled.isEmpty()) {
-            return ArchiveTrustResult.Rejected("Unable to read installed app signing certificate")
+            return ArchiveTrustResult.Rejected(
+                if (isValidSha256Hex(normalizeHex(pinnedExpectedCertHex))) {
+                    "This copy of LedgerFlow is not signed with the official release key, so it cannot update itself."
+                } else {
+                    "Unable to read installed app signing certificate"
+                }
+            )
         }
         if (!cleanArchiveCerts.all { it in trustedInstalled }) {
             return ArchiveTrustResult.Rejected("APK signature does not match installed app signing key")

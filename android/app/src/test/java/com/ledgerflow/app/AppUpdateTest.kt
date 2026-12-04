@@ -216,7 +216,6 @@ class AppUpdateRobolectricTest {
         @JvmStatic
         @BeforeClass
         fun installTestKeyStoreProvider() {
-            AppUpdateManager.devBuildBlocksUpdates = false
             testKeys.clear()
             if (Security.getProvider("AndroidKeyStore") == null) {
                 Security.insertProviderAt(RobolectricAndroidKeyStoreProvider(testKeys), 1)
@@ -294,7 +293,7 @@ class AppUpdateRobolectricTest {
         }
         assertFalse(NetworkMonitor.isOnline(context))
 
-        val updater = AppUpdateManager(context, VaultStore(context))
+        val updater = AppUpdateManager(context, VaultStore(context), selfUpdateEnabled = true)
         val outcome = updater.checkForUpdate(ignoreDismissed = false)
         assertEquals(UpdateCheckOutcome.Offline, outcome)
     }
@@ -319,7 +318,7 @@ class AppUpdateRobolectricTest {
             )
         }
 
-        val updater = AppUpdateManager(context, vault)
+        val updater = AppUpdateManager(context, vault, selfUpdateEnabled = true)
         assertEquals(99L, updater.loadCachedEligibleManifest(ignoreDismissed = false)?.versionCode)
 
         vault.update { it.copy(dismissedUpdateVersionCode = 99L) }
@@ -365,7 +364,7 @@ class AppUpdateRobolectricTest {
             }
             .build()
 
-        val updater = AppUpdateManager(context, VaultStore(context), mockClient)
+        val updater = AppUpdateManager(context, VaultStore(context), mockClient, selfUpdateEnabled = true)
         val now = 2_000_000_000L
         org.junit.Assert.assertTrue(updater.shouldCheckSilently(now - 60_000L, now))
 
@@ -467,7 +466,7 @@ class AppUpdateRobolectricTest {
     @Test
     fun buildVerifiedFallbackInstallIntent_rejectsMissingAndCorruptedCachedApks() {
         val context: Context = ApplicationProvider.getApplicationContext()
-        val updater = AppUpdateManager(context, VaultStore(context))
+        val updater = AppUpdateManager(context, VaultStore(context), selfUpdateEnabled = true)
         val payload = "corrupted-apk-bytes".encodeToByteArray()
         val manifest = UpdateManifest(
             versionCode = 88L,

@@ -80,7 +80,8 @@ fun OnboardingScreen(
     }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // Not rememberSaveable: that would write the password into the saved-instance-state bundle.
+    var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var selectedCurrency by rememberSaveable { mutableStateOf<String?>(null) }
 
