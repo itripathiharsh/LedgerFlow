@@ -22,6 +22,12 @@ import java.util.concurrent.TimeUnit
 object IsoTime {
     fun format(epochMs: Long): String = Instant.ofEpochMilli(epochMs).toString()
 
+    /**
+     * The time sent as "when the user made this edit". A phone whose clock runs ahead must not be able to
+     * stamp an edit in the future, because that edit would then beat every real edit made on another phone.
+     */
+    fun editStamp(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String = format(minOf(epochMs, nowMs))
+
     fun parseOr(iso: String?, fallbackMs: Long): Long {
         if (iso.isNullOrBlank()) return fallbackMs
         return try {
@@ -213,13 +219,23 @@ data class LiveFxResponse(
     val base: String = "USD",
     val date: String = "",
     val source: String = "frankfurter",
+    val updatedAt: String = "",
     val rates: Map<String, Double> = emptyMap(),
-)
+) {
+    /** The backend's hardcoded table is labelled as such; it is never a live rate. */
+    val isOfflineFallback: Boolean get() = source.equals("offline-fallback", ignoreCase = true)
+
+    /** The calendar day the rates are for (`yyyy-MM-dd`), from either source's payload. */
+    val rateDate: String
+        get() = date.ifBlank { updatedAt.take(10).takeIf { it.length == 10 && it[4] == '-' } ?: "" }
+}
 
 class SupabaseSyncClient(
     private val baseUrl: String = BuildConfig.SUPABASE_URL.trimEnd('/'),
     private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     private val renderUrl: String = BuildConfig.RENDER_API_URL.trimEnd('/'),
+    /** Public ECB rates; blank turns this source off (tests use that to stay off the real network). */
+    private val frankfurterUrl: String = "https://api.frankfurter.dev",
 ) {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mediaJson = "application/json; charset=utf-8".toMediaType()
@@ -244,6 +260,10 @@ class SupabaseSyncClient(
         val accessToken: String? = null,
         val refreshToken: String? = null,
         val message: String? = null,
+        /** The request never got an answer (no network, timeout); the credentials may still be fine. */
+        val networkError: Boolean = false,
+        /** The server answered 429: too many attempts, try again later. */
+        val rateLimited: Boolean = false,
     )
 
     suspend fun signUp(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
@@ -282,6 +302,9 @@ class SupabaseSyncClient(
                 val raw = res.body?.string().orEmpty()
                 val parsed = runCatching { json.decodeFromString(SupabaseAuthResponse.serializer(), raw) }.getOrNull()
                 if (!res.isSuccessful) {
+                    if (res.code == 429) {
+                        return AuthResult(success = false, rateLimited = true, message = "Too many attempts. Wait a minute and try again.")
+                    }
                     val err = parsed?.error_description ?: parsed?.msg ?: "Auth HTTP ${res.code}"
                     return AuthResult(success = false, message = err)
                 }
@@ -305,8 +328,44 @@ class SupabaseSyncClient(
                     )
                 }
             }
+        } catch (e: java.io.IOException) {
+            // Raw exception text ("Unable to resolve host ...") means nothing to the user.
+            AuthResult(success = false, networkError = true, message = "Can't reach the server. Check your connection.")
         } catch (e: Exception) {
-            AuthResult(success = false, message = e.message ?: "Network unreachable")
+            AuthResult(success = false, networkError = true, message = "Something went wrong talking to the server.")
+        }
+    }
+
+    /** Ends the session on the server too, so a copied refresh token stops working. Best effort. */
+    suspend fun signOut(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+        if (publishableKey.isBlank() || accessToken.isBlank()) return@withContext false
+        val req = Request.Builder()
+            .url("$baseUrl/auth/v1/logout?scope=global")
+            .header("apikey", publishableKey)
+            .header("Authorization", "Bearer $accessToken")
+            .post("{}".toRequestBody(mediaJson))
+            .build()
+        try {
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Deletes the signed-in user and every cloud row (`delete_my_account()` from migration 0012). */
+    suspend fun deleteMyAccount(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+        if (publishableKey.isBlank() || accessToken.isBlank()) return@withContext false
+        val req = Request.Builder()
+            .url("$baseUrl/rest/v1/rpc/delete_my_account")
+            .header("apikey", publishableKey)
+            .header("Authorization", "Bearer $accessToken")
+            .header("Content-Type", "application/json")
+            .post("{}".toRequestBody(mediaJson))
+            .build()
+        try {
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -314,6 +373,11 @@ class SupabaseSyncClient(
         val code: Int,
         /** PostgREST rejected the payload because the table lacks one of the columns sent. */
         val missingColumn: Boolean = false,
+        /**
+         * Ids the server actually wrote. The stale-edit trigger answers 2xx for a row it ignored, so
+         * "sent" does not imply "stored". Null when the server did not say.
+         */
+        val storedIds: Set<String>? = null,
     )
 
     suspend fun <T> upsertTable(
@@ -327,17 +391,28 @@ class SupabaseSyncClient(
         val rows = json.encodeToJsonElement(ListSerializer(serializer), items).jsonArray
         val body = JsonArray(rows.map { row -> JsonObject(row.jsonObject.filterKeys { it !in omitKeys }) }).toString()
         val req = Request.Builder()
-            .url("$baseUrl/rest/v1/$table?on_conflict=id")
+            .url("$baseUrl/rest/v1/$table?on_conflict=id&select=id")
             .header("apikey", publishableKey)
             .header("Authorization", "Bearer $accessToken")
-            .header("Prefer", "resolution=merge-duplicates,return=minimal")
+            .header("Prefer", "resolution=merge-duplicates,return=representation")
             .header("Content-Type", "application/json")
             .post(body.toRequestBody(mediaJson))
             .build()
         client.newCall(req).execute().use { res ->
-            val error = if (res.code == 400) res.body?.string().orEmpty() else ""
-            UpsertResult(res.code, isMissingColumn(res.code, error))
+            val raw = res.body?.string().orEmpty()
+            val error = if (res.code == 400) raw else ""
+            val stored = if (res.isSuccessful) parseStoredIds(raw) else null
+            UpsertResult(res.code, isMissingColumn(res.code, error), stored)
         }
+    }
+
+    private fun parseStoredIds(raw: String): Set<String>? {
+        if (raw.isBlank()) return null
+        return runCatching {
+            json.parseToJsonElement(raw).jsonArray
+                .mapNotNull { ((it as? JsonObject)?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                .toSet()
+        }.getOrNull()
     }
 
     data class TablePage<T>(
@@ -345,6 +420,8 @@ class SupabaseSyncClient(
         val rows: List<T>,
         /** The table has the server-assigned change column, so later pulls can fetch changes only. */
         val tracksServerChanges: Boolean,
+        /** Paging stopped at the safety limit, so rows beyond it were not read. */
+        val truncated: Boolean = false,
     )
 
     /**
@@ -364,14 +441,19 @@ class SupabaseSyncClient(
         }
         val changes = fetchPages(table, "order=server_updated_at.asc,id.asc$filter", serializer, accessToken)
         if (!changes.missingColumn) {
-            TablePage(changes.code, changes.rows, tracksServerChanges = true)
+            TablePage(changes.code, changes.rows, tracksServerChanges = true, truncated = changes.truncated)
         } else {
             val all = fetchPages(table, "order=updated_at.asc,id.asc", serializer, accessToken)
-            TablePage(all.code, all.rows, tracksServerChanges = false)
+            TablePage(all.code, all.rows, tracksServerChanges = false, truncated = all.truncated)
         }
     }
 
-    private data class Fetched<T>(val code: Int, val rows: List<T>, val missingColumn: Boolean = false)
+    private data class Fetched<T>(
+        val code: Int,
+        val rows: List<T>,
+        val missingColumn: Boolean = false,
+        val truncated: Boolean = false,
+    )
 
     private fun <T> fetchPages(
         table: String,
@@ -384,14 +466,18 @@ class SupabaseSyncClient(
         val collected = mutableListOf<T>()
         for (page in 0 until MAX_PULL_PAGES) {
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/$table?select=*&limit=$pageSize&offset=${page * pageSize}&$query")
+                .url("$baseUrl/rest/v1/$table?select=*&limit=$pageSize&offset=${collected.size}&$query")
                 .header("apikey", publishableKey)
                 .header("Authorization", "Bearer $accessToken")
+                // Lets the end of the data be known even when the project caps a page below pageSize.
+                .header("Prefer", "count=exact")
                 .get()
                 .build()
             var error = ""
+            var total: Int? = null
             val (code, items) = client.newCall(req).execute().use { res ->
                 val raw = res.body?.string().orEmpty()
+                total = res.header("Content-Range")?.substringAfter('/', "")?.toIntOrNull()
                 if (!res.isSuccessful) {
                     error = raw
                     res.code to emptyList<T>()
@@ -403,9 +489,16 @@ class SupabaseSyncClient(
             }
             if (code !in 200..299) return Fetched(code, emptyList(), isMissingColumn(code, error))
             collected.addAll(items)
-            if (items.size < pageSize) return Fetched(code, collected)
+            if (items.isEmpty()) return Fetched(code, collected)
+            val knownTotal = total
+            // With a total, keep going until everything is read; without one, a short page is the end.
+            if (knownTotal != null) {
+                if (collected.size >= knownTotal) return Fetched(code, collected)
+            } else if (items.size < pageSize) {
+                return Fetched(code, collected)
+            }
         }
-        return Fetched(200, collected)
+        return Fetched(200, collected, truncated = true)
     }
 
     // PostgREST reports PGRST204 from its schema cache; Postgres itself reports 42703.
@@ -415,7 +508,7 @@ class SupabaseSyncClient(
     suspend fun fetchLiveFxRatesOrNull(base: String = "USD"): LiveFxResponse? = withContext(Dispatchers.IO) {
         val cleanBase = base.trim().uppercase().ifBlank { "USD" }
         val candidates = buildList {
-            add("https://api.frankfurter.dev/v1/latest?base=$cleanBase")
+            if (frankfurterUrl.isNotBlank()) add("${frankfurterUrl.trimEnd('/')}/v1/latest?base=$cleanBase")
             if (renderUrl.isNotBlank()) add("$renderUrl/v1/fx/rates?base=$cleanBase")
         }
         for (url in candidates) {
@@ -425,7 +518,11 @@ class SupabaseSyncClient(
                     if (!res.isSuccessful) continue
                     val raw = res.body?.string() ?: continue
                     val decoded = json.decodeFromString(LiveFxResponse.serializer(), raw)
-                    if (decoded.rates.isNotEmpty()) return@withContext decoded
+                    // Made-up rates from the backend's offline table are not "live", whatever the status code.
+                    if (decoded.isOfflineFallback) continue
+                    if (decoded.rates.isNotEmpty() && decoded.rates.values.all { it > 0.0 && it.isFinite() }) {
+                        return@withContext decoded
+                    }
                 }
             } catch (_: Exception) {
                 // Try next FX source cleanly

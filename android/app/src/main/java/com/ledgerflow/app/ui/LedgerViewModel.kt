@@ -638,14 +638,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         currency: String,
     ) {
         val cleanName = MoneyFormatter.toTitleCaseName(name)
-        val cleanEmail = email.trim()
+        val cleanEmail = email.trim().lowercase()
         val cleanCur = currency.trim().uppercase()
         if (cleanName.isBlank()) {
             _statusMessage.value = tr("Enter your name")
             return
         }
         val wantsAccount = cleanEmail.isNotEmpty() || password.isNotEmpty()
-        if (wantsAccount && (!cleanEmail.contains("@") || !cleanEmail.contains("."))) {
+        if (wantsAccount && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(cleanEmail)) {
             _statusMessage.value = tr("Enter a valid email address")
             return
         }
@@ -673,10 +673,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 _statusMessage.value = tr("Welcome, %s!", cleanName)
             } else if (isOnline.value) {
                 var authRes = remote.signUp(cleanEmail, password)
+                var signInFailedOnPassword = false
                 if (!authRes.success || authRes.accessToken.isNullOrBlank()) {
                     val signInAttempt = remote.signIn(cleanEmail, password)
                     if (signInAttempt.success && !signInAttempt.accessToken.isNullOrBlank()) {
                         authRes = signInAttempt
+                    } else if (!signInAttempt.success && !signInAttempt.networkError && !signInAttempt.rateLimited) {
+                        // Sign-up did not take and the server rejects this password for the email: most likely
+                        // the email already has an account with another password.
+                        signInFailedOnPassword = true
                     }
                 }
                 if (authRes.success && !authRes.accessToken.isNullOrBlank()) {
@@ -691,6 +696,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     syncNow()
                 } else if (authRes.success) {
                     _statusMessage.value = tr("Welcome, %s! Verify your email to enable cloud sync.", cleanName)
+                } else if (signInFailedOnPassword) {
+                    _statusMessage.value =
+                        tr("Welcome, %s! This email may already have an account with a different password. Sign in from Settings.", cleanName)
                 } else {
                     _statusMessage.value =
                         tr("Welcome, %s! Cloud sign-up didn't work. Try again from Settings.", cleanName)
@@ -2771,8 +2779,30 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun signOutSupabase() {
+        val token = vault.read().accessToken
         _vaultState.value = vault.clearAuth()
+        // Also end the session on the server, so a copied refresh token stops working. Best effort.
+        if (!token.isNullOrBlank()) viewModelScope.launch { repo.endServerSession(token) }
         _statusMessage.value = tr("Signed out of cloud sync (local Room data preserved)")
+    }
+
+    /** Deletes the cloud account and every cloud row; the data on this phone stays. */
+    fun deleteCloudAccount() {
+        viewModelScope.launch {
+            if (!isOnline.value) {
+                _statusMessage.value = tr("Internet required to delete your cloud account")
+                return@launch
+            }
+            _syncInProgress.value = true
+            val deleted = repo.deleteCloudAccount()
+            _syncInProgress.value = false
+            if (deleted) {
+                _vaultState.value = vault.resetSyncAndCloudState()
+                _statusMessage.value = tr("Cloud account deleted. The data on this phone is untouched.")
+            } else {
+                _statusMessage.value = tr("Couldn't delete the cloud account. Try again, or sign in again first.")
+            }
+        }
     }
 
     fun setPayAndTrackEnabled(enabled: Boolean) {
