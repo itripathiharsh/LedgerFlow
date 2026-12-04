@@ -14,6 +14,10 @@ import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.util.NetworkMonitor
 import java.util.concurrent.TimeUnit
 
+/**
+ * Refreshes the saved update manifest every 12 hours so the app already knows about a new version when it is
+ * opened. It shows nothing itself: the update prompt appears inside the app.
+ */
 class UpdateCheckWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -32,6 +36,10 @@ class UpdateCheckWorker(
 
     companion object {
         private const val PERIODIC_UPDATE_WORK = "ledgerflow_periodic_update_check"
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_UPDATE_WORK)
+        }
 
         fun schedulePeriodic(context: Context) {
             val constraints = Constraints.Builder()

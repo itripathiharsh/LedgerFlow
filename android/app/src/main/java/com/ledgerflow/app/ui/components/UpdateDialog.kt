@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.ledgerflow.app.domain.AppUpdatePolicy
 import com.ledgerflow.app.domain.UpdateManifest
 import com.ledgerflow.app.ui.theme.BorderSubtle
 import com.ledgerflow.app.ui.theme.EmeraldDark
@@ -68,11 +69,18 @@ fun AppUpdateDialog(
 
     val awaitingConfirmation = installState is UpdateInstallProgress.AwaitingUserConfirmation
     val installLaunched = installState is UpdateInstallProgress.Installing || awaitingConfirmation
+    // A required update cannot be put off.
+    val required = AppUpdatePolicy.isRequired(manifest, currentVersionCode)
+    val canPutOff = AppUpdatePolicy.laterAction(
+        busy = busy || awaitingConfirmation,
+        installing = installState is UpdateInstallProgress.Installing,
+        required = required,
+    ) != AppUpdatePolicy.LaterAction.IGNORE
 
     AlertDialog(
-        onDismissRequest = { if (!busy && !awaitingConfirmation) onLater() },
+        onDismissRequest = { if (canPutOff) onLater() },
         properties = DialogProperties(
-            dismissOnBackPress = !busy && !awaitingConfirmation,
+            dismissOnBackPress = canPutOff,
             dismissOnClickOutside = false,
         ),
         containerColor = SurfaceCard,
@@ -293,7 +301,7 @@ fun AppUpdateDialog(
             ) {
                 TextButton(
                     onClick = onLater,
-                    enabled = !busy && !awaitingConfirmation,
+                    enabled = canPutOff,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(tr("Later"), color = MutedSlate, fontWeight = FontWeight.SemiBold)

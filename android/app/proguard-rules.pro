@@ -14,9 +14,7 @@
 -keep class com.ledgerflow.app.security.VaultSessionState { *; }
 -keep class com.ledgerflow.app.data.sync.LedgerVaultBackup { *; }
 -keep class com.ledgerflow.app.data.remote.Supabase** { *; }
--keep class androidx.core.content.FileProvider { *; }
--keep class androidx.activity.result.** { *; }
--keep class androidx.activity.compose.** { *; }
+# (FileProvider is named in the manifest and androidx.activity ships its own consumer rules, so neither needs a keep here.)
 
 # PDF text is all that is read, so the optional JPEG 2000 image decoder is not shipped.
 -dontwarn com.gemalto.jp2.JP2Decoder

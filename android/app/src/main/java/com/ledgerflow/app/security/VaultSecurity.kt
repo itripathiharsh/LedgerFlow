@@ -7,6 +7,8 @@ import android.security.keystore.KeyProperties
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -37,12 +39,13 @@ data class VaultSessionState(
     val blurInSwitcher: Boolean = true,
     val payAndTrackEnabled: Boolean = true,
     val notificationDisclosureAccepted: Boolean = false,
-    val telemetryOptIn: Boolean = false,
     val hideBalances: Boolean = false,
     val showWidgetsOnLockScreen: Boolean = false,
     val widgetListSelections: Map<String, String> = emptyMap(),
     val pinHashBase64: String? = null,
     val pinSaltBase64: String? = null,
+    // PBKDF2 rounds the stored hash was made with; 10,000 is what versions before 2.3 always used.
+    val pinIterations: Int = LEGACY_PIN_ITERATIONS,
     val pinFailedAttempts: Int = 0,
     val pinLockedUntilEpochMs: Long = 0L,
     // The wait is timed on the phone's running clock, which changing the date does not move.
@@ -53,6 +56,8 @@ data class VaultSessionState(
     val cachedUpdateJson: String? = null,
     val pendingUpdateRelaunch: Boolean = false,
     val pendingUpdateVersionName: String? = null,
+    // When pendingUpdateRelaunch was set; the mark expires if the installer never reports back.
+    val pendingUpdateSinceEpochMs: Long = 0L,
     val justUpdatedVersionName: String? = null,
     val pendingInstallResumeVersionCode: Long = 0L,
     val cachedFxRatesJson: String? = null,
@@ -84,6 +89,8 @@ data class VaultSessionState(
     /** Forecast stories already opened, as "story:yyyy-mm-dd". */
     val seenStories: Set<String> = emptySet(),
 )
+
+const val LEGACY_PIN_ITERATIONS = 10_000
 
 sealed interface PinAttempt {
     data object Success : PinAttempt
@@ -154,16 +161,24 @@ class VaultCryptoEngine(
 
         fun generateSalt(): ByteArray = ByteArray(16).also { random.nextBytes(it) }
 
-        fun hashPin(pin: String, salt: ByteArray): ByteArray {
+        /** Rounds used for newly set PINs. Older hashes keep the count saved beside them. */
+        const val PIN_ITERATIONS = 120_000
+
+        fun hashPin(pin: String, salt: ByteArray, iterations: Int = PIN_ITERATIONS): ByteArray {
             val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            val spec = PBEKeySpec(pin.toCharArray(), salt, 10_000, 256)
+            val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, 256)
             return factory.generateSecret(spec).encoded
         }
 
-        fun verifyPin(pin: String, saltBase64: String, expectedHashBase64: String): Boolean {
+        fun verifyPin(
+            pin: String,
+            saltBase64: String,
+            expectedHashBase64: String,
+            iterations: Int = LEGACY_PIN_ITERATIONS,
+        ): Boolean {
             val salt = Base64.getDecoder().decode(saltBase64)
             val expected = Base64.getDecoder().decode(expectedHashBase64)
-            val actual = hashPin(pin, salt)
+            val actual = hashPin(pin, salt, iterations)
             return MessageDigest.isEqual(actual, expected)
         }
     }
@@ -175,33 +190,78 @@ class VaultStore(context: Context) {
     private val engine = VaultCryptoEngine(AndroidKeyStoreProvider())
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /**
+     * The settings, or, when the vault file cannot be read, a locked and read-only stand-in.
+     * An unreadable vault is never replaced: [update] leaves the file alone until the user
+     * asks for [resetUnreadableVault], and reading is tried again each time in case the
+     * failure was passing (a key store that was busy after an update, for instance).
+     */
     fun read(): VaultSessionState = synchronized(processLock) {
         val fileKey = vaultFile.absolutePath
         cachedStates[fileKey]?.let { return it }
-        if (!vaultFile.exists()) return VaultSessionState().also { cachedStates[fileKey] = it }
+        if (!vaultFile.exists()) {
+            unreadableFiles.remove(fileKey)
+            return VaultSessionState().also { cachedStates[fileKey] = it }
+        }
         return try {
             val raw = vaultFile.readBytes()
             val plain = engine.decryptBytes(raw).decodeToString()
-            json.decodeFromString(VaultSessionState.serializer(), plain).also { cachedStates[fileKey] = it }
+            json.decodeFromString(VaultSessionState.serializer(), plain).also {
+                unreadableFiles.remove(fileKey)
+                cachedStates[fileKey] = it
+            }
         } catch (_: Exception) {
-            // Preserve unreadable blob for recovery rather than silently zeroing state in place
-            val corruptCopy = File(vaultFile.parentFile, "ledgerflow_vault.enc.corrupt")
-            runCatching { vaultFile.copyTo(corruptCopy, overwrite = true) }
-            VaultSessionState()
+            unreadableFiles.add(fileKey)
+            keepCorruptCopy()
+            UNREADABLE_STAND_IN
         }
+    }
+
+    /** Keeps the first unreadable copy for recovery; never overwrites it. */
+    private fun keepCorruptCopy() {
+        val corruptCopy = File(vaultFile.parentFile, CORRUPT_NAME)
+        if (!corruptCopy.exists()) runCatching { vaultFile.copyTo(corruptCopy, overwrite = false) }
+    }
+
+    /** True while the vault file exists but cannot be decrypted or parsed. */
+    fun isUnreadable(): Boolean = synchronized(processLock) {
+        read()
+        vaultFile.absolutePath in unreadableFiles
+    }
+
+    /** The user's explicit choice to start over. The unreadable file stays beside it as a .corrupt copy. */
+    fun resetUnreadableVault(): VaultSessionState = synchronized(processLock) {
+        val fileKey = vaultFile.absolutePath
+        if (vaultFile.exists() && fileKey in unreadableFiles) {
+            keepCorruptCopy()
+            vaultFile.delete()
+        }
+        unreadableFiles.remove(fileKey)
+        cachedStates.remove(fileKey)
+        read()
     }
 
     fun update(transform: (VaultSessionState) -> VaultSessionState): VaultSessionState = synchronized(processLock) {
         val prev = read()
+        // Writing over an unreadable vault would destroy the PIN, the base currency and the cloud session.
+        if (vaultFile.absolutePath in unreadableFiles) return prev
         val next = transform(prev)
-        val bytes = json.encodeToString(VaultSessionState.serializer(), next).encodeToByteArray()
-        val encrypted = engine.encryptBytes(bytes)
-        val tmp = File(vaultFile.parentFile, "ledgerflow_vault.enc.tmp")
-        tmp.writeBytes(encrypted)
-        if (!tmp.renameTo(vaultFile)) {
-            vaultFile.writeBytes(encrypted)
-            tmp.delete()
-        }
+        val written = runCatching {
+            val bytes = json.encodeToString(VaultSessionState.serializer(), next).encodeToByteArray()
+            val encrypted = engine.encryptBytes(bytes)
+            val tmp = File(vaultFile.parentFile, "ledgerflow_vault.enc.tmp")
+            tmp.writeBytes(encrypted)
+            try {
+                Files.move(
+                    tmp.toPath(), vaultFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: Exception) {
+                Files.move(tmp.toPath(), vaultFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }.isSuccess
+        // A full disk or a busy key store must not crash a receiver or worker: the old settings stay.
+        if (!written) return prev
         cachedStates[vaultFile.absolutePath] = next
         if (
             prev.themeMode != next.themeMode ||
@@ -226,6 +286,7 @@ class VaultStore(context: Context) {
                 appLockEnabled = true,
                 pinSaltBase64 = Base64.getEncoder().encodeToString(salt),
                 pinHashBase64 = Base64.getEncoder().encodeToString(hash),
+                pinIterations = VaultCryptoEngine.PIN_ITERATIONS,
             )
         }
     }
@@ -234,7 +295,7 @@ class VaultStore(context: Context) {
         val s = read()
         val salt = s.pinSaltBase64 ?: return false
         val hash = s.pinHashBase64 ?: return false
-        return VaultCryptoEngine.verifyPin(pin, salt, hash)
+        return VaultCryptoEngine.verifyPin(pin, salt, hash, s.pinIterations)
     }
 
     /** Checks a PIN, slowing down guessing: after several misses each further one waits longer. */
@@ -299,9 +360,14 @@ class VaultStore(context: Context) {
     companion object {
         private val processLock = Any()
         private val cachedStates = mutableMapOf<String, VaultSessionState>()
+        private val unreadableFiles = mutableSetOf<String>()
+        private const val CORRUPT_NAME = "ledgerflow_vault.enc.corrupt"
+
+        // Locked with balances hidden, so a vault that cannot be read never opens the app (or a widget screen) up.
+        private val UNREADABLE_STAND_IN = VaultSessionState(appLockEnabled = true, hideBalances = true)
 
         internal fun clearCacheForTests() {
-            synchronized(processLock) { cachedStates.clear() }
+            synchronized(processLock) { cachedStates.clear(); unreadableFiles.clear() }
         }
     }
 }

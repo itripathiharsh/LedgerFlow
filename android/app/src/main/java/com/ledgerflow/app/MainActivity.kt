@@ -7,6 +7,7 @@ import android.Manifest
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.ui.components.AppLockScreen
+import com.ledgerflow.app.ui.components.VaultRecoveryScreen
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -205,11 +206,14 @@ class MainActivity : FragmentActivity() {
 
             LedgerFlowTheme(palette = palette) {
                 val isLocked by vm.isLocked.collectAsState()
+                val vaultUnreadable by vm.vaultUnreadable.collectAsState()
                 val isOnline by vm.isOnline.collectAsState()
                 val availableUpdate by vm.availableUpdate.collectAsState()
                 val updateInstallState by vm.updateInstallState.collectAsState()
 
-                LaunchedEffect(updateInstallState) {
+                LaunchedEffect(updateInstallState, isLocked) {
+                    // The settings page and the installer prompt wait until the app is unlocked.
+                    if (vaultUnreadable || (isLocked && vault.appLockEnabled)) return@LaunchedEffect
                     when (val st = updateInstallState) {
                         is UpdateInstallProgress.NeedsInstallPermission -> {
                             launchUnknownSourcesSettings()
@@ -252,7 +256,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                if (!(isLocked && vault.appLockEnabled)) {
+                if (!vaultUnreadable && !(isLocked && vault.appLockEnabled)) {
                     val passphrasePrompt by vm.passphrasePrompt.collectAsState()
                     passphrasePrompt?.let { prompt ->
                         UnlockBackupDialog(
@@ -300,7 +304,12 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                if (isLocked && vault.appLockEnabled) {
+                if (vaultUnreadable) {
+                    VaultRecoveryScreen(
+                        onRetry = { vm.retryUnreadableVault() },
+                        onReset = { vm.resetUnreadableVault() },
+                    )
+                } else if (isLocked && vault.appLockEnabled) {
                     AppLockScreen(
                         activity = this@MainActivity,
                         vault = vm.vault,
@@ -439,7 +448,8 @@ class MainActivity : FragmentActivity() {
         intent ?: return
         val launchedFromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (launchedFromHistory) return
-        val widgetRoute = intent.getStringExtra(EXTRA_WIDGET_ROUTE)?.trim().orEmpty()
+        // This activity can be started by any app, so only the app's own screens are accepted as a destination.
+        val widgetRoute = sanitizeWidgetRoute(intent.getStringExtra(EXTRA_WIDGET_ROUTE)).orEmpty()
         if (widgetRoute.isNotBlank()) {
             pendingWidgetRoute = widgetRoute
             pendingOpenCreateShoppingList = intent.getBooleanExtra(EXTRA_OPEN_CREATE_SHOPPING_LIST, false)
@@ -463,6 +473,14 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_WIDGET_ROUTE = "extra_widget_route"
         const val EXTRA_OPEN_CREATE_SHOPPING_LIST = "extra_open_create_shopping_list"
         const val EXTRA_SHOPPING_LIST_ID = "extra_shopping_list_id"
+
+        /** Every screen a widget, notification or shortcut may open. Anything else is ignored. */
+        val WIDGET_ROUTES = setOf(
+            ROUTE_HOME, "dates", "notifications", "backup", "records", "debts", "budgets",
+            ROUTE_SHOPPING_LISTS, "categories", "analytics", "invest", "accounts", "settings",
+        )
+
+        fun sanitizeWidgetRoute(route: String?): String? = route?.trim()?.takeIf { it in WIDGET_ROUTES }
 
         fun sharedTextIntent(context: android.content.Context, text: String): Intent =
             Intent(context, MainActivity::class.java).apply {
@@ -500,7 +518,27 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         UpdateEventBus.isForegroundActive = false
         super.onStop()
-        vm.onAppBackgrounded()
+        // A recreate (language change, rotation) is not a trip out of the app, so it must not re-lock.
+        vm.onAppBackgrounded(configChange = isChangingConfigurations)
+    }
+
+    // The file picker, share sheet and settings pages the app opens itself get a grace period before re-locking.
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        vm.onExternalActivityLaunched()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun startIntentSenderForResult(
+        intent: android.content.IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        vm.onExternalActivityLaunched()
+        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
     }
 
     internal fun launchUnknownSourcesSettings() {

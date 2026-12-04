@@ -210,3 +210,143 @@ fun AppLockScreen(
         )
     }
 }
+
+/**
+ * Asks the owner to prove who they are (current PIN, or the phone's own screen lock) before the app lock is
+ * switched off or its PIN replaced, so a phone handed over while unlocked cannot be re-keyed.
+ */
+@Composable
+fun ConfirmItsYouDialog(
+    activity: FragmentActivity,
+    verifyPin: (String) -> PinAttempt,
+    onConfirmed: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        title = { Text(tr("Confirm it's you"), color = SlateInk) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("Enter your current PIN, or use your screen lock, to change App Lock."),
+                    color = MutedSlate,
+                    fontSize = 13.sp,
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        if (it.length <= 6 && it.all(Char::isDigit)) {
+                            pin = it
+                            message = null
+                        }
+                    },
+                    label = { Text(tr("Current PIN")) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    isError = message != null,
+                    singleLine = true,
+                )
+                message?.let { Text(it, fontSize = 12.sp, color = RoseOutflow) }
+                OutlinedButton(
+                    onClick = {
+                        if (!promptDeviceUnlock(activity, onConfirmed)) {
+                            message = tr("Set up a screen lock or fingerprint in Android settings to use this.")
+                        }
+                    },
+                ) { Text(tr("Use screen lock"), color = SlateInk) }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = pin.length >= 4,
+                onClick = {
+                    when (val result = verifyPin(pin)) {
+                        PinAttempt.Success -> onConfirmed()
+                        is PinAttempt.Wrong -> message =
+                            tr("Incorrect PIN. %s tries left before a delay.", result.attemptsBeforeDelay)
+                        is PinAttempt.LockedOut -> {
+                            val seconds = ((result.untilEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+                            message = tr("Too many wrong PINs. Try again in %s seconds.", seconds)
+                        }
+                    }
+                    pin = ""
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = OnEmerald),
+            ) { Text(tr("Confirm")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+    )
+}
+
+/**
+ * Shown instead of the app when the saved settings cannot be read (for example after the phone's key store was
+ * reset). Nothing is overwritten until the owner chooses to start over.
+ */
+@Composable
+fun VaultRecoveryScreen(onRetry: () -> Unit, onReset: () -> Unit) {
+    var confirmReset by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AlabasterBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(44.dp))
+            Text(
+                tr("LedgerFlow can't read its saved settings"),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = SlateInk,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                tr("Your records are untouched. The app lock, currency and sign-in details are kept in a file that could not be opened. Try again first; if it keeps failing, you can start with fresh settings."),
+                fontSize = 13.sp,
+                color = MutedSlate,
+                textAlign = TextAlign.Center,
+            )
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = OnEmerald),
+            ) { Text(tr("Try again")) }
+            TextButton(onClick = { confirmReset = true }) {
+                Text(tr("Start with fresh settings"), color = MutedSlate)
+            }
+        }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Start with fresh settings?"), color = SlateInk) },
+            text = {
+                Text(
+                    tr("The app lock, PIN, currency choice and cloud sign-in are reset and you will go through setup again. Your records stay on this phone."),
+                    color = MutedSlate,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmReset = false
+                        onReset()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
+                ) { Text(tr("Reset settings")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel")) } },
+        )
+    }
+}

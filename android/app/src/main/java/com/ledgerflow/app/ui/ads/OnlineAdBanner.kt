@@ -56,6 +56,10 @@ object AdMobGate {
     @Volatile
     private var initialized = false
 
+    // Once the user has declined, the consent check is not repeated on every Home visit this session.
+    @Volatile
+    private var consentDeclined = false
+
     fun isConfiguredAdUnit(): Boolean {
         val unitId = BuildConfig.ADMOB_BANNER_UNIT_ID.trim()
         if (unitId.isBlank()) return false
@@ -95,6 +99,7 @@ object AdMobGate {
             ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
     fun showPrivacyChoices(context: Context) {
+        consentDeclined = false
         context.findActivity()?.let { UserMessagingPlatform.showPrivacyOptionsForm(it) { _ -> } }
     }
 
@@ -105,11 +110,17 @@ object AdMobGate {
 
     suspend fun ensureInitializedWhenOnline(context: Context): Boolean {
         if (!NetworkMonitor.isOnline(context)) return false
-        if (!initialized && !gatherConsent(context)) return false
         if (initialized) return true
+        if (consentDeclined) return false
+        // Under the lock, so two Home screens cannot ask (or show the consent form) at the same time.
         return initMutex.withLock {
             if (!NetworkMonitor.isOnline(context)) return@withLock false
             if (initialized) return@withLock true
+            if (consentDeclined) return@withLock false
+            if (!gatherConsent(context)) {
+                if (context.findActivity() != null) consentDeclined = true
+                return@withLock false
+            }
             withContext(Dispatchers.Main) {
                 val completed = withTimeoutOrNull(8_000L) {
                     suspendCancellableCoroutine { cont ->

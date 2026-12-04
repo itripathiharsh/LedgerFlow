@@ -76,6 +76,8 @@ class AppUpdateManager(
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .build(),
+    /** Off for the test ("dev") app and the Play build, which never update themselves. Tests switch it on. */
+    private val selfUpdateEnabled: Boolean = selfUpdateAllowed,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val checkMutex = Mutex()
@@ -96,12 +98,13 @@ class AppUpdateManager(
         const val MIN_BACKGROUND_CHECK_INTERVAL_MS = 30L * 60_000L
         const val UPDATE_NOTIFICATION_ID = 9042
 
-        /** The test ("dev") app never self-updates; unit tests clear this flag to exercise the updater. */
-        @Volatile
-        var devBuildBlocksUpdates: Boolean = BuildConfig.DEV_BUILD
+        private const val MAX_MANIFEST_BYTES = 64L * 1024L
+        private const val MANIFEST_CALL_TIMEOUT_SECONDS = 45L
+        private const val APK_CALL_TIMEOUT_MINUTES = 30L
 
+        /** The test ("dev") app never self-updates, and neither does the Play build. */
         val selfUpdateAllowed: Boolean
-            get() = BuildConfig.SELF_UPDATE && !devBuildBlocksUpdates
+            get() = BuildConfig.SELF_UPDATE && !BuildConfig.DEV_BUILD
 
         fun installedVersionCode(context: Context): Long {
             val info = getPackageInfoCompat(context, context.packageName, 0)
@@ -196,8 +199,21 @@ class AppUpdateManager(
         }
     }
 
+    /**
+     * Forgets an install that was started but never finished. The system installer opened by the fallback path
+     * reports nothing back when the user cancels it, so the "relaunch after update" mark is only good for a while.
+     */
+    fun expireStalePendingRelaunch(nowMs: Long = System.currentTimeMillis()) {
+        val s = vault.read()
+        if (s.pendingUpdateRelaunch && !AppUpdatePolicy.isPendingRelaunchFresh(s.pendingUpdateSinceEpochMs, nowMs)) {
+            vault.update {
+                it.copy(pendingUpdateRelaunch = false, pendingUpdateVersionName = null, pendingUpdateSinceEpochMs = 0L)
+            }
+        }
+    }
+
     fun loadCachedEligibleManifest(ignoreDismissed: Boolean = false): UpdateManifest? {
-        if (!selfUpdateAllowed) return null
+        if (!selfUpdateEnabled) return null
         val state = vault.read()
         val raw = state.cachedUpdateJson ?: return null
         val manifest = runCatching { json.decodeFromString(UpdateManifest.serializer(), raw) }.getOrNull() ?: return null
@@ -209,7 +225,6 @@ class AppUpdateManager(
                 dismissedVersionCode = state.dismissedUpdateVersionCode,
                 ignoreDismissed = ignoreDismissed,
                 pinnedExpectedCertHex = BuildConfig.EXPECTED_SIGNING_CERT_SHA256,
-                allowCleartextLocal = BuildConfig.DEBUG,
             )
         ) {
             is EligibilityResult.Available -> eligibility.manifest
@@ -219,7 +234,7 @@ class AppUpdateManager(
 
     suspend fun checkForUpdate(ignoreDismissed: Boolean = false): UpdateCheckOutcome = checkMutex.withLock {
         withContext(Dispatchers.IO) {
-        if (!selfUpdateAllowed) {
+        if (!selfUpdateEnabled) {
             return@withContext UpdateCheckOutcome.UpToDate(
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(),
             )
@@ -243,7 +258,7 @@ class AppUpdateManager(
         var fetchedManifest: UpdateManifest? = null
         var lastError = "Unable to reach update server"
         for (manifestUrl in candidateUrls) {
-            if (!AppUpdatePolicy.isAllowedUpdateUrl(manifestUrl, allowCleartextLocal = BuildConfig.DEBUG)) {
+            if (!AppUpdatePolicy.isAllowedUpdateUrl(manifestUrl)) {
                 lastError = "Update manifest URL must use HTTPS"
                 continue
             }
@@ -257,14 +272,25 @@ class AppUpdateManager(
                 .build()
 
             try {
-                http.newCall(request).execute().use { resp ->
-                    if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString(), allowCleartextLocal = BuildConfig.DEBUG)) {
+                // A manifest is a few kilobytes: a broken or hostile server cannot feed or stall the phone for long.
+                val manifestClient = http.newBuilder()
+                    .callTimeout(MANIFEST_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .build()
+                manifestClient.newCall(request).execute().use { resp ->
+                    if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString())) {
                         lastError = "Blocked insecure update redirect"
                     } else if (!resp.isSuccessful) {
                         lastError = "Update check returned HTTP ${resp.code}"
                     } else {
-                        val body = resp.body?.string().orEmpty()
-                        fetchedManifest = json.decodeFromString(UpdateManifest.serializer(), body)
+                        val source = resp.body?.source()
+                        source?.request(MAX_MANIFEST_BYTES + 1)
+                        if (source == null) {
+                            lastError = "Update check returned no data"
+                        } else if (source.buffer.size > MAX_MANIFEST_BYTES) {
+                            lastError = "Update manifest is too large"
+                        } else {
+                            fetchedManifest = json.decodeFromString(UpdateManifest.serializer(), source.buffer.readUtf8())
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -284,7 +310,6 @@ class AppUpdateManager(
                 dismissedVersionCode = state.dismissedUpdateVersionCode,
                 ignoreDismissed = ignoreDismissed,
                 pinnedExpectedCertHex = BuildConfig.EXPECTED_SIGNING_CERT_SHA256,
-                allowCleartextLocal = BuildConfig.DEBUG,
             )
         ) {
             is EligibilityResult.Available -> {
@@ -319,7 +344,7 @@ class AppUpdateManager(
             onProgress(UpdateInstallProgress.NeedsInstallPermission)
             return@withContext false
         }
-        if (!AppUpdatePolicy.isAllowedUpdateUrl(manifest.apkUrl, allowCleartextLocal = BuildConfig.DEBUG)) {
+        if (!AppUpdatePolicy.isAllowedUpdateUrl(manifest.apkUrl)) {
             onProgress(UpdateInstallProgress.Failed("Blocked non-HTTPS update URL."))
             return@withContext false
         }
@@ -350,9 +375,11 @@ class AppUpdateManager(
 
         // Always stream clean verified APK
         val request = Request.Builder().url(manifest.apkUrl).get().build()
+        var oversize = false
         try {
-            http.newCall(request).execute().use { resp ->
-                if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString(), allowCleartextLocal = BuildConfig.DEBUG)) {
+            val downloadClient = http.newBuilder().callTimeout(APK_CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
+            downloadClient.newCall(request).execute().use { resp ->
+                if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString())) {
                     onProgress(UpdateInstallProgress.Failed("Blocked insecure APK redirect"))
                     return@withContext false
                 }
@@ -379,8 +406,8 @@ class AppUpdateManager(
                             if (read <= 0) break
                             downloaded += read
                             if (downloaded > MAX_APK_BYTES) {
-                                onProgress(UpdateInstallProgress.Failed("Downloaded APK exceeded safety size limit"))
-                                return@withContext false
+                                oversize = true
+                                break
                             }
                             output.write(buf, 0, read)
                             if (downloaded - lastReported >= 64 * 1024 || downloaded == expectedTotal) {
@@ -390,6 +417,12 @@ class AppUpdateManager(
                         }
                         output.flush()
                     }
+                }
+                if (oversize) {
+                    // The file is closed by now, so the half-written copy can go instead of waiting for the next attempt.
+                    runCatching { partFile.delete() }
+                    onProgress(UpdateInstallProgress.Failed("Downloaded APK exceeded safety size limit"))
+                    return@withContext false
                 }
                 onProgress(UpdateInstallProgress.Downloading(downloaded, expectedTotal))
             }
@@ -429,7 +462,7 @@ class AppUpdateManager(
     }
 
     fun buildVerifiedFallbackInstallIntent(manifest: UpdateManifest): Intent? {
-        if (!AppUpdatePolicy.isAllowedUpdateUrl(manifest.apkUrl, allowCleartextLocal = BuildConfig.DEBUG)) {
+        if (!AppUpdatePolicy.isAllowedUpdateUrl(manifest.apkUrl)) {
             return null
         }
         if (!AppUpdatePolicy.isValidSha256Hex(manifest.sha256)) {
@@ -489,6 +522,7 @@ class AppUpdateManager(
             it.copy(
                 pendingUpdateRelaunch = true,
                 pendingUpdateVersionName = manifest.versionName,
+                pendingUpdateSinceEpochMs = System.currentTimeMillis(),
             )
         }
 
@@ -528,23 +562,29 @@ class AppUpdateManager(
             }
         }
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
-            apkFile.inputStream().use { input ->
-                session.openWrite("ledgerflow_v${manifest.versionCode}.apk", 0L, apkFile.length()).use { out ->
-                    input.copyTo(out)
-                    session.fsync(out)
+        try {
+            installer.openSession(sessionId).use { session ->
+                apkFile.inputStream().use { input ->
+                    session.openWrite("ledgerflow_v${manifest.versionCode}.apk", 0L, apkFile.length()).use { out ->
+                        input.copyTo(out)
+                        session.fsync(out)
+                    }
                 }
+                val callbackIntent = Intent(context, UpdateInstallStatusReceiver::class.java).apply {
+                    setPackage(context.packageName)
+                }
+                val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val statusPendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, piFlags)
+                session.commit(statusPendingIntent.intentSender)
             }
-            val callbackIntent = Intent(context, UpdateInstallStatusReceiver::class.java).apply {
-                setPackage(context.packageName)
-            }
-            val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val statusPendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, piFlags)
-            session.commit(statusPendingIntent.intentSender)
+        } catch (t: Throwable) {
+            // An open session that never commits would sit in the system until it times out.
+            runCatching { installer.abandonSession(sessionId) }
+            throw t
         }
     }
 }
