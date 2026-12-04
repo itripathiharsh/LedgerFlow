@@ -8,6 +8,7 @@ import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.ui.components.PendingDelete
 import com.ledgerflow.app.ui.components.ConfirmDeleteDialog
 import com.ledgerflow.app.domain.CashFlow
+import com.ledgerflow.app.domain.PossibleDuplicates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -95,6 +96,7 @@ fun RecordsScreen(
     val context = LocalContext.current
     val transactions by vm.filteredTransactions.collectAsState()
     val pendingReview by vm.pendingReviewTransactions.collectAsState()
+    val everyTransaction by vm.allTransactions.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
     val allCategoriesLookup by vm.categoriesIncludingDeleted.collectAsState()
@@ -344,6 +346,7 @@ fun RecordsScreen(
     editingTx?.let { target ->
         ReviewTransactionBottomSheet(
             suggester = suggester,
+            possibleDuplicate = remember(target.id, everyTransaction) { PossibleDuplicates.find(target, everyTransaction) },
             tx = target,
             accounts = accounts + allAccounts.removedAccountsOf(target),
             categories = categories,

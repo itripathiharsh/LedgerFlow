@@ -560,7 +560,7 @@ class SyncFidelityRegressionTest {
         db.upsertDetectedPaymentAtomic(payment("p5", start + 91 * minute, reference = "REF0000002"))
 
         assertEquals(setOf("p1", "p2", "p3", "p4", "p5"), db.transactionDao().getPendingReview().map { it.id }.toSet())
-        assertEquals(100_000L - 2_000L - 3_500L - 2_000L - 2_000L - 2_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)
+        assertEquals(100_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor) // waiting payments move no balance
     }
 
     @Test
@@ -573,7 +573,7 @@ class SyncFidelityRegressionTest {
         db.upsertDetectedPaymentAtomic(payment("p3", INSTALL_A + 7_200_000L))
 
         assertEquals(listOf("p3"), db.transactionDao().getPendingReview().map { it.id })
-        assertEquals(96_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)
+        assertEquals(100_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)
     }
 
     @Test
@@ -584,7 +584,7 @@ class SyncFidelityRegressionTest {
         // Another payment failing under the same key, by reference or long afterwards.
         assertEquals(false, db.handleDetectedFailureNotificationAtomic("reused-key", "REF0000002", INSTALL_A + 60_000L))
         assertEquals(false, db.handleDetectedFailureNotificationAtomic("reused-key", "", INSTALL_A + 3_600_000L))
-        assertEquals(98_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)
+        assertEquals(100_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)
 
         assertTrue(db.handleDetectedFailureNotificationAtomic("reused-key", "REF0000001", INSTALL_A + 3_600_000L))
         assertEquals(100_000L, db.accountDao().getById(CARD_ID)!!.balanceMinor)

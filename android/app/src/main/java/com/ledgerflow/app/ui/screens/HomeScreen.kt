@@ -49,6 +49,7 @@ import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
+import com.ledgerflow.app.domain.PossibleDuplicates
 import com.ledgerflow.app.domain.StatsScope
 import com.ledgerflow.app.domain.PlannedSchedule
 import com.ledgerflow.app.domain.countOf
@@ -229,7 +230,7 @@ fun HomeScreen(
                     Triple(tx, category, found.confident)
                 }
                 val suggestionByTx = suggestions.associateBy { it.first.id }
-                val sure = suggestions.filter { it.third }
+                val sure = suggestions.filter { it.third && PossibleDuplicates.find(it.first, transactions) == null }
                 SectionCard(
                     title = tr("%s to review", countOf(pendingReview.size, "payment")),
                     actionText = tr("Review all"),
@@ -249,7 +250,7 @@ fun HomeScreen(
                             masked = masked,
                             onClick = { reviewingTx = tx },
                         )
-                        suggestionByTx[tx.id]?.let { (_, category, _) ->
+                        suggestionByTx[tx.id]?.takeIf { PossibleDuplicates.find(tx, transactions) == null }?.let { (_, category, _) ->
                             TextButton(onClick = { vm.confirmSuggested(tx.id, category.id) }) {
                                 Text(tr("Confirm: %s", category.name), fontSize = 13.sp, color = EmeraldDark)
                             }
@@ -516,6 +517,7 @@ fun HomeScreen(
     reviewingTx?.let { target ->
         ReviewTransactionBottomSheet(
             suggester = suggester,
+            possibleDuplicate = remember(target.id, transactions) { PossibleDuplicates.find(target, transactions) },
             tx = target,
             accounts = accounts + allAccounts.removedAccountsOf(target),
             categories = categories,

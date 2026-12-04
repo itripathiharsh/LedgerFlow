@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.TransactionEntity
+import com.ledgerflow.app.domain.PossibleDuplicates
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.widget.LedgerWidgetCoordinator
 import com.ledgerflow.app.work.SyncWorker
@@ -67,6 +68,8 @@ class NudgeActionReceiver : BroadcastReceiver() {
             val tx = db.transactionDao().getById(transactionId) ?: return null
             if (tx.deletedAtEpochMs != null || tx.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW) return null
             if (tx.accountId.isBlank()) return null
+            // One tap must not file a payment that may already be on the books under another alert.
+            if (PossibleDuplicates.find(tx, db.transactionDao().getAllActive()) != null) return null
             val category = db.categoryDao().getAllActive().firstOrNull { it.id == categoryId } ?: return null
             if ((category.kind == "INCOME") != (tx.txType == "INCOME")) return null
             val saved = db.confirmOrUpdateTransactionAtomic(

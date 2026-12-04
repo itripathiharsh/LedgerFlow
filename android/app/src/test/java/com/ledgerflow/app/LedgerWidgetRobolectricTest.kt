@@ -296,13 +296,13 @@ class LedgerWidgetRobolectricTest {
         assertEquals(TransactionEntity.STATUS_PENDING_REVIEW, savedTx.reviewStatus)
         assertNull(savedTx.categoryId)
         assertEquals("sbi1", savedTx.accountId)
-        assertEquals(500_000L - 48_000L, db.accountDao().getById("sbi1")!!.balanceMinor)
+        assertEquals(500_000L, db.accountDao().getById("sbi1")!!.balanceMinor) // pending: balance moves on confirmation
 
         // Repeating same paste must deduplicate cleanly without double debit
         val repeat = SmartPasteProcessor.evaluateAndCapture(context, gpayMsg, db, vault) as SmartPasteOutcome.CapturedPending
         assertTrue(repeat.duplicateSkipped)
         assertEquals(1, db.transactionDao().getAllActive().size)
-        assertEquals(500_000L - 48_000L, db.accountDao().getById("sbi1")!!.balanceMinor)
+        assertEquals(500_000L, db.accountDao().getById("sbi1")!!.balanceMinor) // pending: balance moves on confirmation
 
         // 3. Declined alert must be ignored cleanly
         val declined = SmartPasteProcessor.evaluateAndCapture(

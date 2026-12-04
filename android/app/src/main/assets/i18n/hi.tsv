@@ -1407,3 +1407,9 @@ LedgerFlow update ready	LedgerFlow अपडेट तैयार है
 Tap to continue installing the update	अपडेट इंस्टॉल करना जारी रखने के लिए टैप करें
 LedgerFlow updated to v%s	LedgerFlow v%s पर अपडेट हो गया
 Tap to reopen LedgerFlow	LedgerFlow फिर से खोलने के लिए टैप करें
+Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it, and the Confirm buttons on a notification or on Home confirm it under that suggestion with no spending purpose.	बाकी ऐप (मैसेज, चैट, ईमेल, सोशल) तुरंत अनदेखे होते हैं। नोटिफ़िकेशन का टेक्स्ट इसी फ़ोन पर रहता है, कहीं अपलोड नहीं होता। पिछली पसंद से कैटेगरी सुझाई जा सकती है; आपकी पुष्टि के बिना कुछ दर्ज नहीं होता, और नोटिफ़िकेशन या होम के कन्फ़र्म बटन उसे इसी सुझाव के साथ, बिना खर्च के कारण के, पक्का कर देते हैं।
+Notification Access is on, but nothing is read until you review the privacy notice and turn on detection here.	नोटिफ़िकेशन एक्सेस चालू है, लेकिन जब तक आप प्राइवेसी सूचना देखकर यहाँ पहचान चालू नहीं करते, कुछ पढ़ा नहीं जाएगा।
+Detects supported payment & bank notifications on this phone into Pending Review. Nothing is filed until you confirm it; the one-tap Confirm buttons use the suggested category and leave the spending purpose empty.	समर्थित भुगतान और बैंक नोटिफ़िकेशन इसी फ़ोन पर पहचानकर 'जाँच बाकी' में रखता है। आपकी पुष्टि के बिना कुछ दर्ज नहीं होता; एक-टैप कन्फ़र्म बटन सुझाई गई कैटेगरी इस्तेमाल करते हैं और खर्च का कारण खाली छोड़ते हैं।
+Matched account: %s. Nothing changes until you confirm it.	मिला हुआ खाता: %s। आपकी पुष्टि तक कुछ नहीं बदलेगा।
+Failed payment alert: the waiting payment was removed	भुगतान विफल होने की सूचना: जाँच के लिए रुका भुगतान हटा दिया गया
+Possible duplicate of %s (%s). Delete one if it is the same payment.	संभावित दोहराव: %s (%s) से मिलता है। एक ही भुगतान हो तो एक हटा दें।

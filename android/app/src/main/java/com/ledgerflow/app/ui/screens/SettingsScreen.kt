@@ -353,7 +353,7 @@ fun SettingsScreen(
                     title = tr("Notification access"),
                     subtitle = if (supportsOsListener) null else tr("Not available in this version"),
                     value = when {
-                        listenerEnabled && vault.payAndTrackEnabled -> tr("On")
+                        listenerEnabled && vault.payAndTrackEnabled && vault.notificationDisclosureAccepted -> tr("On")
                         listenerEnabled -> tr("Paused")
                         else -> tr("Off")
                     },
@@ -365,8 +365,11 @@ fun SettingsScreen(
                     SwitchRow(
                         icon = Icons.Outlined.Bolt,
                         title = tr("Detect payments"),
-                        checked = vault.payAndTrackEnabled,
-                        onCheckedChange = { vm.setPayAndTrackEnabled(it) },
+                        checked = vault.payAndTrackEnabled && vault.notificationDisclosureAccepted,
+                        onCheckedChange = { on ->
+                            // Turning detection on without having seen the privacy notice shows it first.
+                            if (on && !vault.notificationDisclosureAccepted) showNotificationDisclosure = true else vm.setPayAndTrackEnabled(on)
+                        },
                     )
                 }
             }

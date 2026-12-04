@@ -148,7 +148,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                 previous.amountMinor == tx.amountMinor && previous.currency == tx.currency &&
                 previous.accountId == tx.accountId && previous.transferAccountId == tx.transferAccountId &&
                 previous.txType == tx.txType
-            val prepared = if (previous != null && sameMoney) {
+            // A payment waiting for review has applied nothing yet, so confirming it applies it now.
+            val prepared = if (previous != null && sameMoney && previous.appliedMinor != null) {
                 tx.copy(appliedMinor = previous.appliedMinor, appliedTransferMinor = previous.appliedTransferMinor)
             } else {
                 withAppliedAmounts(tx.copy(appliedMinor = null, appliedTransferMinor = null))
@@ -382,6 +383,10 @@ abstract class LedgerDatabase : RoomDatabase() {
     /** Returns [tx] with the per-account amounts filled in, converting now only if none were stored. */
     private suspend fun withAppliedAmounts(tx: TransactionEntity): TransactionEntity {
         if (tx.appliedMinor != null) return tx
+        // A detected payment waiting for review moves no balance until the user confirms it, which is
+        // also why sync, which never uploads such rows, and the balances agree. (Rows already applied
+        // by earlier versions keep the amounts they carry and are reversed normally.)
+        if (tx.isCapturedAwaitingReview()) return tx
         val source = tx.accountId.takeIf { it.isNotBlank() }?.let { accountDao().getById(it) } ?: return tx
         val magnitude = abs(tx.amountMinor)
         val signed = if (tx.txType == "INCOME") magnitude else -magnitude
@@ -647,6 +652,10 @@ abstract class LedgerDatabase : RoomDatabase() {
         IGNORED_DUPLICATE,
         IGNORED_CONFIRMED,
         CANCELLED_BY_FAILURE,
+        /** A failure alert for a payment that was never recorded, so there was nothing to cancel. */
+        IGNORED_FAILED_PAYMENT,
+        /** A one-time code, summary or request for money: not a payment at all. */
+        IGNORED_NOT_A_PAYMENT,
     }
 
     data class DetectedCaptureResult(
@@ -693,6 +702,14 @@ abstract class LedgerDatabase : RoomDatabase() {
             parsedAmount == draft.amountMinor &&
             existing.currency == draft.currency &&
             isWithinNotificationUpdateWindow(existing.occurredAtEpochMs, draft.occurredAtEpochMs)
+    }
+
+    /** Same direction and, when both name a money amount in one currency, the same amount. */
+    private fun sameDirectionAndMoney(existing: TransactionEntity, draft: TransactionEntity): Boolean {
+        if (existing.txType != draft.txType) return false
+        if (existing.currency != draft.currency) return true
+        val parsed = existing.originalParsedAmountMinor ?: existing.amountMinor
+        return abs(existing.amountMinor) == abs(draft.amountMinor) || abs(parsed) == abs(draft.amountMinor)
     }
 
     private fun isWithinNotificationUpdateWindow(firstSeenMs: Long, seenAgainMs: Long): Boolean =
@@ -751,7 +768,10 @@ abstract class LedgerDatabase : RoomDatabase() {
 
             // 2. Cross-app duplicate or update sharing the same external UPI / UTR / bank reference ID
             if (draft.referenceId.isNotBlank()) {
-                val existingByRef = transactionDao().findByReferenceId(draft.referenceId)
+                // A refund or reversal often quotes the reference of the payment it undoes; it is
+                // the same payment only when it goes the same way for the same money.
+                val existingByRef = transactionDao().findAllByReferenceId(draft.referenceId)
+                    .firstOrNull { sameDirectionAndMoney(it, draft) }
                 if (existingByRef != null && existingByRef.deletedAtEpochMs == null) {
                     if (existingByRef.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW) {
                         val improvedAccount = existingByRef.accountId.ifBlank { draft.accountId }
@@ -779,25 +799,22 @@ abstract class LedgerDatabase : RoomDatabase() {
                 }
             }
 
-            // 3. Durable SHA-256 fingerprint & time-window dedupe (survives process restarts)
+            // 3. Durable SHA-256 fingerprint (survives process restarts): the same alert delivered again.
+            // There is deliberately no "same amount and merchant a moment ago" rule: two cups of tea at the
+            // same stall look exactly like that, and a payment dropped here is lost without a trace. Alerts
+            // that may describe one payment (payment app plus bank) are kept and flagged for the user in
+            // review instead (see PossibleDuplicates).
             if (draft.notificationFingerprint.isNotBlank()) {
-                val existingByFp = transactionDao().findByFingerprint(draft.notificationFingerprint)
+                // A notification the user already deleted stays deleted when the system delivers it again
+                // (for instance after the listener reconnects); pasted text can be added again.
+                val existingByFp = if (draft.paymentAppPackage.isNotBlank()) {
+                    transactionDao().findByFingerprintEvenIfDeleted(draft.notificationFingerprint)
+                } else {
+                    transactionDao().findByFingerprint(draft.notificationFingerprint)
+                }
                 if (existingByFp != null) {
                     return@withTransaction DetectedCaptureResult(DetectedCaptureAction.IGNORED_DUPLICATE, existingByFp)
                 }
-            }
-
-            val windowMs = 120_000L
-            val recentMatch = transactionDao().findRecentDuplicate(
-                amountMinor = draft.amountMinor,
-                currency = draft.currency,
-                merchant = draft.merchant,
-                referenceId = draft.referenceId,
-                minEpochMs = draft.occurredAtEpochMs - windowMs,
-                maxEpochMs = draft.occurredAtEpochMs + windowMs,
-            )
-            if (recentMatch != null) {
-                return@withTransaction DetectedCaptureResult(DetectedCaptureAction.IGNORED_DUPLICATE, recentMatch)
             }
 
             recordTransactionAtomic(draft)
