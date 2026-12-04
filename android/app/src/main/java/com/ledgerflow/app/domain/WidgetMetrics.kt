@@ -56,7 +56,8 @@ object WidgetMetricsCalculator {
 
     /**
      * Liquid cash, debit card, checking, and savings balances converted to [baseCurrency].
-     * Explicitly excludes credit cards, loans, liabilities, and investment accounts.
+     * Explicitly excludes credit cards, loans, liabilities, and investment accounts. Callers pass accounts
+     * already narrowed to those counted in statistics (see StatsScope.accounts).
      */
     fun computeLiquidBalanceMinor(
         accounts: List<AccountEntity>,
@@ -67,7 +68,10 @@ object WidgetMetricsCalculator {
             if (acc.deletedAtEpochMs != null) continue
             if (AccountTypeCatalog.isLiability(acc.accountType)) continue
             if (AccountTypeCatalog.isLongTermAsset(acc.accountType)) continue
-            total += FxConverter.convertMinor(acc.balanceMinor, acc.currency, baseCurrency).coerceAtLeast(0L)
+            // An overdraft facility is credit (counted under debt), not cash.
+            if (AccountTypeCatalog.normalize(acc.accountType) == "OVERDRAFT") continue
+            // Real balance, overdrawn included: a negative checking balance lowers what you can spend.
+            total += FxConverter.convertMinor(acc.balanceMinor, acc.currency, baseCurrency)
         }
         return total
     }

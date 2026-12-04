@@ -20,10 +20,13 @@ data class ParsedQuantityAndUnit(
 object ShoppingUnitCatalog {
     const val UNIT_CUSTOM_SENTINEL = "custom"
 
+    /** Longest list title / item name kept; a pasted paragraph must not become a checklist row. */
+    const val MAX_NAME_LENGTH = 120
+
     val unitGroups: List<ShoppingUnitGroup> = listOf(
         ShoppingUnitGroup("Weight", listOf("kg", "g", "mg")),
         ShoppingUnitGroup("Volume", listOf("litre", "ml")),
-        ShoppingUnitGroup("Count", listOf("piece", "pieces", "dozen")),
+        ShoppingUnitGroup("Count", listOf("piece", "dozen")),
         ShoppingUnitGroup("Packaging", listOf("packet", "pack", "box", "bottle")),
         ShoppingUnitGroup("Length", listOf("metre", "cm")),
         ShoppingUnitGroup("Other", listOf("set", "pair", UNIT_CUSTOM_SENTINEL)),
@@ -40,13 +43,19 @@ object ShoppingUnitCatalog {
             "kgs", "kilo", "kilos", "kilogram", "kilograms", "kg" -> "kg"
             "mgs", "milligram", "milligrams", "mg" -> "mg"
             "milliliter", "milliliters", "millilitre", "millilitres", "ml" -> "ml"
-            "pc", "piece" -> "piece"
-            "pcs", "pieces" -> "pieces"
+            "pc", "pcs", "piece", "pieces" -> "piece"
             "doz", "dz", "dozens", "dozen" -> "dozen"
             "pkt", "pkts", "packet", "packets" -> "packet"
             "pack", "packs" -> "pack"
             "box", "boxes" -> "box"
             "bottle", "bottles" -> "bottle"
+            "jar", "jars" -> "jar"
+            "bag", "bags" -> "bag"
+            "can", "cans" -> "can"
+            "tray", "trays" -> "tray"
+            "sachet", "sachets" -> "sachet"
+            "bunch", "bunches" -> "bunch"
+            "loaf", "loaves" -> "loaf"
             "m", "meter", "meters", "metre", "metres" -> "metre"
             "cm", "cms", "centimeter", "centimeters", "centimetre", "centimetres" -> "cm"
             "set", "sets" -> "set"
@@ -82,17 +91,20 @@ object ShoppingUnitCatalog {
         }
     }
 
+    // Canonical singular -> plural. Units are stored singular and shown as "1 jar" / "3 jars".
+    private val pluralOf = mapOf(
+        "litre" to "litres", "packet" to "packets", "piece" to "pieces", "bottle" to "bottles",
+        "metre" to "metres", "box" to "boxes", "pack" to "packs", "jar" to "jars", "bag" to "bags",
+        "can" to "cans", "tray" to "trays", "sachet" to "sachets", "bunch" to "bunches", "loaf" to "loaves",
+        "set" to "sets", "pair" to "pairs",
+    )
+    private val singularOf = pluralOf.entries.associate { (s, p) -> p to s }
+
     private fun pluralizeIfNeeded(unit: String, value: Double): String {
-        if (value == 1.0) return unit
-        return when (unit.lowercase(Locale.US)) {
-            "litre" -> "litres"
-            "packet" -> "packets"
-            "piece" -> "pieces"
-            "bottle" -> "bottles"
-            "metre" -> "metres"
-            "box" -> "boxes"
-            else -> unit
-        }
+        val lower = unit.lowercase(Locale.US)
+        val singular = singularOf[lower] ?: lower
+        val plural = pluralOf[singular] ?: return unit
+        return if (value == 1.0) singular else plural
     }
 
     /**
@@ -104,10 +116,19 @@ object ShoppingUnitCatalog {
         if (cleaned.isBlank()) {
             return ParsedQuantityAndUnit(quantityValue = null, quantityUnit = "", label = "")
         }
-        val numUnitMatch = Regex("""^(\d+(?:\.\d+)?)\s*(.*)$""").find(cleaned)
+        // "1/2 kg" is half a kilo and "1,000 g" a thousand grams, not "1" plus a unit "/2 kg" or ",000 g".
+        val fraction = Regex("""^(\d+)\s*/\s*(\d+)\s*(.*)$""").find(cleaned)
+        val grouped = Regex("""^(\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*(.*)$""").find(cleaned)
+        val numUnitMatch = fraction ?: grouped ?: Regex("""^(\d+(?:\.\d+)?)\s*(.*)$""").find(cleaned)
         if (numUnitMatch != null) {
-            val value = numUnitMatch.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-            val unitRaw = numUnitMatch.groupValues[2].trim()
+            val value = when {
+                fraction != null -> {
+                    val denominator = fraction.groupValues[2].toDoubleOrNull() ?: 0.0
+                    if (denominator > 0.0) (fraction.groupValues[1].toDoubleOrNull() ?: 0.0) / denominator else null
+                }
+                else -> numUnitMatch.groupValues[1].replace(",", "").toDoubleOrNull()
+            }?.takeIf { it.isFinite() && it > 0.0 }
+            val unitRaw = (if (fraction != null) fraction.groupValues[3] else numUnitMatch.groupValues[2]).trim()
             val normUnit = if (unitRaw.isNotEmpty()) normalizeUnit(unitRaw) else ""
             if (value != null) {
                 return ParsedQuantityAndUnit(
