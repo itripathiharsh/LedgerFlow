@@ -203,6 +203,13 @@ class LedgerSyncRepository(
     private val remote: SupabaseSyncClient = SupabaseSyncClient(),
 ) {
     private val syncMutex = Mutex()
+
+    /**
+     * Runs [block] while no sync is in flight and none can start, so a wipe or restore cannot overlap a
+     * background pull or push. Do not call [syncNow] from inside [block] (the lock is not reentrant).
+     */
+    suspend fun <T> withSyncPaused(block: suspend () -> T): T = syncMutex.withLock { block() }
+
     private val exportJson = Json { prettyPrint = true; encodeDefaults = true }
     private val importJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -882,7 +889,7 @@ class LedgerSyncRepository(
                             unmatchedTransfers++
                             continue
                         }
-                        val ruleMatch = MagicRuleEngine.apply(draft.merchant, draft.note, rules)
+                        val ruleMatch = MagicRuleEngine.apply(draft.merchant, draft.note, rules, categories, draft.txType)
                         // The app's own export already names the category the user chose.
                         val categoryId = when {
                             draft.txType == "TRANSFER" -> null

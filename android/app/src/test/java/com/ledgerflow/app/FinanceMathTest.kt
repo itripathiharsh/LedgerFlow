@@ -109,8 +109,6 @@ class FinanceMathTest {
 
         val miss = MagicRuleEngine.apply("Disabled Store", "", rules)
         assertFalse(miss.matched)
-
-        assertEquals("Trader* Joe* s* groceries*", MagicRuleEngine.sanitizeFtsQuery("Trader Joe's #groceries"))
     }
 
     @Test

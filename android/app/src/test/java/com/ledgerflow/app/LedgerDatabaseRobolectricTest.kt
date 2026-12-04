@@ -77,7 +77,7 @@ class LedgerDatabaseRobolectricTest {
     }
 
     @Test
-    fun atomicRecordAndSoftDelete_updatesBalancesAndSupportsFts4Search() = runTest {
+    fun atomicRecordAndSoftDelete_updatesBalances() = runTest {
         SeedData.ensureMinimalSetup(db, defaultCurrency = "USD", nowMs = 1_700_000_000_000L)
         val wallet = db.accountDao().getAllActive().first()
         db.accountDao().upsert(wallet.copy(balanceMinor = 10_000L))
@@ -104,8 +104,7 @@ class LedgerDatabaseRobolectricTest {
         val afterDebit = db.accountDao().getById(wallet.id)!!
         assertEquals(10_000L - 1250L, afterDebit.balanceMinor)
 
-        val ftsQuery = MagicRuleEngine.sanitizeFtsQuery("Espresso #coffee")
-        val hits = db.transactionDao().searchFts(ftsQuery)
+        val hits = db.transactionDao().getAllActive()
         assertTrue(hits.any { it.id == txId })
 
         db.softDeleteTransactionAtomic(txId, nowMs = 1_700_000_002_000L)
@@ -176,7 +175,7 @@ class LedgerDatabaseRobolectricTest {
     }
 
     @Test
-    fun resetAllDataFresh_clearsUserEntitiesAndRebuildsCleanFts4() = runTest {
+    fun resetAllDataFresh_clearsUserEntitiesAndStartsFresh() = runTest {
         SeedData.ensureMinimalSetup(db, defaultCurrency = "USD", nowMs = 1_700_000_000_000L)
         val customAccId = UUID.randomUUID().toString()
         db.accountDao().upsert(
@@ -227,9 +226,9 @@ class LedgerDatabaseRobolectricTest {
         assertEquals(0, db.plannedPaymentDao().getAllActive().size)
         assertEquals(0, db.holdingDao().getAllActive().size)
         assertEquals(0, db.magicRuleDao().getAllActive().size)
-        assertTrue(db.transactionDao().searchFts("Roastery*").isEmpty())
+        assertTrue(db.transactionDao().getAllIncludingDeleted().isEmpty())
 
-        // Fresh transaction still indexes cleanly in FTS4
+        // A fresh transaction records cleanly after the reset
         val txId = UUID.randomUUID().toString()
         db.recordTransactionAtomic(
             TransactionEntity(
@@ -246,7 +245,7 @@ class LedgerDatabaseRobolectricTest {
             )
         )
         assertEquals(-2_000L, db.accountDao().getById(accounts.first().id)!!.balanceMinor)
-        assertTrue(db.transactionDao().searchFts("Chai*").any { it.id == txId })
+        assertTrue(db.transactionDao().getAllActive().any { it.id == txId })
     }
 
     @Test
@@ -403,6 +402,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_6_7,
                 LedgerDatabase.MIGRATION_7_8,
                 LedgerDatabase.MIGRATION_8_9,
+                LedgerDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
@@ -498,6 +498,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_6_7,
                 LedgerDatabase.MIGRATION_7_8,
                 LedgerDatabase.MIGRATION_8_9,
+                LedgerDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
@@ -670,6 +671,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_6_7,
                 LedgerDatabase.MIGRATION_7_8,
                 LedgerDatabase.MIGRATION_8_9,
+                LedgerDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
@@ -921,6 +923,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_6_7,
                 LedgerDatabase.MIGRATION_7_8,
                 LedgerDatabase.MIGRATION_8_9,
+                LedgerDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
@@ -999,6 +1002,7 @@ class LedgerDatabaseRobolectricTest {
                 LedgerDatabase.MIGRATION_6_7,
                 LedgerDatabase.MIGRATION_7_8,
                 LedgerDatabase.MIGRATION_8_9,
+                LedgerDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
