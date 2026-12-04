@@ -1,6 +1,7 @@
 package com.ledgerflow.app.ui.screens
 
 import androidx.compose.material.icons.outlined.Translate
+import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.ui.components.SwitchRow
 import com.ledgerflow.app.ui.components.Spacing
@@ -454,7 +455,7 @@ fun SettingsScreen(
 
         item {
             val version = tr("LedgerFlow %s (%s)", vm.installedVersionName(), vm.installedVersionCode())
-            if (BuildConfig.SELF_UPDATE) {
+            if (AppUpdateManager.selfUpdateAllowed) {
                 SettingsGroup(tr("About")) {
                     ActionRow(
                         icon = Icons.Outlined.SystemUpdate,

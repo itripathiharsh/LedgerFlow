@@ -96,6 +96,13 @@ class AppUpdateManager(
         const val MIN_BACKGROUND_CHECK_INTERVAL_MS = 30L * 60_000L
         const val UPDATE_NOTIFICATION_ID = 9042
 
+        /** The test ("dev") app never self-updates; unit tests clear this flag to exercise the updater. */
+        @Volatile
+        var devBuildBlocksUpdates: Boolean = BuildConfig.DEV_BUILD
+
+        val selfUpdateAllowed: Boolean
+            get() = BuildConfig.SELF_UPDATE && !devBuildBlocksUpdates
+
         fun installedVersionCode(context: Context): Long {
             val info = getPackageInfoCompat(context, context.packageName, 0)
             return info?.let { PackageInfoCompat.getLongVersionCode(it) } ?: BuildConfig.VERSION_CODE.toLong()
@@ -190,7 +197,7 @@ class AppUpdateManager(
     }
 
     fun loadCachedEligibleManifest(ignoreDismissed: Boolean = false): UpdateManifest? {
-        if (!BuildConfig.SELF_UPDATE) return null
+        if (!selfUpdateAllowed) return null
         val state = vault.read()
         val raw = state.cachedUpdateJson ?: return null
         val manifest = runCatching { json.decodeFromString(UpdateManifest.serializer(), raw) }.getOrNull() ?: return null
@@ -212,7 +219,7 @@ class AppUpdateManager(
 
     suspend fun checkForUpdate(ignoreDismissed: Boolean = false): UpdateCheckOutcome = checkMutex.withLock {
         withContext(Dispatchers.IO) {
-        if (!BuildConfig.SELF_UPDATE) {
+        if (!selfUpdateAllowed) {
             return@withContext UpdateCheckOutcome.UpToDate(
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(),
             )

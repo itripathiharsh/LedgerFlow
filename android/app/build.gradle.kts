@@ -53,6 +53,7 @@ android {
         buildConfigField("String", "FALLBACK_UPDATE_MANIFEST_URL", "\"$fallbackManifestUrl\"")
         buildConfigField("String", "EXPECTED_SIGNING_CERT_SHA256", "\"$expectedSigningCertSha256\"")
         buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerId\"")
+        buildConfigField("boolean", "DEV_BUILD", "false")
         manifestPlaceholders["admobAppId"] = admobAppId
     }
 
@@ -76,6 +77,15 @@ android {
             )
         }
         debug {
+            // Test build installs beside the real app with its own data and never self-updates.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            buildConfigField("boolean", "DEV_BUILD", "true")
+            // Never sync test data into the real backend: sync stays off until DEV_* keys
+            // for a separate Supabase project are put in local.properties.
+            buildConfigField("String", "SUPABASE_URL", "\"${propOrDefault("DEV_SUPABASE_URL", "")}\"")
+            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${propOrDefault("DEV_SUPABASE_PUBLISHABLE_KEY", "")}\"")
+            buildConfigField("String", "RENDER_API_URL", "\"${propOrDefault("DEV_RENDER_API_URL", "")}\"")
             isMinifyEnabled = false
         }
     }

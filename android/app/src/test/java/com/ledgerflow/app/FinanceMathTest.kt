@@ -21,9 +21,11 @@ import com.ledgerflow.app.domain.CalculatorEngine
 import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.FxConverter
+import com.ledgerflow.app.domain.ImportParser
 import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.NotificationParser
+import com.ledgerflow.app.domain.ParsedImportResult
 import com.ledgerflow.app.domain.ReportExporter
 import com.ledgerflow.app.domain.ShoppingUnitCatalog
 import com.ledgerflow.app.domain.SupportedPaymentApps
@@ -812,5 +814,33 @@ class FinanceMathTest {
         val txs = listOf(TransactionEntity("t1", "acc1", null, level4.id, level4.id, "EXPENSE", -35_000L, "INR", null, null, "Uni Portal", "", "", "MANUAL", false, now, now, now))
         val progress = AnalyticsCalculator.computeBudgets(budgets, txs, "INR", 1_700_000_000_000L, 0.5f, cats)
         assertEquals(35_000L, progress.single().spentMinor)
+    }
+
+    @Test
+    fun parsers_doNotEmitGenericTransferAsMerchant() {
+        val notif1 = NotificationParser.parsePaymentNotification(
+            title = "TRANSFER",
+            text = "Rs. 2,000 debited from A/C XX1234",
+            defaultCurrency = "INR",
+        )
+        assertNotNull(notif1)
+        assertNull(notif1!!.merchant)
+
+        val notif2 = NotificationParser.parsePaymentNotification(
+            title = "Bank Transfer",
+            text = "Rs. 500 debited from A/C XX1234",
+            defaultCurrency = "INR",
+        )
+        assertNotNull(notif2)
+        assertNull(notif2!!.merchant)
+
+        val csv = """
+            date,type,category,amount,note
+            2026-11-15,EXPENSE,TRANSFER,-1500.00,Paid Rahul
+        """.trimIndent()
+        val parsed = ImportParser.parseTransactionsCsvOrJson(csv, "INR")
+        assertTrue(parsed is ParsedImportResult.Transactions)
+        val draft = (parsed as ParsedImportResult.Transactions).drafts.single()
+        assertEquals("Paid Rahul", draft.merchant)
     }
 }

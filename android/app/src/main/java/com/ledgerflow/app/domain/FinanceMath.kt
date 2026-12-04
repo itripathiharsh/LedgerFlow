@@ -413,6 +413,8 @@ object NotificationParser {
         "google pay", "google wallet", "phonepe", "paytm", "bhim", "cred",
         "sbi", "hdfc bank", "icici bank", "axis bank", "kotak bank",
         "alert", "notification", "money received", "payment successful", "transaction successful",
+        "money transfer", "bank transfer", "fund transfer", "upi transfer",
+        "imps transfer", "neft transfer", "transfer successful",
     )
 
     enum class NotificationParseKind {
@@ -638,7 +640,7 @@ object NotificationParser {
             .trim()
         if (cleaned.length < 2) return null
         val lower = cleaned.lowercase(Locale.US)
-        if (lower in setOf("your", "a/c", "acct", "account", "upi", "bank", "card", "wallet")) return null
+        if (lower in setOf("your", "a/c", "acct", "account", "upi", "bank", "card", "wallet", "transfer")) return null
         if (genericTitleNoise.any { lower == it }) return null
         return cleaned.take(64)
     }

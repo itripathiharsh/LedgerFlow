@@ -216,6 +216,7 @@ class AppUpdateRobolectricTest {
         @JvmStatic
         @BeforeClass
         fun installTestKeyStoreProvider() {
+            AppUpdateManager.devBuildBlocksUpdates = false
             testKeys.clear()
             if (Security.getProvider("AndroidKeyStore") == null) {
                 Security.insertProviderAt(RobolectricAndroidKeyStoreProvider(testKeys), 1)

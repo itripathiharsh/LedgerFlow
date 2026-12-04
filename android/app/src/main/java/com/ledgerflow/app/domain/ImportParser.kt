@@ -167,7 +167,9 @@ object ImportParser {
 
             val merchant = listOfNotNull(
                 mapping.merchantIdx?.let { cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() } },
-                mapping.categoryIdx?.let { cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() } },
+                mapping.categoryIdx?.let {
+                    cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() && !s.equals("transfer", ignoreCase = true) }
+                },
                 mapping.noteIdx?.let { cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() } },
             ).firstOrNull() ?: "Imported Transaction"
 

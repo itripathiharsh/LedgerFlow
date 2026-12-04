@@ -62,6 +62,7 @@ Install the latest signed release directly on Android (`minSdk 26` / Android 8.0
 LedgerFlow/
 ├── android/                  # Kotlin + Jetpack Compose Android client (Room, WorkManager, Supabase sync, Auto-Updater)
 ├── backend/                  # Express + TypeScript companion API for Render free tier
+├── docs/                     # Landing page (static, no build step); see docs/README.md
 ├── supabase/
 │   └── migrations/           # PostgreSQL schema & RLS policy migrations
 ├── render.yaml               # Render blueprint configuration for backend deployment
