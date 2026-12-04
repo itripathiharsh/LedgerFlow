@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LedgerFlow: Paisa kahan gaya?</title>
+<meta name="description" content="A free Android money tracker that keeps your khata, nudges you like a friend and shows where your money is heading. Works offline. No bank login.">
+<meta name="theme-color" content="#03130E">
+<meta property="og:title" content="LedgerFlow: Paisa kahan gaya?">
+<meta property="og:description" content="Free Android money tracker. Forecast stories, cheeky reminders, bill split with UPI. Works offline.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/styles.css">
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="LedgerFlow, back to top">
+    <svg viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#059669"/><path fill="#fff" d="M34 30h12v36h28v12H34z"/><path fill="#A7F3D0" d="M56 30h18v12H56z"/></svg>
+    <span>LedgerFlow</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#day">Ek din</a>
+    <a href="#nudges">Nudges</a>
+    <a href="#forecast">Forecast</a>
+    <a href="#split">Split</a>
+    <a href="#khata">Privacy</a>
+  </nav>
+  <a class="btn btn-small" href="#download">Download</a>
+  <i class="progress" aria-hidden="true"></i>
+</header>
+
+<main id="main">
+
+<!-- Hero ------------------------------------------------------------------ -->
+<section class="hero" id="top">
+  <div class="floor" aria-hidden="true"></div>
+  <canvas class="flow" id="flow" aria-hidden="true"></canvas>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="kicker"><span class="dot"></span>Free money tracker for Android</p>
+      <h1 aria-label="Paisa kahan gaya?">
+        <span class="h1-line" aria-hidden="true" data-letters>Paisa kahan</span>
+        <span class="h1-line h1-big" aria-hidden="true" data-letters>gaya?</span>
+      </h1>
+      <p class="lede">LedgerFlow keeps your khata, nudges you like a friend, and shows where your money is heading before it gets there.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary magnetic" data-download href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Download APK<small data-meta>v2.2.0 · 7.3 MB</small></span>
+        </a>
+        <a class="btn btn-ghost" href="#day">Ek din dekho</a>
+      </div>
+      <ul class="assure">
+        <li>No bank login</li>
+        <li>No SMS permission</li>
+        <li>Works offline</li>
+      </ul>
+    </div>
+    <div class="hero-stage" id="heroStage">
+      <div class="phone-slot" data-slot="hero">
+        <img src="assets/screens/home.jpg" width="900" height="2000" alt="LedgerFlow home screen showing net worth, forecast stories and payments waiting to be confirmed">
+      </div>
+      <figure class="chip chip-a" data-depth="38">
+        <b>Pakda gaya kharcha 🕵️</b>
+        <span>Kirana store: ₹486. Mera andaza: Groceries. Sahi hai?</span>
+      </figure>
+      <figure class="chip chip-b" data-depth="22">
+        <b>Credit card yaad kar raha hai 💳</b>
+        <span>₹12,480, 2 din mein.</span>
+      </figure>
+      <figure class="chip chip-c" data-depth="54">
+        <b>Month end sorted lag raha hai 😎</b>
+      </figure>
+      <p class="drag-hint" aria-hidden="true">Phone ko pakad ke ghumao</p>
+    </div>
+  </div>
+</section>
+
+<!-- Ticker ---------------------------------------------------------------- -->
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track" id="ticker">
+    <span>Bas ek din, boss ☕</span><b>₹</b>
+    <span>Budget ki dhajjiyan 💥</span><b>₹</b>
+    <span>Paisa aane wala hai! 🤑</span><b>₹</b>
+    <span>Late fee aapka intezaar kar rahi hai 😎</span><b>₹</b>
+    <span>Udhaar wapsi alert 💌</span><b>₹</b>
+    <span>Hafta report: shabaash 👏</span><b>₹</b>
+  </div>
+</div>
+
+<!-- A day ----------------------------------------------------------------- -->
+<section class="day" id="day">
+  <div class="day-sticky">
+    <div class="sky" aria-hidden="true"><i class="sun" id="sun"></i><i class="stars"></i></div>
+    <div class="wrap day-grid">
+      <div class="day-copy">
+        <p class="clock" aria-hidden="true"><span id="clock">9:41</span><small id="ampm">AM</small></p>
+        <div class="steps">
+          <article class="step is-on" data-screen="home" data-hour="9" data-clock="9:41" data-ampm="AM">
+            <h2>Subah, ek nazar.</h2>
+            <p>Net worth, bills that are close, and payments waiting for a yes. One screen, no digging.</p>
+          </article>
+          <article class="step" data-screen="records" data-hour="13" data-clock="1:15" data-ampm="PM">
+            <h2>Dosa khaya? Likh gaya.</h2>
+            <p>Turn on payment detection and alerts from UPI and bank apps become entries. LedgerFlow guesses the category from your past choices. You confirm with one tap.</p>
+          </article>
+          <article class="step" data-screen="split" data-hour="15" data-clock="3:40" data-ampm="PM">
+            <h2>Team lunch, chaar log.</h2>
+            <p>Enter the bill once. Your share counts as spending, and what friends owe is tracked as money coming back.</p>
+          </article>
+          <article class="step" data-screen="upi" data-hour="18" data-clock="6:20" data-ampm="PM">
+            <h2>Paisa wapas, bina sharmaye.</h2>
+            <p>Make a UPI QR for exactly what they owe, or share it with a friendly message. Nothing is marked paid until you say so.</p>
+          </article>
+          <article class="step" data-screen="dates" data-hour="20" data-clock="8:00" data-ampm="PM">
+            <h2>Kal ki last date, aaj.</h2>
+            <p>Card dues, EMIs, premiums, tax and renewals in one list, with a nudge before each one passes.</p>
+          </article>
+          <article class="step" data-screen="forecast" data-hour="23" data-clock="11:00" data-ampm="PM">
+            <h2>Sone se pehle, aage ka scene.</h2>
+            <p>Forecast stories built from your own records show month end and your tightest day. Share one, with amounts hidden.</p>
+          </article>
+        </div>
+        <ol class="rail" aria-label="Times of the day">
+          <li><button type="button" class="is-on" aria-current="step">9:41</button></li>
+          <li><button type="button">1:15</button></li>
+          <li><button type="button">3:40</button></li>
+          <li><button type="button">6:20</button></li>
+          <li><button type="button">8:00</button></li>
+          <li><button type="button">11:00</button></li>
+        </ol>
+      </div>
+      <div class="day-stage">
+        <div class="phone-slot" data-slot="day">
+          <img id="dayImage" src="assets/screens/home.jpg" width="900" height="2000" loading="lazy" alt="LedgerFlow app screen for this time of day">
+        </div>
+        <div class="capture" id="capture" hidden>
+          <b>Pakda gaya kharcha 🕵️</b>
+          <span>Dosa corner: ₹180. Mera andaza: Dining &amp; Coffee. Sahi hai?</span>
+          <div>
+            <button type="button" id="captureYes">Haan, sahi hai</button>
+            <button type="button" id="captureNo">Badlo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Nudges ---------------------------------------------------------------- -->
+<section class="nudges" id="nudges">
+  <div class="wrap nudge-grid">
+    <div class="nudge-copy reveal">
+      <h2 class="title">Notifications jo <em>bank jaisi</em> nahi lagti.</h2>
+      <p class="lede">Choose how it talks to you, then pick a moment. These are the app's own lines, filled with sample amounts.</p>
+      <fieldset class="seg" id="voices">
+        <legend>Voice</legend>
+        <button type="button" data-voice="hinglish" aria-pressed="true">Masti (Hinglish)</button>
+        <button type="button" data-voice="english" aria-pressed="false">Funny English</button>
+        <button type="button" data-voice="hindi" aria-pressed="false" lang="hi">मज़ेदार हिंदी</button>
+        <button type="button" data-voice="plain" aria-pressed="false">Seedha</button>
+      </fieldset>
+      <fieldset class="moments" id="moments">
+        <legend>Moment</legend>
+        <button type="button" data-moment="due">Bill kal hai</button>
+        <button type="button" data-moment="card">Card due</button>
+        <button type="button" data-moment="budget">Budget 80%</button>
+        <button type="button" data-moment="caught">Payment pakda</button>
+        <button type="button" data-moment="week">Hafta report</button>
+        <button type="button" data-moment="owed">Udhaar</button>
+      </fieldset>
+      <p class="fine">At most three a day. Quiet at night. Off until you switch them on.</p>
+    </div>
+    <div class="lock-wrap reveal">
+      <div class="lock" id="lock">
+        <p class="lock-date">Wednesday, 18 November</p>
+        <p class="lock-time">9:41</p>
+        <div class="stack" id="stack" aria-live="polite"></div>
+        <p class="lock-hint">Swipe a card away</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Forecast -------------------------------------------------------------- -->
+<section class="forecast" id="forecast">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <h2 class="title">Aage kya hoga? <em>Abhi dekh lo.</em></h2>
+      <p class="lede">Drag the daily spend and watch the month bend. In the app, this line comes from your own records, your scheduled bills and the monthly patterns it notices.</p>
+    </header>
+    <div class="fc reveal">
+      <div class="fc-read" aria-live="polite">
+        <p class="fc-emoji" id="fcEmoji">😎</p>
+        <p class="fc-headline" id="fcHeadline">Month end sorted lag raha hai</p>
+        <p class="fc-figure" id="fcFigure">₹6,440</p>
+        <p class="fc-note">Expected in hand on 30 November</p>
+        <dl>
+          <div><dt>Tightest day</dt><dd id="fcLow"></dd></div>
+          <div><dt>Goes below zero</dt><dd id="fcZero"></dd></div>
+        </dl>
+      </div>
+      <div class="fc-plot">
+        <div class="fc-chart" id="fcChart"></div>
+        <div class="fc-controls">
+          <label for="spend">Roz ka kharcha <output id="spendOut" for="spend">₹300</output></label>
+          <input type="range" id="spend" min="100" max="1800" step="50" value="300">
+          <div class="fc-toggles">
+            <button type="button" data-extra="trip" aria-pressed="false">Goa tickets ₹6,000 on 25 Nov</button>
+            <button type="button" data-extra="bike" aria-pressed="false">Bike insurance ₹2,340 on 27 Nov</button>
+          </div>
+          <p class="fine">Demo with made-up numbers: ₹11,520 in hand after card dues, electricity on 22 Nov, salary on 1 Dec, rent on 3 Dec.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Split ----------------------------------------------------------------- -->
+<section class="split" id="split">
+  <div class="wrap split-grid">
+    <div class="reveal">
+      <h2 class="title">Bill aaya? <em>Baant do.</em></h2>
+      <p class="lede">Try it here. The app divides to the last paisa, remembers who owes you, and makes the UPI request.</p>
+      <div class="split-form">
+        <label for="bill">Bill amount</label>
+        <div class="money-input"><span>₹</span><input type="number" id="bill" inputmode="decimal" min="1" max="1000000" step="1" value="1640"></div>
+        <div class="presets"><button type="button" data-bill="640">Chai party</button><button type="button" data-bill="1640">Team lunch</button><button type="button" data-bill="4999">Birthday dinner</button></div>
+        <p class="label" id="friendsLabel">Kaun kaun tha?</p>
+        <div class="friends" id="friends" role="group" aria-labelledby="friendsLabel">
+          <button type="button" aria-pressed="true" data-name="Rohan">Rohan</button>
+          <button type="button" aria-pressed="true" data-name="Kabir">Kabir</button>
+          <button type="button" aria-pressed="true" data-name="Priya">Priya</button>
+          <button type="button" aria-pressed="false" data-name="Meera">Meera</button>
+          <button type="button" aria-pressed="false" data-name="Aman">Aman</button>
+        </div>
+        <label class="check"><input type="checkbox" id="me" checked> Main bhi share karunga</label>
+      </div>
+    </div>
+    <div class="plate-wrap reveal">
+      <div class="plate" id="plate"><svg id="pie" viewBox="-110 -110 220 220" role="img" aria-label="Each person's share of the bill"></svg></div>
+      <div class="bubble"><p id="shareText"></p><small>Message the app prepares</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- Screens ring ---------------------------------------------------------- -->
+<section class="screens" id="screens">
+  <header class="section-head wrap reveal">
+    <h2 class="title">Har screen, <em>ghuma ke dekho.</em></h2>
+    <p class="lede">Real screens from the app, with a made-up person's money in them.</p>
+  </header>
+  <div class="ring-stage" id="ringStage" tabindex="0" aria-label="Screen gallery. Drag, or use the left and right arrow keys.">
+    <div class="ring" id="ring">
+      <figure data-caption="Home: net worth, stories and payments to confirm"><img src="assets/screens/home.jpg" alt="Home screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Records: every entry, searchable"><img src="assets/screens/records.jpg" alt="Records screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Spending by category"><img src="assets/screens/spending.jpg" alt="Spending analytics screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Balance over time"><img src="assets/screens/balance.jpg" alt="Balance analytics screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Important dates"><img src="assets/screens/dates.jpg" alt="Important dates screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Forecast story: month end"><img src="assets/screens/forecast.jpg" alt="Forecast story screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Split a bill"><img src="assets/screens/split.jpg" alt="Split a bill screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Ask to pay with a UPI QR (sample ID)"><img src="assets/screens/upi.jpg" alt="UPI request screen with a QR code" loading="lazy" draggable="false"></figure>
+      <figure data-caption="Choose how it talks"><img src="assets/screens/nudges.jpg" alt="Notification settings screen" loading="lazy" draggable="false"></figure>
+      <figure data-caption="हिन्दी में भी"><img src="assets/screens/hindi.jpg" alt="Home screen in Hindi" loading="lazy" draggable="false"></figure>
+    </div>
+  </div>
+  <div class="ring-bar wrap">
+    <button type="button" id="ringPrev" aria-label="Previous screen">←</button>
+    <p id="ringCaption" aria-live="polite">Home: net worth, stories and payments to confirm</p>
+    <button type="button" id="ringNext" aria-label="Next screen">→</button>
+  </div>
+</section>
+
+<!-- Ledger: privacy and everything else ----------------------------------- -->
+<section class="khata" id="khata">
+  <div class="wrap khata-grid">
+    <div class="page reveal">
+      <h2 class="title">Khata aapka. <em>Phone bhi aapka.</em></h2>
+      <ul class="rows promises">
+        <li><b>Your records stay on your phone</b><span>unless you sign in to cloud sync yourself.</span></li>
+        <li><b>No bank login, no SMS or call-log permission</b><span>You add entries, import statements, or let payment alerts suggest them.</span></li>
+        <li><b>Payment detection is your choice</b><span>Alerts are read on the phone and wait for your review.</span></li>
+        <li><b>Backups go to your folder</b><span>Updated after changes, with older copies and an optional password.</span></li>
+        <li><b>Lock it</b><span>PIN, fingerprint or your screen lock. Hide amounts with one tap.</span></li>
+      </ul>
+    </div>
+    <div class="page reveal">
+      <h3>Aur kya milta hai</h3>
+      <table class="bill">
+        <thead><tr><th scope="col">Entry</th><th scope="col">Daam</th></tr></thead>
+        <tbody>
+          <tr data-preview="spending"><td>Budgets, with an alert at 80%</td><td>₹0</td></tr>
+          <tr data-preview="balance"><td>Savings goals and net worth over time</td><td>₹0</td></tr>
+          <tr data-preview="dates"><td>Udhaar, EMIs and scheduled bills</td><td>₹0</td></tr>
+          <tr data-preview="records"><td>Bank statement PDF, CSV and JSON import</td><td>₹0</td></tr>
+          <tr data-preview="home"><td>Four home-screen widgets</td><td>₹0</td></tr>
+          <tr data-preview="records"><td>Shopping lists you can speak into</td><td>₹0</td></tr>
+          <tr data-preview="balance"><td>Investments and many currencies</td><td>₹0</td></tr>
+          <tr data-preview="hindi"><td>Hindi screens (some parts still English)</td><td>₹0</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td>₹0</td></tr></tfoot>
+      </table>
+      <p class="stamp" aria-label="No Pro tier">No Pro tier</p>
+    </div>
+  </div>
+  <div class="peek" id="peek" aria-hidden="true"><img src="assets/screens/spending.jpg" alt="" loading="lazy"></div>
+</section>
+
+<!-- Download -------------------------------------------------------------- -->
+<section class="download" id="download">
+  <div class="wrap download-grid">
+    <div class="reveal">
+      <h2 class="title">Aaj se <em>hisaab shuru.</em></h2>
+      <p class="lede">Free. Android 8.0 and newer. New versions arrive inside the app.</p>
+      <div class="cta-row">
+        <a class="btn btn-dark magnetic" data-download href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Download LedgerFlow<small data-meta>v2.2.0 · 7.3 MB</small></span>
+        </a>
+        <a class="textlink" href="https://github.com/itripathiharsh/LedgerFlow/releases/latest" rel="noopener">All releases</a>
+      </div>
+      <ol class="install">
+        <li><b>Download the APK</b><span>on your Android phone.</span></li>
+        <li><b>Allow the install</b><span>when Android asks about your browser or file manager.</span></li>
+        <li><b>Pick your currency</b><span>and add your first entry. No account needed.</span></li>
+      </ol>
+      <details class="verify">
+        <summary>Check the file is genuine</summary>
+        <p>SHA-256 of the APK:</p>
+        <div class="hash"><code id="sha">f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76</code><button type="button" id="copySha">Copy</button></div>
+        <p>Signing certificate SHA-256:</p>
+        <div class="hash"><code>40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0</code></div>
+      </details>
+    </div>
+    <div class="download-side reveal">
+      <figure class="qr"><img src="assets/qr-download.svg" width="220" height="220" alt="QR code that opens the latest LedgerFlow release page"><figcaption>Computer par ho? Phone se scan karo.</figcaption></figure>
+      <div class="coin-slot" id="coinSlot" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <p class="wordmark" aria-hidden="true">LedgerFlow</p>
+  <div class="wrap foot-row">
+    <p>Screens show made-up data. UPI is used through the apps already on your phone.</p>
+    <p>
+      <a href="https://github.com/itripathiharsh/LedgerFlow" rel="noopener">GitHub</a>
+      <button type="button" id="motionToggle" aria-pressed="true">Animations: on</button>
+    </p>
+  </div>
+</footer>
+
+<div class="motion-offer" id="motionOffer" hidden>
+  <span>Your device asks for less motion.</span>
+  <button type="button" id="motionYes">Play animations</button>
+  <button type="button" id="motionNo">Keep still</button>
+</div>
+
+<script src="js/scene.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
