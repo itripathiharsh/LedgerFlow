@@ -68,7 +68,7 @@ import com.ledgerflow.app.data.local.HoldingEntity
 import com.ledgerflow.app.data.local.LedgerDatabase
 import com.ledgerflow.app.data.local.MagicRuleEntity
 import com.ledgerflow.app.data.local.TransactionEntry
-import com.ledgerflow.app.data.local.recordEnteredTransaction
+import com.ledgerflow.app.data.local.buildEnteredTransaction
 import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.data.local.SavingsGoalEntity
 import com.ledgerflow.app.data.local.ShoppingItemEntity
