@@ -1374,3 +1374,10 @@ due date	देय तारीख
 due dates	देय तारीखें
 holding	निवेश
 holdings	निवेश
+Something went wrong and that could not be completed. Please try again.	कुछ गड़बड़ हो गई और यह काम पूरा नहीं हो सका। कृपया दोबारा कोशिश करें।
+That account was removed. Choose another account	वह खाता हटा दिया गया है। कोई दूसरा खाता चुनें
+This payment was already recorded	यह भुगतान पहले ही दर्ज हो चुका है
+Keep at least one account. Add another before removing this one	कम से कम एक खाता रखें। इसे हटाने से पहले दूसरा खाता जोड़ें
+Repayment recorded. Only %s was still owed, so that is what was applied	भुगतान दर्ज हुआ। केवल %s बाकी था, इसलिए उतना ही लगाया गया
+That account was removed. Choose another account to record the repayment	वह खाता हटा दिया गया है। भुगतान दर्ज करने के लिए कोई दूसरा खाता चुनें
+That account was removed. Choose another account to take the contribution from	वह खाता हटा दिया गया है। योगदान काटने के लिए कोई दूसरा खाता चुनें

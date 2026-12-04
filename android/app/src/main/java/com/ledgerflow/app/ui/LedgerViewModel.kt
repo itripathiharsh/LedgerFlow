@@ -42,7 +42,19 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewModelScope as lifecycleViewModelScope
+import com.ledgerflow.app.data.local.deleteShoppingListAtomic
+import com.ledgerflow.app.data.local.isOnlyActiveAccount
+import com.ledgerflow.app.data.local.recordTransactionWithBillAtomic
+import com.ledgerflow.app.data.local.savePlannedPaymentAtomic
+import com.ledgerflow.app.data.local.softDeleteDebtAtomic
+import com.ledgerflow.app.data.local.softDeleteSavingsGoalAtomic
+import com.ledgerflow.app.data.local.updateAccountAtomic
+import com.ledgerflow.app.data.local.updatePlannedPaymentAtomic
+import com.ledgerflow.app.data.local.updateSavingsGoalFieldsAtomic
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.shareIn
 import com.ledgerflow.app.LedgerFlowApplication
 import com.ledgerflow.app.data.local.AccountDeletionImpact
 import com.ledgerflow.app.data.local.AccountEntity
@@ -108,6 +120,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val remote = app.remoteClient
     private val repo = app.syncRepository
     private val updater = app.updateManager
+
+    /**
+     * Every `viewModelScope.launch` in this class resolves to THIS member (a member wins over the
+     * lifecycle extension of the same name), so a failing database write anywhere shows a message
+     * instead of crashing the app. See [withUiErrorHandler].
+     */
+    private val viewModelScope: CoroutineScope
+        get() = lifecycleViewModelScope.withUiErrorHandler { error ->
+            android.util.Log.e("LedgerViewModel", "Background action failed", error)
+            _statusMessage.value = tr("Something went wrong and that could not be completed. Please try again.")
+        }
+
+    /** Keeps a double tap from running the same action twice at once (see [ActionGuard]). */
+    private val actionGuard = ActionGuard()
 
     private val _vaultState = MutableStateFlow(vault.read())
     val vaultState: StateFlow<VaultSessionState> = _vaultState.asStateFlow()
@@ -237,20 +263,35 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val isOnline: StateFlow<Boolean> = NetworkMonitor.observeOnline(app)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NetworkMonitor.isOnline(app))
 
+    // One Room observer per table, shared by every flow below that needs it. Each used to open its own,
+    // so every transaction write re-ran and re-materialised the whole table four times over.
+    private fun <T> shared(source: kotlinx.coroutines.flow.Flow<List<T>>) =
+        source.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val sharedTransactions = shared(db.transactionDao().observeActive())
+    private val sharedPlanned = shared(db.plannedPaymentDao().observeActive())
+    private val sharedReminders = shared(db.reminderDao().observeActive())
+    private val sharedDebts = shared(db.debtDao().observeActive())
+    private val sharedGoals = shared(db.savingsGoalDao().observeActive())
+    private val sharedBudgets = shared(db.budgetDao().observeActive())
+    private val sharedAccountsAll = shared(db.accountDao().observeAllIncludingDeleted())
+    private val sharedCategories = shared(db.categoryDao().observeActive())
+    private val sharedRules = shared(db.magicRuleDao().observeActive())
+
     val accounts: StateFlow<List<AccountEntity>> = db.accountDao().observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** For naming the account on a record whose account has since been removed. */
-    val accountsIncludingDeleted: StateFlow<List<AccountEntity>> = db.accountDao().observeAllIncludingDeleted()
+    val accountsIncludingDeleted: StateFlow<List<AccountEntity>> = sharedAccountsAll
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val categories: StateFlow<List<CategoryEntity>> = db.categoryDao().observeActive()
+    val categories: StateFlow<List<CategoryEntity>> = sharedCategories
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val categoriesIncludingDeleted: StateFlow<List<CategoryEntity>> = db.categoryDao().observeAllIncludingDeleted()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val allTransactions: StateFlow<List<TransactionEntity>> = db.transactionDao().observeActive()
+    val allTransactions: StateFlow<List<TransactionEntity>> = sharedTransactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val pendingReviewTransactions: StateFlow<List<TransactionEntity>> = db.transactionDao().observePendingReview()
@@ -258,7 +299,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     val filteredTransactions: StateFlow<List<TransactionEntity>> = combine(
         combine(
-            db.transactionDao().observeActive(),
+            sharedTransactions,
             _searchQuery,
             db.categoryDao().observeAllIncludingDeleted(),
         ) { rows, query, cats ->
@@ -291,22 +332,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val budgets: StateFlow<List<BudgetEntity>> = db.budgetDao().observeActive()
+    val budgets: StateFlow<List<BudgetEntity>> = sharedBudgets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val plannedPayments: StateFlow<List<PlannedPaymentEntity>> = db.plannedPaymentDao().observeActive()
+    val plannedPayments: StateFlow<List<PlannedPaymentEntity>> = sharedPlanned
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val holdings: StateFlow<List<HoldingEntity>> = db.holdingDao().observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val magicRules: StateFlow<List<MagicRuleEntity>> = db.magicRuleDao().observeActive()
+    val magicRules: StateFlow<List<MagicRuleEntity>> = sharedRules
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val debts: StateFlow<List<DebtEntity>> = db.debtDao().observeActive()
+    val debts: StateFlow<List<DebtEntity>> = sharedDebts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val savingsGoals: StateFlow<List<SavingsGoalEntity>> = db.savingsGoalDao().observeActive()
+    val savingsGoals: StateFlow<List<SavingsGoalEntity>> = sharedGoals
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val shoppingLists: StateFlow<List<ShoppingListEntity>> = db.shoppingListDao().observeActive()
@@ -320,14 +361,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     /** Moved forward whenever the app comes to the front, so "in 3 days" stays true. */
     private val clock = MutableStateFlow(System.currentTimeMillis())
 
-    val reminders: StateFlow<List<ReminderEntity>> = db.reminderDao().observeActive()
+    val reminders: StateFlow<List<ReminderEntity>> = sharedReminders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val dueItems: StateFlow<List<DueItem>> = combine(
-        combine(db.plannedPaymentDao().observeActive(), db.reminderDao().observeActive(), clock, ::Triple),
-        db.debtDao().observeActive(),
-        db.savingsGoalDao().observeActive(),
-        db.accountDao().observeAllIncludingDeleted(),
+        combine(sharedPlanned, sharedReminders, clock, ::Triple),
+        sharedDebts,
+        sharedGoals,
+        sharedAccountsAll,
     ) { (planned, reminderRows, now), debtRows, goals, accountRows ->
         DueDates.collect(now, planned, reminderRows, debtRows, goals, accountRows)
     }.flowOn(Dispatchers.Default)
@@ -372,9 +413,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Looks ahead from the current records; recalculated when any of them changes. */
     val forecast: StateFlow<Forecast?> = combine(
-        combine(db.accountDao().observeAllIncludingDeleted(), db.transactionDao().observeActive(), clock, ::Triple),
-        combine(db.plannedPaymentDao().observeActive(), db.reminderDao().observeActive(), db.debtDao().observeActive(), ::Triple),
-        combine(db.savingsGoalDao().observeActive(), db.budgetDao().observeActive(), ::Pair),
+        combine(sharedAccountsAll, sharedTransactions, clock, ::Triple),
+        combine(sharedPlanned, sharedReminders, sharedDebts, ::Triple),
+        combine(sharedGoals, sharedBudgets, ::Pair),
         db.categoryDao().observeAllIncludingDeleted(),
         // Only the currency matters here; other settings changing must not recalculate.
         _vaultState.map { it.baseCurrency }.distinctUntilChanged(),
@@ -433,9 +474,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Learns from the user's confirmed records; rebuilt when they, the categories or rules change. */
     val categorySuggester: StateFlow<CategorySuggester?> = combine(
-        db.transactionDao().observeActive(),
-        db.categoryDao().observeActive(),
-        db.magicRuleDao().observeActive(),
+        sharedTransactions,
+        sharedCategories,
+        sharedRules,
     ) { rows, cats, rules -> CategorySuggester(rows, cats, rules) as CategorySuggester? }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -469,17 +510,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    val pendingSyncCount: StateFlow<Int> = combine(
-        accounts,
-        allTransactions,
-        budgets,
-        plannedPayments,
-        holdings,
-    ) { acc, txs, bdg, pln, hld ->
-        acc.count { it.pendingSync } + txs.count {
-            it.pendingSync && it.reviewStatus != TransactionEntity.STATUS_PENDING_REVIEW && it.accountId.isNotBlank()
-        } + bdg.count { it.pendingSync } + pln.count { it.pendingSync } + hld.count { it.pendingSync }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    /** Rows waiting to upload, deleted ones included (they must reach the cloud too). Counted in SQL. */
+    val pendingSyncCount: StateFlow<Int> = db.syncStatusDao().observePendingUploadCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         val currentVault = _vaultState.value
@@ -738,7 +771,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             val rules = db.magicRuleDao().getAllActive()
-            val ruleMatch = MagicRuleEngine.apply(cleanMerchant, note, rules)
+            // A rule only files under a category that still exists and fits this kind of entry.
+            val ruleMatch = MagicRuleEngine.apply(cleanMerchant, note, rules, db.categoryDao().getAllActive(), txType)
+            val activeAccountIds = db.accountDao().getAllActive().map { it.id }.toSet()
+            if (accountId !in activeAccountIds || (txType == "TRANSFER" && transferAccountId !in activeAccountIds)) {
+                _statusMessage.value = tr("That account was removed. Choose another account")
+                return@launch
+            }
             val cleanExtraIds = selectedCategoryIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             val primaryFromList = cleanExtraIds.firstOrNull()
             val effectiveCategoryId = manualCategoryId ?: primaryFromList ?: ruleMatch.categoryId ?: fallbackCategoryId
@@ -765,7 +804,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 accountId = accountId,
                 transferAccountId = if (txType == "TRANSFER") transferAccountId else null,
                 categoryId = effectiveCategoryId,
-                categoryIdsCsv = if (allCategoryIds.size > 1) allCategoryIds.joinToString(",") else "",
+                // Same convention as split bills, shopping and imports: the list always names every category, even one.
+                categoryIdsCsv = allCategoryIds.joinToString(","),
                 txType = txType,
                 amountMinor = signedMinor,
                 currency = currency,
@@ -781,32 +821,32 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 updatedAtEpochMs = now,
                 pendingSync = true,
             )
-            db.recordTransactionAtomic(tx)
-
-            if (recurringMonthly && txType != "TRANSFER") {
+            // The entry and the recurring bill made from it are saved together or not at all.
+            val recurringBill = if (recurringMonthly && txType != "TRANSFER") {
                 // The next bill is the first monthly occurrence after both the entry and today.
                 val anchor = AnalyticsCalculator.dayOfMonth(tx.occurredAtEpochMs)
                 var nextDue = LedgerDatabase.advanceDueDateEpochMs(tx.occurredAtEpochMs, "MONTHLY", anchor)
                 while (nextDue <= now) nextDue = LedgerDatabase.advanceDueDateEpochMs(nextDue, "MONTHLY", anchor)
-                db.plannedPaymentDao().upsert(
-                    PlannedPaymentEntity(
-                        id = UUID.randomUUID().toString(),
-                        accountId = accountId,
-                        categoryId = effectiveCategoryId,
-                        title = cleanMerchant,
-                        amountMinor = abs(magnitudeMinor),
-                        currency = currency,
-                        txType = txType,
-                        cadence = "MONTHLY",
-                        nextDueAtEpochMs = nextDue,
-                        anchorDay = anchor,
-                        autoPay = false,
-                        createdAtEpochMs = now,
-                        updatedAtEpochMs = now,
-                        pendingSync = true,
-                    )
+                PlannedPaymentEntity(
+                    id = UUID.randomUUID().toString(),
+                    accountId = accountId,
+                    categoryId = effectiveCategoryId,
+                    title = cleanMerchant,
+                    amountMinor = abs(magnitudeMinor),
+                    currency = currency,
+                    txType = txType,
+                    cadence = "MONTHLY",
+                    nextDueAtEpochMs = nextDue,
+                    anchorDay = anchor,
+                    autoPay = false,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now,
+                    pendingSync = true,
                 )
+            } else {
+                null
             }
+            db.recordTransactionWithBillAtomic(tx, recurringBill)
 
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Saved")
@@ -935,7 +975,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 ),
                 now,
             ).isNotEmpty()
-            db.plannedPaymentDao().upsert(
+            db.savePlannedPaymentAtomic(
                 PlannedPaymentEntity(
                     id = plannedId,
                     accountId = resolvedAccountId,
@@ -951,47 +991,61 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                     pendingSync = true,
-                )
+                ),
+                postDueAutoPayNowMs = if (!alreadyMissed && autoPay && dueAt <= now) now else null,
             )
-            if (alreadyMissed) {
-                askAboutDuePayments(plannedId, enable = true)
-            } else if (autoPay && dueAt <= now) {
-                db.processDueAutoPayPlannedPayments(now)
-            }
+            if (alreadyMissed) askAboutDuePayments(plannedId, enable = true)
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = if (normType == "INCOME") tr("Scheduled income added") else tr("Planned payment added")
         }
     }
 
-    fun payPlannedNow(plannedId: String) {
+    /**
+     * [expectedDueAtEpochMs] is the due date the screen showed. A second tap (or another phone) that
+     * finds the bill already moved on does nothing, instead of posting the following occurrence.
+     */
+    fun payPlannedNow(plannedId: String, expectedDueAtEpochMs: Long? = null) {
         viewModelScope.launch {
-            val bill = db.plannedPaymentDao().getById(plannedId) ?: return@launch
-            if (bill.accountId.isNullOrBlank()) {
-                // Money is never taken from an account the user did not choose.
-                _statusMessage.value = tr("Choose an account for this bill first")
-                return@launch
-            }
-            val recorded = db.executePlannedPaymentAtomic(plannedId, null)
-            if (recorded) {
-                SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = tr("Planned payment recorded")
-            } else {
-                val linked = db.plannedPaymentDao().getById(plannedId)?.accountId
-                    ?.let { db.accountDao().getById(it) }
-                _statusMessage.value = if (linked?.deletedAtEpochMs != null) {
-                    tr("\"%s\" was removed. Choose another account for this bill", linked.name)
-                } else {
-                    tr("Add an active account first to record planned payments")
+            actionGuard.runOnce("planned:$plannedId", cooldownMs = 800L) {
+                val bill = db.plannedPaymentDao().getById(plannedId) ?: return@runOnce
+                if (expectedDueAtEpochMs != null && bill.nextDueAtEpochMs != expectedDueAtEpochMs) return@runOnce
+                if (bill.accountId.isNullOrBlank()) {
+                    // Money is never taken from an account the user did not choose.
+                    _statusMessage.value = tr("Choose an account for this bill first")
+                    return@runOnce
+                }
+                when (db.payPlannedAtomic(plannedId, null, expectedDueAtEpochMs)) {
+                    LedgerDatabase.PlannedPayResult.RECORDED -> {
+                        SyncWorker.enqueueWhenOnline(app)
+                        _statusMessage.value = tr("Planned payment recorded")
+                    }
+                    LedgerDatabase.PlannedPayResult.ALREADY_RECORDED -> {
+                        // Another phone had already posted this one; the bill only moved on.
+                        SyncWorker.enqueueWhenOnline(app)
+                        _statusMessage.value = tr("This payment was already recorded")
+                    }
+                    LedgerDatabase.PlannedPayResult.STALE, LedgerDatabase.PlannedPayResult.MISSING -> Unit
+                    LedgerDatabase.PlannedPayResult.NO_ACTIVE_ACCOUNT -> {
+                        val linked = db.plannedPaymentDao().getById(plannedId)?.accountId
+                            ?.let { db.accountDao().getById(it) }
+                        _statusMessage.value = if (linked?.deletedAtEpochMs != null) {
+                            tr("\"%s\" was removed. Choose another account for this bill", linked.name)
+                        } else {
+                            tr("Add an active account first to record planned payments")
+                        }
+                    }
                 }
             }
         }
     }
 
-    fun skipPlannedPayment(plannedId: String) {
+    fun skipPlannedPayment(plannedId: String, expectedDueAtEpochMs: Long? = null) {
         viewModelScope.launch {
-            if (db.skipPlannedPaymentAtomic(plannedId)) {
-                SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = tr("Skipped to next due date")
+            actionGuard.runOnce("planned:$plannedId", cooldownMs = 800L) {
+                if (db.skipPlannedPaymentAtomic(plannedId, expectedDueAtEpochMs = expectedDueAtEpochMs)) {
+                    SyncWorker.enqueueWhenOnline(app)
+                    _statusMessage.value = tr("Skipped to next due date")
+                }
             }
         }
     }
@@ -1011,13 +1065,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 askAboutDuePayments(plannedId, enable = true)
                 return@launch
             }
-            db.plannedPaymentDao().upsert(
-                existing.copy(
-                    autoPay = enabled,
-                    updatedAtEpochMs = now,
-                    pendingSync = true,
-                )
-            )
+            // Changes only the switch, on the bill as it is now (auto-pay may have moved its due date).
+            db.updatePlannedPaymentAtomic(plannedId, now) { it.copy(autoPay = enabled) } ?: return@launch
             if (enabled && existing.nextDueAtEpochMs <= now) {
                 db.processDueAutoPayPlannedPayments(now)
             }
@@ -1080,16 +1129,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun updateAccountCreditLimit(accountId: String, creditLimitMinor: Long) {
         val safeLimit = creditLimitMinor.coerceAtLeast(0L)
         viewModelScope.launch {
-            val existing = db.accountDao().getById(accountId) ?: return@launch
-            if (existing.deletedAtEpochMs != null) return@launch
-            val now = System.currentTimeMillis()
-            db.accountDao().upsert(
-                existing.copy(
-                    creditLimitMinor = safeLimit,
-                    updatedAtEpochMs = now,
-                    pendingSync = true,
-                )
-            )
+            // Read and write happen in one transaction; the balance is never written from here.
+            val existing = db.updateAccountAtomic(accountId) { it.copy(creditLimitMinor = safeLimit) } ?: return@launch
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Credit limit updated for \"%s\"", existing.name)
         }
@@ -1109,29 +1150,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val existing = db.accountDao().getById(accountId) ?: return@launch
-            if (existing.deletedAtEpochMs != null) return@launch
-            val normType = AccountTypeCatalog.normalize(existing.accountType)
-            val cleanLastFour = if (AccountTypeCatalog.supportsLastFour(normType)) {
-                lastFour.filter(Char::isDigit).take(4)
-            } else {
-                ""
-            }
-            val safeLimit = if (AccountTypeCatalog.hasCreditLimit(normType)) creditLimitMinor.coerceAtLeast(0L) else 0L
-            val now = System.currentTimeMillis()
-            db.accountDao().upsert(
+            val saved = db.updateAccountAtomic(accountId) { existing ->
+                val normType = AccountTypeCatalog.normalize(existing.accountType)
+                val cleanLastFour = if (AccountTypeCatalog.supportsLastFour(normType)) {
+                    lastFour.filter(Char::isDigit).take(4)
+                } else {
+                    ""
+                }
+                val safeLimit = if (AccountTypeCatalog.hasCreditLimit(normType)) creditLimitMinor.coerceAtLeast(0L) else 0L
                 existing.copy(
                     name = cleanName,
                     institution = if (normType == "CASH") "" else institution.trim(),
                     lastFour = cleanLastFour,
                     creditLimitMinor = safeLimit,
                     excludeFromStats = excludeFromStats,
-                    updatedAtEpochMs = now,
-                    pendingSync = true,
                 )
-            )
+            } ?: return@launch
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = tr("Account \"%s\" updated", cleanName)
+            _statusMessage.value = tr("Account \"%s\" updated", saved.name)
         }
     }
 
@@ -1346,15 +1382,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     /** Whether an account is counted in analytics, reports and spending summaries. */
     fun setAccountExcludedFromStats(accountId: String, excluded: Boolean) {
         viewModelScope.launch {
-            val existing = db.accountDao().getById(accountId) ?: return@launch
-            if (existing.deletedAtEpochMs != null || existing.excludeFromStats == excluded) return@launch
-            db.accountDao().upsert(
-                existing.copy(
-                    excludeFromStats = excluded,
-                    updatedAtEpochMs = System.currentTimeMillis(),
-                    pendingSync = true,
-                )
-            )
+            val existing = db.updateAccountAtomic(accountId) { it.copy(excludeFromStats = excluded) } ?: return@launch
             SyncWorker.enqueueWhenOnline(app)
             com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
             _statusMessage.value = if (excluded) {
@@ -1372,6 +1400,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteAccount(accountId: String, moveToAccountId: String?) {
         viewModelScope.launch {
             val acc = db.accountDao().getById(accountId) ?: return@launch
+            if (db.isOnlyActiveAccount(accountId)) {
+                // With no account left there is nowhere to record anything and bills cannot be paid.
+                _statusMessage.value = tr("Keep at least one account. Add another before removing this one")
+                return@launch
+            }
             if (db.deleteAccountAtomic(accountId, moveToAccountId)) {
                 SyncWorker.enqueueWhenOnline(app)
                 val target = moveToAccountId?.let { db.accountDao().getById(it)?.name }
@@ -1387,12 +1420,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     /** Points a bill whose account was removed at another one. */
     fun assignPlannedAccount(plannedId: String, accountId: String) {
         viewModelScope.launch {
-            val existing = db.plannedPaymentDao().getById(plannedId) ?: return@launch
-            if (existing.deletedAtEpochMs != null) return@launch
-            val now = System.currentTimeMillis()
-            db.plannedPaymentDao().upsert(
-                existing.copy(accountId = accountId, updatedAtEpochMs = now, pendingSync = true)
-            )
+            db.updatePlannedPaymentAtomic(plannedId) { it.copy(accountId = accountId) } ?: return@launch
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Account changed")
         }
@@ -1611,22 +1639,29 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val ok = db.recordDebtRepaymentAtomic(
+            val outcome = db.repayDebtAtomic(
                 debtId = debtId,
                 amountMinor = amountMinor,
                 accountId = accountId,
                 recordTransaction = recordTransaction,
             )
-            if (ok) {
-                SyncWorker.enqueueWhenOnline(app)
-                val updated = db.debtDao().getById(debtId)
-                _statusMessage.value = if (updated?.status == "CLOSED") {
-                    tr("Debt settled and moved to Closed")
-                } else {
-                    tr("Repayment recorded")
+            when (outcome.status) {
+                LedgerDatabase.RepaymentStatus.RECORDED -> {
+                    SyncWorker.enqueueWhenOnline(app)
+                    val updated = db.debtDao().getById(debtId)
+                    _statusMessage.value = when {
+                        outcome.cappedToRemaining -> tr(
+                            "Repayment recorded. Only %s was still owed, so that is what was applied",
+                            MoneyFormatter.formatMinor(outcome.appliedMinor, updated?.currency ?: _vaultState.value.baseCurrency),
+                        )
+                        updated?.status == "CLOSED" -> tr("Debt settled and moved to Closed")
+                        else -> tr("Repayment recorded")
+                    }
                 }
-            } else {
-                _statusMessage.value = tr("Unable to record repayment")
+                // Nothing was changed: the money did not move, so nothing is claimed.
+                LedgerDatabase.RepaymentStatus.NO_ACTIVE_ACCOUNT ->
+                    _statusMessage.value = tr("That account was removed. Choose another account to record the repayment")
+                else -> _statusMessage.value = tr("Unable to record repayment")
             }
         }
     }
@@ -1664,9 +1699,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteDebt(debtId: String) {
         viewModelScope.launch {
-            val existing = db.debtDao().getById(debtId) ?: return@launch
-            val now = System.currentTimeMillis()
-            db.debtDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
+            if (!db.softDeleteDebtAtomic(debtId)) return@launch
+            SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Debt deleted")
         }
     }
@@ -1772,50 +1806,50 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val ok = db.addGoalContributionAtomic(
+            val status = db.contributeToGoalAtomic(
                 goalId = goalId,
                 amountMinor = amountMinor,
                 accountId = accountId,
                 deductFromAccount = deductFromAccount,
             )
-            if (ok) {
-                if (deductFromAccount && accountId != null) SyncWorker.enqueueWhenOnline(app)
-                val updated = db.savingsGoalDao().getById(goalId)
-                _statusMessage.value = if (updated?.status == "REACHED") {
-                    tr("Goal reached!")
-                } else {
-                    tr("Contribution added to goal")
+            when (status) {
+                LedgerDatabase.GoalContributionStatus.ADDED -> {
+                    // A deduction is a ledger record, and ledger records are what sync carries.
+                    if (deductFromAccount) SyncWorker.enqueueWhenOnline(app)
+                    val updated = db.savingsGoalDao().getById(goalId)
+                    _statusMessage.value = if (updated?.status == "REACHED") {
+                        tr("Goal reached!")
+                    } else {
+                        tr("Contribution added to goal")
+                    }
                 }
+                // Nothing was changed: no money moved, so nothing is claimed.
+                LedgerDatabase.GoalContributionStatus.NO_ACTIVE_ACCOUNT ->
+                    _statusMessage.value = tr("That account was removed. Choose another account to take the contribution from")
+                else -> Unit
             }
         }
     }
 
     fun setGoalPaused(goalId: String, paused: Boolean) {
         viewModelScope.launch {
-            val existing = db.savingsGoalDao().getById(goalId) ?: return@launch
-            if (existing.deletedAtEpochMs != null) return@launch
-            val now = System.currentTimeMillis()
-            val nextStatus = when {
-                existing.savedAmountMinor >= existing.targetAmountMinor -> "REACHED"
-                paused -> "PAUSED"
-                else -> "ACTIVE"
-            }
-            db.savingsGoalDao().upsert(
+            // Decided on the goal as it is now, so a contribution landing meanwhile is not undone.
+            val saved = db.updateSavingsGoalFieldsAtomic(goalId) { existing ->
                 existing.copy(
-                    status = nextStatus,
-                    updatedAtEpochMs = now,
-                    pendingSync = true,
+                    status = when {
+                        existing.savedAmountMinor >= existing.targetAmountMinor -> "REACHED"
+                        paused -> "PAUSED"
+                        else -> "ACTIVE"
+                    }
                 )
-            )
-            _statusMessage.value = if (nextStatus == "PAUSED") tr("Goal paused") else tr("Goal resumed")
+            } ?: return@launch
+            _statusMessage.value = if (saved.status == "PAUSED") tr("Goal paused") else tr("Goal resumed")
         }
     }
 
     fun deleteSavingsGoal(goalId: String) {
         viewModelScope.launch {
-            val existing = db.savingsGoalDao().getById(goalId) ?: return@launch
-            val now = System.currentTimeMillis()
-            db.savingsGoalDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
+            if (!db.softDeleteSavingsGoalAtomic(goalId)) return@launch
             _statusMessage.value = tr("Goal deleted")
         }
     }
@@ -1852,15 +1886,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteShoppingList(listId: String) {
         viewModelScope.launch {
-            val existing = db.shoppingListDao().getById(listId) ?: return@launch
-            val now = System.currentTimeMillis()
-            db.shoppingListDao().upsert(existing.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true))
-            val items = db.shoppingItemDao().getActiveForList(listId)
-            if (items.isNotEmpty()) {
-                db.shoppingItemDao().upsertAll(
-                    items.map { it.copy(deletedAtEpochMs = now, updatedAtEpochMs = now, pendingSync = true) }
-                )
-            }
+            if (!db.deleteShoppingListAtomic(listId)) return@launch
             _statusMessage.value = tr("Checklist deleted")
         }
     }
@@ -2614,12 +2640,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             // After a full reset, new entries must not quietly overwrite the backup of the old ones.
             if (everything && state.autoBackupFolder.isNotBlank()) turnOffBackup()
             val reachCloud = linked && (deleteFromCloud || !everything)
-            val result = db.clearSelectedDataAtomic(
-                sections = sections,
-                zeroKeptAccountBalances = zeroKeptAccountBalances,
-                defaultCurrency = baseCur,
-                keepDeletionMarkers = reachCloud,
-            )
+            // Waits for a sync already in flight and keeps a new one out while rows are wiped, so a background
+            // pull cannot bring rows back (or a push carry half a wipe) between the wipe and its tombstones.
+            val result = repo.withSyncPaused {
+                db.clearSelectedDataAtomic(
+                    sections = sections,
+                    zeroKeptAccountBalances = zeroKeptAccountBalances,
+                    defaultCurrency = baseCur,
+                    keepDeletionMarkers = reachCloud,
+                )
+            }
             val cloudOutcome = if (reachCloud) repo.syncNow() else null
             if (result.fullReset) {
                 val cloudDone = !reachCloud || cloudOutcome is SyncOutcome.Success
