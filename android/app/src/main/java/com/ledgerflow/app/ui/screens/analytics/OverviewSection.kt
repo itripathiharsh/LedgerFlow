@@ -116,7 +116,7 @@ fun LazyListScope.overviewSection(bundle: AnalyticsBundle, money: Money, onOpen:
                             value = money.of(item.amountMinor),
                             ratio = item.ratio,
                             color = LedgerThemeColors.chartSeries[index % LedgerThemeColors.chartSeries.size],
-                            detail = "${(item.ratio * 100f).toInt()}%",
+                            detail = "${Math.round(item.ratio * 100f)}%",
                         )
                     }
                     TextButton(onClick = { onOpen(AnalyticsTab.SPENDING) }, modifier = Modifier.fillMaxWidth()) {
