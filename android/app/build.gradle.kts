@@ -116,6 +116,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // The suite now runs 400+ Robolectric tests in one JVM; the 512 MB default heap runs out and kills the executor.
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     packaging {

@@ -57,6 +57,8 @@ class UpdateInstallStatusReceiver : BroadcastReceiver() {
     }
 }
 
+// Guarded by Notifier.canPost (POST_NOTIFICATIONS on 33+, channel and app-level switches); lint cannot see through it.
+@android.annotation.SuppressLint("MissingPermission")
 private fun postConfirmInstallNotification(context: Context, confirmIntent: Intent) {
     if (!Notifier.canPost(context)) return
     runCatching {
