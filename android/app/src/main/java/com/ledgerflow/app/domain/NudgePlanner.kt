@@ -47,6 +47,8 @@ data class NudgeInput(
     val zone: ZoneId = ZoneId.systemDefault(),
     /** Channels switched off in Android: nothing is planned for them, so they never use up a daily slot. */
     val mutedChannels: Set<NudgeChannel> = emptySet(),
+    /** When the user last had the app open, or null if unknown. */
+    val lastOpenedAtMs: Long? = null,
 )
 
 /**
@@ -78,6 +80,10 @@ object NudgePlanner {
     /** The "stopped adding records" nudge goes with the first run outside quiet hours from this hour on. */
     private const val IDLE_FROM_HOUR = 17
     private const val MAX_NOTICE_DAYS = 60
+    /** The come-back nudge goes out from midday, outside quiet hours. */
+    private const val COMEBACK_FROM_HOUR = 12
+    private const val COMEBACK_EVERY_DAYS = 2
+    private const val COMEBACK_WEEKLY_AFTER_DAYS = 14
 
     fun isQuiet(hour: Int, prefs: NudgePrefs): Boolean {
         val start = prefs.quietStartHour
@@ -153,8 +159,22 @@ object NudgePlanner {
             )
         }
 
+        // Not opened for a couple of days: a gentle nudge every two days, then weekly after two weeks away.
+        val opened = input.lastOpenedAtMs
+        var comeback = false
+        if (prefs.idle && opened != null && local.hour >= COMEBACK_FROM_HOUR) {
+            val away = DueDates.daysBetween(opened, input.nowMs, input.zone)
+            if (away >= COMEBACK_EVERY_DAYS) {
+                val weekly = away >= COMEBACK_WEEKLY_AFTER_DAYS
+                val slot = today.toEpochDay() / (if (weekly) 7 else COMEBACK_EVERY_DAYS)
+                found += PlannedNudge("comeback:${if (weekly) "w" else "d"}$slot", Moment.COMEBACK, NudgeChannel.DIGEST, "home", 85, count = away, daysLeft = away)
+                comeback = true
+            }
+        }
+
         val lastEntry = input.lastEntryAtMs
-        if (prefs.idle && lastEntry != null && local.hour >= IDLE_FROM_HOUR) {
+        // One "you have been away" message a day is enough: the come-back nudge covers this one.
+        if (prefs.idle && !comeback && lastEntry != null && local.hour >= IDLE_FROM_HOUR) {
             val days = DueDates.daysBetween(lastEntry, input.nowMs, input.zone)
             if (days >= 3) {
                 val since = Instant.ofEpochMilli(lastEntry).atZone(input.zone).toLocalDate()

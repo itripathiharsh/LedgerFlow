@@ -61,10 +61,10 @@ object AdMobGate {
     private var consentDeclined = false
 
     fun isConfiguredAdUnit(): Boolean {
-        val unitId = BuildConfig.ADMOB_BANNER_UNIT_ID.trim()
-        if (unitId.isBlank()) return false
-        if (!BuildConfig.DEBUG && unitId.startsWith(SAMPLE_TEST_PREFIX)) return false
-        return true
+        // Ads are a test-build experiment only. A release (the app people install) never shows or even starts ads,
+        // whatever unit id is configured. Turning them on for release is a deliberate code change, not a setting.
+        if (!BuildConfig.DEBUG) return false
+        return BuildConfig.ADMOB_BANNER_UNIT_ID.trim().isNotBlank()
     }
 
     /** Shows the consent form where the law requires one. Returns whether ads may be requested. */

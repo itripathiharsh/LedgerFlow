@@ -461,11 +461,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---- Home layout (what Home shows, in which order) ----
+
+    private val homeLayoutStore = HomeLayoutStore(app)
+    private val _homeLayout = MutableStateFlow(homeLayoutStore.load())
+    val homeLayout: StateFlow<com.ledgerflow.app.domain.HomeLayout> = _homeLayout
+
+    fun updateHomeLayout(change: (com.ledgerflow.app.domain.HomeLayout) -> com.ledgerflow.app.domain.HomeLayout) {
+        val next = change(_homeLayout.value)
+        _homeLayout.value = next
+        homeLayoutStore.save(next)
+    }
+
     // ---- Language ----
 
     /** Blank follows the phone. Screens are rebuilt by the caller afterwards. */
     fun setAppLanguage(tag: String) {
-        _vaultState.value = vault.update { it.copy(appLanguage = tag) }
+        // Picking a language also lets the stories and reminders speak it (an old voice choice would override it).
+        _vaultState.value = vault.update { it.copy(appLanguage = tag, nudgeVoice = "") }
         I18n.apply(app, tag)
         Notifier.ensureChannels(app)
         com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)

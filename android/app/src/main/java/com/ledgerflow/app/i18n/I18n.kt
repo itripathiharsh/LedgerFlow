@@ -17,6 +17,8 @@ object I18n {
         AppLanguage("", "Same as phone"),
         AppLanguage("en", "English"),
         AppLanguage("hi", "हिन्दी"),
+        // Screens stay in English; the voice of stories and reminders is Hinglish.
+        AppLanguage("hinglish", "Hinglish"),
     )
     private val translated = setOf("hi")
 
@@ -28,6 +30,11 @@ object I18n {
     var current: String = "en"
         private set
 
+    /** What stories and reminders speak: "en", "hi" or "hinglish". */
+    @Volatile
+    var voiceLanguage: String = "en"
+        private set
+
     private val cache = HashMap<String, Map<String, String>>()
 
     /** Switches to [chosen], or to the phone's language when it is blank. */
@@ -37,6 +44,7 @@ object I18n {
         val tag = if (wanted in translated) wanted else "en"
         table = if (tag == "en") emptyMap() else cache.getOrPut(tag) { load(context, tag) }
         current = tag
+        voiceLanguage = if (chosen == "hinglish") "hinglish" else tag
     }
 
     /** Month and day names in dates follow the app's language. */

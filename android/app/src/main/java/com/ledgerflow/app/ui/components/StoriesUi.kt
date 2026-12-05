@@ -79,6 +79,8 @@ import com.ledgerflow.app.domain.Forecast
 import com.ledgerflow.app.domain.ForecastPoint
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.Readiness
+import com.ledgerflow.app.domain.NudgeVoice
+import com.ledgerflow.app.domain.Stories
 import com.ledgerflow.app.domain.Story
 import com.ledgerflow.app.domain.StoryKind
 import com.ledgerflow.app.domain.StoryTone
@@ -96,15 +98,7 @@ import java.util.Locale
 private const val STORY_MS = 7_000
 private const val TICK_MS = 50L
 
-fun storyLabel(story: Story): String = when (story.kind) {
-    StoryKind.LEARNING -> tr("Learning")
-    StoryKind.MONTH_END -> tr("Month end")
-    StoryKind.TIGHT_DAY -> tr("Tight day")
-    StoryKind.COMING_UP -> tr("Next 7 days")
-    StoryKind.BUDGET -> story.name
-    StoryKind.GOAL -> story.name
-    StoryKind.PACE -> tr("Pace")
-}
+fun storyLabel(story: Story, voice: NudgeVoice): String = Stories.circleLabel(story.kind, voice, story.name)
 
 /** The background of a story. All are dark enough for white text. */
 fun storyColors(tone: StoryTone): Pair<Long, Long> = when (tone) {
@@ -118,12 +112,12 @@ private fun shortDate(date: LocalDate): String = date.format(DateTimeFormatter.o
 
 /** Round previews across the top of Home; a bright ring marks one not opened today. */
 @Composable
-fun StoryCircles(stories: List<Story>, seen: Set<String>, today: LocalDate, onOpen: (Int) -> Unit) {
+fun StoryCircles(stories: List<Story>, seen: Set<String>, today: LocalDate, voice: NudgeVoice, onOpen: (Int) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         itemsIndexed(stories, key = { _, story -> story.id }) { index, story ->
             val fresh = "${story.id}:$today" !in seen
             val (from, to) = storyColors(story.tone)
-            val label = storyLabel(story)
+            val label = storyLabel(story, voice)
             Column(
                 modifier = Modifier
                     .width(68.dp)
@@ -175,6 +169,7 @@ fun StoryViewer(
     masked: Boolean,
     onSeen: (Story) -> Unit,
     onDismiss: () -> Unit,
+    voice: NudgeVoice = NudgeVoice.ENGLISH,
 ) {
     if (stories.isEmpty()) return
     val context = LocalContext.current
@@ -247,7 +242,7 @@ fun StoryViewer(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(storyLabel(story), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = white)
+                    Text(storyLabel(story, voice), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = white)
                     Text(
                         when (forecast.readiness) {
                             Readiness.LEARNING -> tr("%d days of records so far", forecast.daysOfHistory)

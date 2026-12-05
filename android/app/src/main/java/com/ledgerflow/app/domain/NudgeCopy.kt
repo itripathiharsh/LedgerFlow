@@ -11,9 +11,10 @@ enum class NudgeVoice(val label: String) {
     companion object {
         /** The stored choice, else a sensible one for the app language and currency. */
         fun resolve(stored: String, language: String, baseCurrency: String): NudgeVoice =
-            entries.firstOrNull { it.name == stored } ?: when {
-                language == "hi" -> HINDI
-                baseCurrency == "INR" -> HINGLISH
+            entries.firstOrNull { it.name == stored } ?: when (language) {
+                // The words follow the language the user picked: English, Hindi or Hinglish.
+                "hinglish" -> HINGLISH
+                "hi" -> HINDI
                 else -> ENGLISH
             }
     }
@@ -23,7 +24,7 @@ enum class NudgeVoice(val label: String) {
 enum class Moment {
     DUE_LATER, DUE_TOMORROW, DUE_TODAY, OVERDUE, AUTO_BILL, CARD_DUE, INSURANCE, TAX, SUBSCRIPTION,
     INCOME_DAY, PAY_DEBT, COLLECT_DEBT, GOAL_DATE, BUDGET_WARNING, BUDGET_OVER, CAPTURED, CAPTURED_ASK,
-    PENDING_PILE, WEEK_LESS, WEEK_MORE, WEEK_SAME, IDLE, BACKUP_FAILED, TEST,
+    PENDING_PILE, WEEK_LESS, WEEK_MORE, WEEK_SAME, IDLE, COMEBACK, BACKUP_FAILED, TEST,
 }
 
 data class NudgeText(val title: String, val body: String)
@@ -128,6 +129,10 @@ object NudgeCopy {
             t("Kahan gayab ho? 🥲", "{days} din se koi entry nahi. Chai ka kharcha bhi count hota hai."),
             t("Miss you wala notification 💚", "{days} din ho gaye. Aaj ka hisaab likh lo, 20 second."),
         ),
+        Moment.COMEBACK to listOf(
+            t("Paisa kahan gaya? 🔍", "{days} din se app nahi khola. Do minute mein hisaab sorted."),
+            t("LedgerFlow ko yaad kiya? 💚", "{days} din ho gaye. Aaj ka kharcha likh lo, bas ek minute."),
+        ),
         Moment.BACKUP_FAILED to listOf(
             t("Backup atak gaya 🧯", "Folder tak pahunch nahi paaye. Settings mein ek nazar maar lo."),
         ),
@@ -210,6 +215,10 @@ object NudgeCopy {
         Moment.IDLE to listOf(
             t("Where did you go? 🥲", "{days} days without an entry. Even the coffee counts."),
         ),
+        Moment.COMEBACK to listOf(
+            t("Your money misses you 💚", "It has been {days} days. Two minutes to catch up on spending."),
+            t("Quick check-in? 👋", "You have not opened LedgerFlow in {days} days. Anything to log?"),
+        ),
         Moment.BACKUP_FAILED to listOf(
             t("Backup got stuck 🧯", "The folder could not be reached. Have a look in Settings."),
         ),
@@ -251,6 +260,7 @@ object NudgeCopy {
         Moment.WEEK_MORE to listOf(t("हफ़्ते की रिपोर्ट: ओहो 📈", "{amount} ख़र्च, {percent}% ज़्यादा। सबसे आगे: {category}।")),
         Moment.WEEK_SAME to listOf(t("हफ़्ते की रिपोर्ट 📊", "{amount} ख़र्च। सबसे ज़्यादा: {category}।")),
         Moment.IDLE to listOf(t("कहाँ गायब हैं? 🥲", "{days} दिन से कोई एंट्री नहीं। चाय का ख़र्च भी गिनते हैं।")),
+        Moment.COMEBACK to listOf(t("आपका हिसाब इंतज़ार कर रहा है 💚", "{days} दिन हो गए। दो मिनट में ख़र्च दर्ज कर लीजिए।")),
         Moment.BACKUP_FAILED to listOf(t("बैकअप अटक गया 🧯", "फ़ोल्डर तक नहीं पहुँच पाए। सेटिंग्स देख लीजिए।")),
         Moment.TEST to listOf(t("सब चालू है 🎉", "अब लेट फीस की छुट्टी। हम प्यार से याद दिलाते रहेंगे।")),
     )
@@ -278,6 +288,7 @@ object NudgeCopy {
         Moment.WEEK_MORE to t("Weekly summary", "Spent {amount}, {percent}% more. Top: {category}"),
         Moment.WEEK_SAME to t("Weekly summary", "Spent {amount}. Top: {category}"),
         Moment.IDLE to t("No entries for {days} days", "Record recent spending"),
+        Moment.COMEBACK to t("Time to check in", "You have not opened LedgerFlow for {days} days"),
         Moment.BACKUP_FAILED to t("Automatic backup failed", "Check the backup folder in Settings"),
         Moment.TEST to t("Test notification", "Notifications are working"),
     )
@@ -305,6 +316,7 @@ object NudgeCopy {
         Moment.WEEK_MORE to t("साप्ताहिक सारांश", "{amount} ख़र्च, {percent}% ज़्यादा। शीर्ष: {category}"),
         Moment.WEEK_SAME to t("साप्ताहिक सारांश", "{amount} ख़र्च। शीर्ष: {category}"),
         Moment.IDLE to t("{days} दिन से कोई एंट्री नहीं", "हाल का ख़र्च दर्ज करें"),
+        Moment.COMEBACK to t("एक नज़र डाल लीजिए", "{days} दिन से LedgerFlow नहीं खोला"),
         Moment.BACKUP_FAILED to t("स्वचालित बैकअप विफल", "सेटिंग्स में बैकअप फ़ोल्डर जाँचें"),
         Moment.TEST to t("परीक्षण सूचना", "सूचनाएँ चालू हैं"),
     )

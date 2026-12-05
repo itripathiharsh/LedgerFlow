@@ -64,11 +64,8 @@ android {
                 "40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0",
             )
             buildConfigField("String", "EXPECTED_SIGNING_CERT_SHA256", "\"$releaseCert\"")
-            // Google's sample ad unit earns nothing, so a release without a real one shows no ads.
-            val releaseBanner = propOrDefault("ADMOB_BANNER_UNIT_ID", "")
-                .takeUnless { it.startsWith("ca-app-pub-3940256099942544") }
-                .orEmpty()
-            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$releaseBanner\"")
+            // Ads are never part of a release: no unit id is compiled in (also enforced in AdMobGate).
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -81,6 +78,8 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             buildConfigField("boolean", "DEV_BUILD", "true")
+            // Google's sample banner: the test app shows test ads (no revenue) so the ad slot can be checked.
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-3940256099942544/6300978111\"")
             // Never sync test data into the real backend: sync stays off until DEV_* keys
             // for a separate Supabase project are put in local.properties.
             buildConfigField("String", "SUPABASE_URL", "\"${propOrDefault("DEV_SUPABASE_URL", "")}\"")

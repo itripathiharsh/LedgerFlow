@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -65,8 +67,9 @@ internal fun dotWindow(pageCount: Int, current: Int): IntRange {
 private const val MAX_DOTS = 7
 
 /**
- * One account at a time, swipe sideways for the next. Every active account has its own page,
- * with a peek of the next card so the swipe is discoverable.
+ * Three accounts in view at a time, each its own small card; swipe sideways for the rest. The last tile adds
+ * an account. The user's order decides which accounts come first. With more than three tiles a sliver of the
+ * next one shows, so the swipe is discoverable.
  */
 @Composable
 internal fun AccountCarousel(
@@ -76,44 +79,39 @@ internal fun AccountCarousel(
     onManageAccounts: () -> Unit,
     onAddAccount: () -> Unit,
 ) {
-    if (accounts.isEmpty()) {
-        CleanCard(onClick = onAddAccount) {
-            Text(tr("Add your first account"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                tr("Each account gets its own card here, with its own balance."),
-                fontSize = 13.sp,
-                color = MutedSlate,
-            )
+    val listState = rememberLazyListState()
+    val gap = 8.dp
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val tiles = accounts.size + 1
+            val visible = if (tiles > ACCOUNTS_PER_VIEW) ACCOUNTS_PER_VIEW + 0.2f else ACCOUNTS_PER_VIEW.toFloat()
+            val cardWidth = (maxWidth - gap * (ACCOUNTS_PER_VIEW - 1)) / visible
+            LazyRow(
+                state = listState,
+                flingBehavior = rememberSnapFlingBehavior(listState),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                itemsIndexed(accounts, key = { _, account -> account.id }) { index, account ->
+                    AccountCard(
+                        account = account,
+                        masked = masked,
+                        position = index + 1,
+                        total = accounts.size,
+                        width = cardWidth,
+                        onClick = { onOpenAccount(account) },
+                    )
+                }
+                item(key = "add_account") { AddAccountTile(cardWidth, onAddAccount) }
+            }
         }
-        return
-    }
-    val pagerState = rememberPagerState(pageCount = { accounts.size })
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(end = if (accounts.size > 1) 36.dp else 0.dp),
-            pageSpacing = 12.dp,
-            key = { accounts[it].id },
-        ) { page ->
-            val account = accounts[page]
-            AccountCard(
-                account = account,
-                masked = masked,
-                position = page + 1,
-                total = accounts.size,
-                onClick = { onOpenAccount(account) },
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (accounts.size > 1) {
-                val window = dotWindow(accounts.size, pagerState.currentPage)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (accounts.size > ACCOUNTS_PER_VIEW) {
+                val first = listState.firstVisibleItemIndex.coerceIn(0, accounts.lastIndex)
+                val groups = (accounts.size + ACCOUNTS_PER_VIEW - 1) / ACCOUNTS_PER_VIEW
+                val current = (first / ACCOUNTS_PER_VIEW).coerceIn(0, groups - 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    window.forEach { index ->
-                        val active = index == pagerState.currentPage
+                    dotWindow(groups, current).forEach { index ->
+                        val active = index == current
                         Box(
                             modifier = Modifier
                                 .size(if (active) 8.dp else 6.dp)
@@ -124,17 +122,40 @@ internal fun AccountCarousel(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    tr("%d of %d", pagerState.currentPage + 1, accounts.size),
+                    tr("%d–%d of %d", first + 1, (first + ACCOUNTS_PER_VIEW).coerceAtMost(accounts.size), accounts.size),
                     fontSize = 12.sp,
                     color = MutedSlate,
                 )
+            } else {
+                Text(tr("%d accounts", accounts.size), fontSize = 12.sp, color = MutedSlate)
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onAddAccount) { Text(tr("Add"), fontSize = 13.sp) }
             TextButton(onClick = onManageAccounts) { Text(tr("Manage accounts"), fontSize = 13.sp) }
         }
     }
 }
+
+private const val ACCOUNTS_PER_VIEW = 3
+
+@Composable
+private fun AddAccountTile(width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(width)
+            .height(CARD_HEIGHT)
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = tr("Add account"), onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("+", fontSize = 26.sp, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+        Text(tr("Add account"), fontSize = 12.sp, color = MutedSlate, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private val CARD_HEIGHT = 124.dp
 
 @Composable
 private fun AccountCard(
@@ -142,6 +163,7 @@ private fun AccountCard(
     masked: Boolean,
     position: Int,
     total: Int,
+    width: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
 ) {
     val debt = isDebtAccount(account)
@@ -166,64 +188,36 @@ private fun AccountCard(
     }
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(172.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .width(width)
+            .height(CARD_HEIGHT)
+            .clip(RoundedCornerShape(18.dp))
             .background(gradient)
-            .border(1.dp, ink.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
+            .border(1.dp, ink.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
             .clickable(onClickLabel = tr("Open account details"), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(10.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryIconBadge(
                     iconKey = AccountTypeCatalog.iconKey(account.accountType),
                     tintHex = "#FFFFFF",
-                    size = 38.dp,
+                    size = 26.dp,
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        account.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ink,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOfNotNull(
-                            typeLabel,
-                            account.institution.takeIf { it.isNotBlank() },
-                            account.lastFour.takeIf { it.isNotBlank() }?.let { "••$it" },
-                        ).joinToString(" • "),
-                        fontSize = 12.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    account.currency.uppercase(),
-                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(ink.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                Spacer(Modifier.weight(1f))
+                Text(account.currency.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = soft)
             }
             Column {
                 Text(
-                    if (owed) tr("Amount owed") else tr("Balance"),
-                    fontSize = 12.sp, color = soft,
+                    account.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                FitText(shown, style = TabularStyle, fontSize = 32.sp, color = ink, modifier = Modifier.fillMaxWidth())
-                val limit = account.creditLimitMinor
-                if (type == "CREDIT_CARD" && limit > 0L) {
-                    val available = (limit - (if (owed) abs(account.balanceMinor) else 0L)).coerceAtLeast(0L)
-                    Text(
-                        tr(
-                            "Available %s of %s",
-                            MoneyFormatter.formatMinor(available, account.currency, masked = masked),
-                            MoneyFormatter.formatMinor(limit, account.currency, masked = masked),
-                        ),
-                        fontSize = 12.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    if (owed) tr("%s • owed", typeLabel) else typeLabel,
+                    fontSize = 10.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                FitText(shown, style = TabularStyle, fontSize = 16.sp, color = ink, modifier = Modifier.fillMaxWidth(), minFontSize = 9.sp)
             }
         }
     }

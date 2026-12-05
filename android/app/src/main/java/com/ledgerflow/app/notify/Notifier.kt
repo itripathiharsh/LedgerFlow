@@ -39,7 +39,7 @@ fun VaultSessionState.nudgePrefs() = NudgePrefs(
     quietEndHour = quietEndHour,
 )
 
-fun VaultSessionState.voice(): NudgeVoice = NudgeVoice.resolve(nudgeVoice, I18n.current, baseCurrency)
+fun VaultSessionState.voice(): NudgeVoice = NudgeVoice.resolve(nudgeVoice, I18n.voiceLanguage, baseCurrency)
 
 /** Puts the app's messages on the notification shade. */
 object Notifier {

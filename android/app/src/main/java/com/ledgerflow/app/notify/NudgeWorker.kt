@@ -44,6 +44,7 @@ object NudgeData {
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
         mutedChannels: Set<NudgeChannel> = emptySet(),
+        lastOpenedAtMs: Long? = null,
     ): NudgeInput {
         val base = vault.baseCurrency
         val accounts = db.accountDao().getAllIncludingDeleted()
@@ -106,6 +107,7 @@ object NudgeData {
             oldestPendingAtMs = waiting.minOfOrNull { it.createdAtEpochMs },
             week = WeekSummary(total(thisWeek), total(lastWeek), top, thisWeek.size),
             lastEntryAtMs = lastEntry,
+            lastOpenedAtMs = lastOpenedAtMs,
             sentKeys = log.allKeys().toHashSet(),
             // The cap is for reminders; a backup warning shares the log but not the three slots.
             sentToday = log.since(todayStart).count { !it.key.startsWith(BACKUP_ALERT_KEY_PREFIX) },
@@ -123,7 +125,7 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val vault = VaultStore(app).read()
         if (!vault.nudgesEnabled || !Notifier.canPost(app)) return Result.success()
         val db = LedgerDatabase.getInstance(app)
-        run(db, vault, mutedChannels = Notifier.mutedChannels(app)) { Notifier.post(app, it, vault) }
+        run(db, vault, mutedChannels = Notifier.mutedChannels(app), lastOpenedAtMs = AppUsage.lastOpenedAtMs(app)) { Notifier.post(app, it, vault) }
         return Result.success()
     }
 
@@ -138,11 +140,12 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             vault: VaultSessionState,
             nowMs: Long = System.currentTimeMillis(),
             mutedChannels: Set<NudgeChannel> = emptySet(),
+            lastOpenedAtMs: Long? = null,
             send: (com.ledgerflow.app.domain.PlannedNudge) -> Boolean,
         ): Int {
             var sent = 0
             val log = db.nudgeLogDao()
-            NudgePlanner.plan(NudgeData.input(db, vault, nowMs, mutedChannels = mutedChannels)).forEach { nudge ->
+            NudgePlanner.plan(NudgeData.input(db, vault, nowMs, mutedChannels = mutedChannels, lastOpenedAtMs = lastOpenedAtMs)).forEach { nudge ->
                 // Claim the key first: a second worker running at the same time, or a run restarted after
                 // it was cancelled mid-way, then finds it taken instead of alerting twice.
                 if (log.add(NudgeLogEntity(nudge.key, nowMs)) == -1L) return@forEach

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +49,11 @@ import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.CategoryHierarchy
+import com.ledgerflow.app.domain.CashFlow
+import com.ledgerflow.app.domain.HomeChart
+import com.ledgerflow.app.domain.HomeSection
+import com.ledgerflow.app.ui.components.CategoryDonutChart
+import com.ledgerflow.app.ui.components.PieChartSlice
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.PossibleDuplicates
@@ -118,6 +124,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenDates: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = onOpenSettings,
+    onOpenCustomize: () -> Unit = {},
 ) {
     val dueItems by vm.dueItems.collectAsState()
     val suggester by vm.categorySuggester.collectAsState()
@@ -173,6 +180,27 @@ fun HomeScreen(
         ahead?.let { Stories.build(it, vault.voice(), ::tr) }.orEmpty()
     }
     var openStory by rememberSaveable { mutableIntStateOf(-1) }
+    val layout by vm.homeLayout.collectAsState()
+    val orderedAccounts = remember(accounts, layout) { layout.orderAccounts(accounts) }
+    // This month's spending by category, for the optional pie in the month block.
+    val otherLabel = tr("Other")
+    val pieFallback = EmeraldPrimary
+    val categorySlices = remember(transactions, allCategoriesLookup, monthStart, layout.chart, otherLabel, pieFallback) {
+        if (layout.chart != HomeChart.CATEGORY_PIE) emptyList() else {
+            val byId = allCategoriesLookup.associateBy { it.id }
+            val end = CashFlow.endOfDay()
+            val totals = transactions
+                .filter { it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStart && CashFlow.countsUntil(it, end) }
+                .groupBy { byId[it.categoryId]?.let { c -> c.parentCategoryId ?: c.id } ?: it.categoryId.orEmpty() }
+                .mapValues { (_, rows) -> rows.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, currency)) } }
+                .filterValues { it > 0L }
+            val total = totals.values.sum().coerceAtLeast(1L)
+            totals.entries.sortedByDescending { it.value }.map { (id, value) ->
+                val cat = byId[id]
+                PieChartSlice(id, cat?.name ?: otherLabel, value, parseSliceColor(cat?.colorHex.orEmpty(), pieFallback), value.toFloat() / total)
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -194,100 +222,11 @@ fun HomeScreen(
                         tint = SlateInk,
                     )
                 }
+                IconButton(onClick = onOpenCustomize) {
+                    Icon(Icons.Outlined.Tune, contentDescription = tr("Customize Home"), tint = SlateInk)
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Outlined.Settings, contentDescription = tr("Settings"), tint = SlateInk)
-                }
-            }
-        }
-
-        if (stories.isNotEmpty()) {
-            item(key = "stories") {
-                StoryCircles(stories, vault.seenStories, ahead!!.today) { openStory = it }
-            }
-        }
-
-        // Each account on its own card first; the combined figure comes after, smaller.
-        item(key = "account_carousel") {
-            AccountCarousel(
-                accounts = accounts,
-                masked = masked,
-                onOpenAccount = { onOpenAccountDetail(it.id) },
-                onManageAccounts = onOpenAccounts,
-                onAddAccount = onOpenAddAccount,
-            )
-        }
-
-        item(key = "net_worth") {
-            // Money lent, borrowed or put into goals is real but sits outside the accounts, so say so.
-            val owed = AnalyticsCalculator.computeDebtSummary(debts, currency)
-            val liveGoalIds = savingsGoals.map { it.id }.toSet()
-            val inGoals = transactions
-                .filter { it.linkType == TransactionEntity.LINK_GOAL && it.deletedAtEpochMs == null && it.linkId in liveGoalIds }
-                .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, currency)) }
-            val outside = listOfNotNull(
-                tr("owed to you %s", money(owed.toReceiveMinor)).takeIf { owed.toReceiveMinor > 0L },
-                tr("you owe %s", money(owed.toPayMinor)).takeIf { owed.toPayMinor > 0L },
-                tr("moved into goals %s", money(inGoals)).takeIf { inGoals > 0L },
-            )
-            NetWorthOverview(
-                netWorth = money(dashboard.netWorthMinor),
-                assets = money(accountSummary.assetsMinor),
-                debt = money(accountSummary.liabilitiesMinor),
-                assetsMinor = accountSummary.assetsMinor,
-                debtMinor = accountSummary.liabilitiesMinor,
-                footnote = outside.takeIf { it.isNotEmpty() }
-                    ?.let { tr("Not in this total: %s", it.joinToString(" • ")) },
-                fxNote = fxNote,
-                onClick = onOpenAccounts,
-            )
-        }
-
-        if (pendingReview.isEmpty()) {
-            item(key = "pending_empty") { PendingEmptyCard(onClick = onOpenPendingRecords) }
-        }
-        if (pendingReview.isNotEmpty()) {
-            item(key = "pending") {
-                val categoryById = categories.associateBy { it.id }
-                // Records with an account and a suggestion can be confirmed with one tap.
-                val suggestions = pendingReview.mapNotNull { tx ->
-                    if (tx.accountId.isBlank()) return@mapNotNull null
-                    val found = suggester?.suggest(tx.merchant, tx.txType, tx.note) ?: return@mapNotNull null
-                    val category = categoryById[found.categoryId] ?: return@mapNotNull null
-                    Triple(tx, category, found.confident)
-                }
-                val suggestionByTx = suggestions.associateBy { it.first.id }
-                val sure = suggestions.filter { it.third && PossibleDuplicates.find(it.first, transactions) == null }
-                SectionCard(
-                    title = tr("%s to review", countOf(pendingReview.size, "payment")),
-                    actionText = tr("Review all"),
-                    onAction = onOpenPendingRecords,
-                    borderColor = AmberWarn.copy(alpha = 0.55f),
-                ) {
-                    pendingReview.take(3).forEachIndexed { index, tx ->
-                        if (index > 0) HorizontalDivider(color = BorderSubtle)
-                        RecordRow(
-                            tx = tx,
-                            category = null,
-                            detail = listOfNotNull(
-                                tx.paymentAppName.ifBlank { null },
-                                allAccounts.accountLabel(tx.accountId),
-                                tr("refund").takeIf { tx.isRefundOrReversal },
-                            ).joinToString(" • "),
-                            masked = masked,
-                            onClick = { reviewingTx = tx },
-                        )
-                        suggestionByTx[tx.id]?.takeIf { PossibleDuplicates.find(tx, transactions) == null }?.let { (_, category, _) ->
-                            TextButton(onClick = { vm.confirmSuggested(tx.id, category.id) }) {
-                                Text(tr("Confirm: %s", category.name), fontSize = 13.sp, color = EmeraldDark)
-                            }
-                        }
-                    }
-                    if (sure.size >= 2) {
-                        TextButton(
-                            onClick = { confirmAll = sure.map { it.first.id to it.second.id } },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(tr("Confirm all suggested (%d)", sure.size), fontSize = 13.sp) }
-                    }
                 }
             }
         }
@@ -311,174 +250,303 @@ fun HomeScreen(
             }
         }
 
-        val comingUp = dueItems.filter { it.daysLeft <= 7 }
-        if (comingUp.isNotEmpty()) {
-            item(key = "coming_up") {
-                SectionCard(title = tr("Coming up"), actionText = tr("All dates"), onAction = onOpenDates) {
-                    comingUp.take(3).forEachIndexed { index, due ->
-                        if (index > 0) HorizontalDivider(color = BorderSubtle)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDates)
-                                .heightIn(min = 52.dp).padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            val (icon, tint) = dueKindIcon(due.kind)
-                            CategoryIconBadge(icon, tint, size = 32.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    due.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    dueWhenLabel(due), fontSize = 12.sp,
-                                    color = if (due.daysLeft <= 0) RoseOutflow else MutedSlate,
-                                )
-                            }
-                            if (due.amountMinor > 0L) {
-                                Text(
-                                    money(due.amountMinor, due.currency),
-                                    style = TabularStyle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                    color = if (due.isMoneyIn) EmeraldDark else SlateInk,
-                                )
+        // The blocks below follow the order and visibility the user chose in Customize.
+        layout.visibleOrdered().forEach { section ->
+            when (section) {
+            HomeSection.STORIES -> {
+            if (stories.isNotEmpty()) {
+                item(key = "stories") {
+                    StoryCircles(stories, vault.seenStories, ahead!!.today, vault.voice()) { openStory = it }
+                }
+            }
+            }
+            HomeSection.ACCOUNTS -> {
+            // Each account on its own card first; the combined figure comes after, smaller.
+            item(key = "account_carousel") {
+                AccountCarousel(
+                    accounts = orderedAccounts,
+                    masked = masked,
+                    onOpenAccount = { onOpenAccountDetail(it.id) },
+                    onManageAccounts = onOpenAccounts,
+                    onAddAccount = onOpenAddAccount,
+                )
+            }
+            }
+            HomeSection.NET_WORTH -> {
+            item(key = "net_worth") {
+                // Money lent, borrowed or put into goals is real but sits outside the accounts, so say so.
+                val owed = AnalyticsCalculator.computeDebtSummary(debts, currency)
+                val liveGoalIds = savingsGoals.map { it.id }.toSet()
+                val inGoals = transactions
+                    .filter { it.linkType == TransactionEntity.LINK_GOAL && it.deletedAtEpochMs == null && it.linkId in liveGoalIds }
+                    .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, currency)) }
+                val outside = listOfNotNull(
+                    tr("owed to you %s", money(owed.toReceiveMinor)).takeIf { owed.toReceiveMinor > 0L },
+                    tr("you owe %s", money(owed.toPayMinor)).takeIf { owed.toPayMinor > 0L },
+                    tr("moved into goals %s", money(inGoals)).takeIf { inGoals > 0L },
+                )
+                NetWorthOverview(
+                    netWorth = money(dashboard.netWorthMinor),
+                    assets = money(accountSummary.assetsMinor),
+                    debt = money(accountSummary.liabilitiesMinor),
+                    assetsMinor = accountSummary.assetsMinor,
+                    debtMinor = accountSummary.liabilitiesMinor,
+                    footnote = outside.takeIf { it.isNotEmpty() }
+                        ?.let { tr("Not in this total: %s", it.joinToString(" • ")) },
+                    fxNote = fxNote,
+                    onClick = onOpenAccounts,
+                )
+            }
+            }
+            HomeSection.PENDING -> {
+            if (pendingReview.isEmpty()) {
+                item(key = "pending_empty") { PendingEmptyCard(onClick = onOpenPendingRecords) }
+            }
+            if (pendingReview.isNotEmpty()) {
+                item(key = "pending") {
+                    val categoryById = categories.associateBy { it.id }
+                    // Records with an account and a suggestion can be confirmed with one tap.
+                    val suggestions = pendingReview.mapNotNull { tx ->
+                        if (tx.accountId.isBlank()) return@mapNotNull null
+                        val found = suggester?.suggest(tx.merchant, tx.txType, tx.note) ?: return@mapNotNull null
+                        val category = categoryById[found.categoryId] ?: return@mapNotNull null
+                        Triple(tx, category, found.confident)
+                    }
+                    val suggestionByTx = suggestions.associateBy { it.first.id }
+                    val sure = suggestions.filter { it.third && PossibleDuplicates.find(it.first, transactions) == null }
+                    SectionCard(
+                        title = tr("%s to review", countOf(pendingReview.size, "payment")),
+                        actionText = tr("Review all"),
+                        onAction = onOpenPendingRecords,
+                        borderColor = AmberWarn.copy(alpha = 0.55f),
+                    ) {
+                        pendingReview.take(3).forEachIndexed { index, tx ->
+                            if (index > 0) HorizontalDivider(color = BorderSubtle)
+                            RecordRow(
+                                tx = tx,
+                                category = null,
+                                detail = listOfNotNull(
+                                    tx.paymentAppName.ifBlank { null },
+                                    allAccounts.accountLabel(tx.accountId),
+                                    tr("refund").takeIf { tx.isRefundOrReversal },
+                                ).joinToString(" • "),
+                                masked = masked,
+                                onClick = { reviewingTx = tx },
+                            )
+                            suggestionByTx[tx.id]?.takeIf { PossibleDuplicates.find(tx, transactions) == null }?.let { (_, category, _) ->
+                                TextButton(onClick = { vm.confirmSuggested(tx.id, category.id) }) {
+                                    Text(tr("Confirm: %s", category.name), fontSize = 13.sp, color = EmeraldDark)
+                                }
                             }
                         }
+                        if (sure.size >= 2) {
+                            TextButton(
+                                onClick = { confirmAll = sure.map { it.first.id to it.second.id } },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(tr("Confirm all suggested (%d)", sure.size), fontSize = 13.sp) }
+                        }
                     }
-                    if (comingUp.size > 3) {
-                        Text(tr("%d more in the next 7 days or overdue", comingUp.size - 3), fontSize = 12.sp, color = MutedSlate)
+                }
+            }
+            }
+            HomeSection.COMING_UP -> {
+            val comingUp = dueItems.filter { it.daysLeft <= 7 }
+            if (comingUp.isNotEmpty()) {
+                item(key = "coming_up") {
+                    SectionCard(title = tr("Coming up"), actionText = tr("All dates"), onAction = onOpenDates) {
+                        comingUp.take(3).forEachIndexed { index, due ->
+                            if (index > 0) HorizontalDivider(color = BorderSubtle)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDates)
+                                    .heightIn(min = 52.dp).padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                val (icon, tint) = dueKindIcon(due.kind)
+                                CategoryIconBadge(icon, tint, size = 32.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        due.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        dueWhenLabel(due), fontSize = 12.sp,
+                                        color = if (due.daysLeft <= 0) RoseOutflow else MutedSlate,
+                                    )
+                                }
+                                if (due.amountMinor > 0L) {
+                                    Text(
+                                        money(due.amountMinor, due.currency),
+                                        style = TabularStyle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        color = if (due.isMoneyIn) EmeraldDark else SlateInk,
+                                    )
+                                }
+                            }
+                        }
+                        if (comingUp.size > 3) {
+                            Text(tr("%d more in the next 7 days or overdue", comingUp.size - 3), fontSize = 12.sp, color = MutedSlate)
+                        }
                     }
                 }
             }
-        }
 
-        if (waitingBills.isNotEmpty()) {
-            item(key = "waiting_bills") {
-                SectionCard(
-                    title = tr("%s waiting for your OK", countOf(waitingBills.size, "bill")),
-                    actionText = tr("Review"),
-                    onAction = onOpenPlanned,
-                    borderColor = AmberWarn.copy(alpha = 0.55f),
-                ) {
-                    Text(
-                        tr("Several due dates passed, so Auto-pay has not recorded them. ") +
-                            waitingBills.take(3).joinToString(", ") { it.title },
-                        fontSize = 13.sp,
-                        color = MutedSlate,
-                    )
+            if (waitingBills.isNotEmpty()) {
+                item(key = "waiting_bills") {
+                    SectionCard(
+                        title = tr("%s waiting for your OK", countOf(waitingBills.size, "bill")),
+                        actionText = tr("Review"),
+                        onAction = onOpenPlanned,
+                        borderColor = AmberWarn.copy(alpha = 0.55f),
+                    ) {
+                        Text(
+                            tr("Several due dates passed, so Auto-pay has not recorded them. ") +
+                                waitingBills.take(3).joinToString(", ") { it.title },
+                            fontSize = 13.sp,
+                            color = MutedSlate,
+                        )
+                    }
                 }
             }
-        }
-
-        item(key = "month") {
-            SectionCard(title = tr("This month")) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Amount(tr("Spent"), money(dashboard.outflowMinor), SlateInk, Modifier.weight(1f))
-                    Amount(tr("Income"), money(dashboard.inflowMinor), SlateInk, Modifier.weight(1f))
-                    Amount(
-                        if (dashboard.inflowMinor > 0L) tr("Saved %s%%", dashboard.savingsRatePercent) else tr("Saved"),
-                        if (dashboard.inflowMinor > 0L) money(dashboard.netSavingsMinor) else "—",
-                        if (dashboard.netSavingsMinor < 0L) RoseOutflow else EmeraldDark,
-                        Modifier.weight(1f),
-                    )
-                }
-                if (dashboard.inflowMinor > 0L || dashboard.outflowMinor > 0L) {
-                    Spacer(Modifier.height(16.dp))
-                    GroupedBarChart(
-                        groups = listOf(
-                            "1–7", "8–14", "15–21",
-                            "22–${Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)}",
-                        ).mapIndexed { week, label ->
-                            BarGroup(
-                                label,
-                                dashboard.weeklyInflow.getOrElse(week) { 0L },
-                                dashboard.weeklyOutflow.getOrElse(week) { 0L },
-                            )
-                        },
-                        firstName = tr("In"),
-                        secondName = tr("Out"),
-                        formatValue = { money(it) },
-                        chartHeight = 96.dp,
-                    )
-                }
             }
-        }
-
-        item(key = "budgets") {
-            SectionCard(
-                title = tr("Budgets"),
-                actionText = if (budgetProgress.isEmpty()) tr("Set up") else tr("See all"),
-                onAction = onOpenBudgets,
-            ) {
-                if (budgetProgress.isEmpty()) {
-                    Text(tr("Set a monthly limit to see how you're tracking."), fontSize = 13.sp, color = MutedSlate)
-                } else {
-                    // Closest to their limit first.
-                    budgetProgress.sortedByDescending { it.ratio }.take(3).forEach { progress ->
-                        val over = progress.remainingMinor < 0L
-                        ProgressRow(
-                            name = progress.budget.name,
-                            value = if (over) {
-                                tr("%s over", money(abs(progress.remainingMinor)))
-                            } else {
-                                tr("%s left", money(progress.remainingMinor))
+            HomeSection.MONTH -> {
+            item(key = "month") {
+                SectionCard(title = tr("This month")) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Amount(tr("Spent"), money(dashboard.outflowMinor), SlateInk, Modifier.weight(1f))
+                        Amount(tr("Income"), money(dashboard.inflowMinor), SlateInk, Modifier.weight(1f))
+                        Amount(
+                            if (dashboard.inflowMinor > 0L) tr("Saved %s%%", dashboard.savingsRatePercent) else tr("Saved"),
+                            if (dashboard.inflowMinor > 0L) money(dashboard.netSavingsMinor) else "—",
+                            if (dashboard.netSavingsMinor < 0L) RoseOutflow else EmeraldDark,
+                            Modifier.weight(1f),
+                        )
+                    }
+                    if (layout.chart == HomeChart.CATEGORY_PIE) {
+                        Spacer(Modifier.height(16.dp))
+                        CategoryDonutChart(
+                            slices = categorySlices,
+                            totalMinor = categorySlices.sumOf { it.valueMinor },
+                            currency = currency,
+                            masked = masked,
+                            centerSubtitle = tr("Spent"),
+                            emptyMessage = tr("No spending recorded this month."),
+                        )
+                    }
+                    if (layout.chart == HomeChart.BARS && (dashboard.inflowMinor > 0L || dashboard.outflowMinor > 0L)) {
+                        Spacer(Modifier.height(16.dp))
+                        GroupedBarChart(
+                            groups = listOf(
+                                "1–7", "8–14", "15–21",
+                                "22–${Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)}",
+                            ).mapIndexed { week, label ->
+                                BarGroup(
+                                    label,
+                                    dashboard.weeklyInflow.getOrElse(week) { 0L },
+                                    dashboard.weeklyOutflow.getOrElse(week) { 0L },
+                                )
                             },
-                            detail = tr(
-                                "%s of %s", money(progress.spentMinor),
-                                money(FxConverter.convertMinor(progress.budget.limitMinor, progress.budget.currency, currency)),
-                            ),
-                            ratio = progress.ratio,
-                            color = if (over) RoseOutflow else if (progress.onTrack) EmeraldPrimary else AmberWarn,
-                            onClick = onOpenBudgets,
+                            firstName = tr("In"),
+                            secondName = tr("Out"),
+                            formatValue = { money(it) },
+                            chartHeight = 96.dp,
                         )
                     }
                 }
             }
-        }
-
-        val activeGoals = savingsGoals.filter { it.status == "ACTIVE" }
-        if (activeGoals.isNotEmpty()) {
-            item(key = "goals") {
-                SectionCard(title = tr("Savings goals"), actionText = tr("See all"), onAction = onOpenGoals) {
-                    activeGoals.take(3).forEach { goal ->
-                        val progress = AnalyticsCalculator.computeGoalProgress(goal, currency)
-                        ProgressRow(
-                            name = goal.name,
-                            value = "${progress.percent}%",
-                            detail = tr("%s of %s", money(progress.savedBaseMinor), money(progress.targetBaseMinor)),
-                            ratio = progress.ratio,
-                            color = parseSliceColor(goal.colorHex, EmeraldPrimary),
-                            onClick = onOpenGoals,
+            }
+            HomeSection.BUDGETS -> {
+            item(key = "budgets") {
+                SectionCard(
+                    title = tr("Budgets"),
+                    actionText = if (budgetProgress.isEmpty()) tr("Set up") else tr("See all"),
+                    onAction = onOpenBudgets,
+                ) {
+                    if (budgetProgress.isEmpty()) {
+                        Text(tr("Set a monthly limit to see how you're tracking."), fontSize = 13.sp, color = MutedSlate)
+                    } else {
+                        // Closest to their limit first.
+                        budgetProgress.sortedByDescending { it.ratio }.take(3).forEach { progress ->
+                            val over = progress.remainingMinor < 0L
+                            ProgressRow(
+                                name = progress.budget.name,
+                                value = if (over) {
+                                    tr("%s over", money(abs(progress.remainingMinor)))
+                                } else {
+                                    tr("%s left", money(progress.remainingMinor))
+                                },
+                                detail = tr(
+                                    "%s of %s", money(progress.spentMinor),
+                                    money(FxConverter.convertMinor(progress.budget.limitMinor, progress.budget.currency, currency)),
+                                ),
+                                ratio = progress.ratio,
+                                color = if (over) RoseOutflow else if (progress.onTrack) EmeraldPrimary else AmberWarn,
+                                onClick = onOpenBudgets,
+                            )
+                        }
+                    }
+                }
+            }
+            }
+            HomeSection.GOALS -> {
+            val activeGoals = savingsGoals.filter { it.status == "ACTIVE" }
+            if (activeGoals.isNotEmpty()) {
+                item(key = "goals") {
+                    SectionCard(title = tr("Savings goals"), actionText = tr("See all"), onAction = onOpenGoals) {
+                        activeGoals.take(3).forEach { goal ->
+                            val progress = AnalyticsCalculator.computeGoalProgress(goal, currency)
+                            ProgressRow(
+                                name = goal.name,
+                                value = "${progress.percent}%",
+                                detail = tr("%s of %s", money(progress.savedBaseMinor), money(progress.targetBaseMinor)),
+                                ratio = progress.ratio,
+                                color = parseSliceColor(goal.colorHex, EmeraldPrimary),
+                                onClick = onOpenGoals,
+                            )
+                        }
+                    }
+                }
+            }
+            }
+            HomeSection.RECENT -> {
+            item(key = "recent") {
+                SectionCard(title = tr("Recent records"), actionText = tr("See all"), onAction = onOpenRecords) {
+                    val recent = transactions.take(RECORDS_SHOWN)
+                    if (recent.isEmpty()) {
+                        Text(tr("Nothing recorded yet. Tap + to add your first entry."), fontSize = 13.sp, color = MutedSlate)
+                    }
+                    recent.forEachIndexed { index, tx ->
+                        if (index > 0) HorizontalDivider(color = BorderSubtle)
+                        val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }.mapNotNull { categoryMap[it] }
+                        val category = assigned.firstOrNull() ?: categoryMap[tx.categoryId]
+                        val pending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+                        RecordRow(
+                            tx = tx,
+                            category = category,
+                            detail = listOfNotNull(
+                                tr("To review").takeIf { pending },
+                                assigned.map { it.name }.distinct().joinToString(" + ").ifBlank { null },
+                                allAccounts.accountLabel(tx.accountId),
+                            ).joinToString(" • "),
+                            masked = masked,
+                            onClick = { reviewingTx = tx },
                         )
                     }
                 }
             }
+            }
+            }
         }
 
-        item(key = "recent") {
-            SectionCard(title = tr("Recent records"), actionText = tr("See all"), onAction = onOpenRecords) {
-                val recent = transactions.take(RECORDS_SHOWN)
-                if (recent.isEmpty()) {
-                    Text(tr("Nothing recorded yet. Tap + to add your first entry."), fontSize = 13.sp, color = MutedSlate)
-                }
-                recent.forEachIndexed { index, tx ->
-                    if (index > 0) HorizontalDivider(color = BorderSubtle)
-                    val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }.mapNotNull { categoryMap[it] }
-                    val category = assigned.firstOrNull() ?: categoryMap[tx.categoryId]
-                    val pending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
-                    RecordRow(
-                        tx = tx,
-                        category = category,
-                        detail = listOfNotNull(
-                            tr("To review").takeIf { pending },
-                            assigned.map { it.name }.distinct().joinToString(" + ").ifBlank { null },
-                            allAccounts.accountLabel(tx.accountId),
-                        ).joinToString(" • "),
-                        masked = masked,
-                        onClick = { reviewingTx = tx },
-                    )
+        if (layout.visibleOrdered().isEmpty()) {
+            item(key = "empty_home") {
+                CleanCard {
+                    Text(tr("Your Home is empty"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                    Text(tr("You chose to show nothing here. Bring any block back whenever you like."), fontSize = 13.sp, color = MutedSlate)
+                    TextButton(onClick = onOpenCustomize) { Text(tr("Customize Home"), color = EmeraldDark) }
                 }
             }
         }
+
 
         item(key = "ad") { OnlineOnlyAdBanner() }
     }
@@ -519,6 +587,7 @@ fun HomeScreen(
             masked = masked,
             onSeen = { vm.markStorySeen("${it.id}:${shownForecast.today}", shownForecast.today.toString()) },
             onDismiss = { openStory = -1 },
+            voice = vault.voice(),
         )
     }
 

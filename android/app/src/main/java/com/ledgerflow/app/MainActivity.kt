@@ -121,6 +121,7 @@ import com.ledgerflow.app.ui.screens.DebtsScreen
 import com.ledgerflow.app.ui.screens.HomeScreen
 import com.ledgerflow.app.ui.screens.InvestScreen
 import com.ledgerflow.app.ui.screens.OnboardingScreen
+import com.ledgerflow.app.ui.screens.CustomizeHomeScreen
 import com.ledgerflow.app.ui.screens.PendingTransactionsScreen
 import com.ledgerflow.app.ui.screens.RecordsScreen
 import com.ledgerflow.app.ui.screens.SettingsScreen
@@ -469,7 +470,7 @@ class MainActivity : FragmentActivity() {
         /** Every screen a widget, notification or shortcut may open. Anything else is ignored. */
         val WIDGET_ROUTES = setOf(
             ROUTE_HOME, "dates", "notifications", "backup", "records", "debts", "budgets",
-            ROUTE_SHOPPING_LISTS, "categories", "analytics", "invest", "accounts", "settings", "pending",
+            ROUTE_SHOPPING_LISTS, "categories", "analytics", "invest", "accounts", "settings", "pending", "customize_home",
         )
 
         fun sanitizeWidgetRoute(route: String?): String? = route?.trim()?.takeIf { it in WIDGET_ROUTES }
@@ -511,11 +512,14 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         UpdateEventBus.isForegroundActive = true
+        com.ledgerflow.app.notify.AppUsage.markOpened(this)
         vm.onAppForegrounded()
     }
 
     override fun onStop() {
         UpdateEventBus.isForegroundActive = false
+        // Remember when the user left, for the come-back reminder.
+        com.ledgerflow.app.notify.AppUsage.markOpened(this)
         super.onStop()
         // A recreate (language change, rotation) is not a trip out of the app, so it must not re-lock.
         vm.onAppBackgrounded(configChange = isChangingConfigurations)
@@ -868,6 +872,7 @@ private fun LedgerFlowMainShell(
                             navigateDrawerRoute("records")
                         },
                         onOpenPendingRecords = { navigateDrawerRoute("pending") },
+                        onOpenCustomize = { navController.navigate("customize_home") },
                         onOpenAccountDetail = { id ->
                             openAccountDetailId = id
                             navigateDrawerRoute("accounts")
@@ -917,6 +922,9 @@ private fun LedgerFlowMainShell(
                 }
                 composable("backup") {
                     BackupScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("customize_home") {
+                    CustomizeHomeScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
                 composable("pending") {
                     PendingTransactionsScreen(vm = vm, onBack = { navController.popBackStack() })

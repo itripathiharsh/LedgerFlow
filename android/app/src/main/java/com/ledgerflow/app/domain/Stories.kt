@@ -132,6 +132,25 @@ object Stories {
         Line.PACE_MORE to "पिछले महीने से ज़्यादा खर्च",
     )
 
+    /** The name under a story circle, in the voice of the app language. Budget and goal stories use their own name. */
+    fun circleLabel(kind: StoryKind, voice: NudgeVoice, name: String): String = when (kind) {
+        StoryKind.BUDGET, StoryKind.GOAL -> name
+        else -> when (voice) {
+            NudgeVoice.HINGLISH -> mapOf(
+                StoryKind.LEARNING to "Seekh rahe", StoryKind.MONTH_END to "Month end", StoryKind.TIGHT_DAY to "Tight din",
+                StoryKind.COMING_UP to "Agle 7 din", StoryKind.PACE to "Raftaar",
+            )
+            NudgeVoice.HINDI, NudgeVoice.PLAIN_HINDI -> mapOf(
+                StoryKind.LEARNING to "सीख रहे", StoryKind.MONTH_END to "महीने का अंत", StoryKind.TIGHT_DAY to "तंग दिन",
+                StoryKind.COMING_UP to "अगले 7 दिन", StoryKind.PACE to "रफ़्तार",
+            )
+            else -> mapOf(
+                StoryKind.LEARNING to "Learning", StoryKind.MONTH_END to "Month end", StoryKind.TIGHT_DAY to "Tight day",
+                StoryKind.COMING_UP to "Next 7 days", StoryKind.PACE to "Pace",
+            )
+        }.getValue(kind)
+    }
+
     private fun line(voice: NudgeVoice, line: Line): String = when (voice) {
         NudgeVoice.HINGLISH -> hinglish
         NudgeVoice.ENGLISH -> english
