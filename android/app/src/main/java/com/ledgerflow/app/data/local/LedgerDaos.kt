@@ -137,6 +137,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE referenceId = :referenceId AND :referenceId != '' AND deletedAtEpochMs IS NULL ORDER BY updatedAtEpochMs DESC")
     suspend fun findAllByReferenceId(referenceId: String): List<TransactionEntity>
 
+    /** Removed rows that came from a detected alert and name this reference: what the user already rejected or deleted. */
+    @Query("SELECT * FROM transactions WHERE referenceId = :referenceId AND :referenceId != '' AND deletedAtEpochMs IS NOT NULL AND notificationFingerprint != '' ORDER BY updatedAtEpochMs DESC")
+    suspend fun findRemovedDetectedByReferenceId(referenceId: String): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE notificationFingerprint = :fingerprint AND :fingerprint != '' AND deletedAtEpochMs IS NULL ORDER BY updatedAtEpochMs DESC LIMIT 1")
     suspend fun findByFingerprint(fingerprint: String): TransactionEntity?
 

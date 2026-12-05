@@ -861,6 +861,13 @@ abstract class LedgerDatabase : RoomDatabase() {
                     }
                     return@withTransaction DetectedCaptureResult(DetectedCaptureAction.IGNORED_DUPLICATE, existingByRef)
                 }
+                // A payment the user rejected or deleted stays rejected when the same payment is reported
+                // again through another channel or notification (a bank SMS after the app alert, say).
+                val rejected = transactionDao().findRemovedDetectedByReferenceId(draft.referenceId)
+                    .firstOrNull { sameDirectionAndMoney(it, draft) }
+                if (rejected != null) {
+                    return@withTransaction DetectedCaptureResult(DetectedCaptureAction.IGNORED_DUPLICATE, rejected)
+                }
             }
 
             // 3. Durable SHA-256 fingerprint (survives process restarts): the same alert delivered again.

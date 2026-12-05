@@ -42,6 +42,15 @@ Status: partial. Only the cases marked PASS below were actually executed. Everyt
 | QA-1 | Low | Name "QA Tester" shows as "Hi, Qa": capitals of the first name are lowercased (not yet fixed) |
 | QA-2 | Info | Dev build shows a "Test Ad" banner; expected for the debug variant (sample ad unit) |
 
+## Transaction Inbox work (2026-12-05, evidence is automated tests; not yet re-tested on the phone)
+Design, policy research and gap list: `audit/TRANSACTION_INBOX_DESIGN.md`.
+- Bug found by a new test and fixed in code: a rejected detected payment could come back as a new pending candidate when the same UPI reference arrived again through another notification or channel. Fix in `upsertDetectedPaymentAtomic` (+ read-only query `findRemovedDetectedByReferenceId`), no schema change. Regression test `aRejectedCandidateDoesNotComeBackWhenTheSameAlertIsSeenAgain`: failed before, passes after. Limit: needs a UPI reference in the alert.
+- New `TransactionInboxGuaranteesTest` (16 tests, pass): detection moves no balance; approval applies once and a repeat approval changes nothing; edit-then-approve makes one record with the edited amount; reject changes no balance; incoming candidate adds money only after approval; unknown account and missing recipient are kept, not invented; same reference seen twice (SMS-style plus notification-style) is one candidate; same notification key posted twice is one; a pending candidate survives closing and reopening an on-disk database; HDFC/SBI/ICICI/Axis-style outgoing and incoming wordings parse with the right direction, amount and reference; OTP/PIN messages never become candidates; the manifest requests no SMS or call-log permission.
+- Not done: dedicated Inbox screen, REJECTED/"later" states, payee list, manual-entry approval setting, SMS source (all need a decision, a migration or Play approval; see the design doc). Not re-tested on the phone after the fix: the installed Dev app is the earlier build.
+
+## Build and checks after the fix (current branch, uncommitted at the time of the run)
+Full suite 516 tests, 0 failures, 0 skipped; lint 0 errors / 120 warnings / 4 hints (forced fresh run); unsigned release APK built 23:31.
+
 ## NOT TESTED yet
 Edit/delete account and transaction, transfers, multiple currencies, card repayment and overpayment, account merge, categories/subcategories, duplicate prevention, analytics and percentages on device, budgets and alerts, search (incl. large data), dark/light, rotation, small screen, Android 12+ splash, network loss, background/foreground, reminders, large-dataset performance.
 
