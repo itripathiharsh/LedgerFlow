@@ -428,7 +428,7 @@ fun CategoryEditorBottomSheet(
                 )
             }
 
-            if (editingCategory != null && onDelete != null && !editingCategory.name.equals("General", ignoreCase = true)) {
+            if (editingCategory != null && onDelete != null && !CategoryTree.isProtectedDefault(editingCategory)) {
                 OutlinedButton(
                     onClick = { onDelete(editingCategory) },
                     modifier = Modifier.fillMaxWidth(),
@@ -514,6 +514,11 @@ fun CategoryDeleteSafeguardSheet(
     var pickingMoveTarget by remember { mutableStateOf(false) }
     var pickingReassignTarget by remember { mutableStateOf(false) }
 
+    // Only this category goes unless its subcategories are deleted too, so only its own links are affected.
+    val deletingSubtree = childStrategy == LedgerDatabase.ChildDeleteStrategy.DELETE_CHILDREN_SUBTREE
+    val txCount = if (deletingSubtree) impact.linkedTransactionsCount else impact.ownTransactionsCount
+    val hasUsages = impact.linkedItemsFor(deletingSubtree) > 0
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -538,13 +543,13 @@ fun CategoryDeleteSafeguardSheet(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (impact.hasChildren || impact.hasLinkedUsages) AmberSoft else RoseSoft),
+                        .background(if (impact.hasChildren || hasUsages) AmberSoft else RoseSoft),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (impact.hasChildren || impact.hasLinkedUsages) Icons.Outlined.WarningAmber else Icons.Outlined.DeleteOutline,
+                        imageVector = if (impact.hasChildren || hasUsages) Icons.Outlined.WarningAmber else Icons.Outlined.DeleteOutline,
                         contentDescription = null,
-                        tint = if (impact.hasChildren || impact.hasLinkedUsages) AmberWarn else RoseOutflow,
+                        tint = if (impact.hasChildren || hasUsages) AmberWarn else RoseOutflow,
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -555,10 +560,10 @@ fun CategoryDeleteSafeguardSheet(
                             if (impact.totalDescendantsCount > 0) {
                                 parts += countOf(impact.totalDescendantsCount, "subcategory", "subcategories")
                             }
-                            if (impact.linkedTransactionsCount > 0) {
-                                parts += countOf(impact.linkedTransactionsCount, "transaction")
+                            if (txCount > 0) {
+                                parts += countOf(txCount, "transaction")
                             }
-                            val configRefs = impact.linkedBudgetsCount + impact.linkedPlannedCount + impact.linkedMagicRulesCount + impact.linkedShoppingListsCount
+                            val configRefs = if (deletingSubtree) impact.linkedBudgetsCount + impact.linkedPlannedCount + impact.linkedMagicRulesCount + impact.linkedShoppingListsCount else impact.ownConfigLinksCount
                             if (configRefs > 0) parts += countOf(configRefs, "budget or rule link")
                             append(if (parts.isEmpty()) tr("No subcategories or records depend on this category.") else tr("Impacts %s.", parts.joinToString(", ")))
                         },
@@ -614,14 +619,14 @@ fun CategoryDeleteSafeguardSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(tr("Delete category & all subcategories"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = RoseOutflow)
-                                Text(tr("Archives the full nested branch"), fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Removes the whole nested branch; past records keep their labels"), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                     }
                 }
             }
 
-            if (impact.hasLinkedUsages) {
+            if (hasUsages) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = SlateTint,
@@ -669,7 +674,7 @@ fun CategoryDeleteSafeguardSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(tr("Preserve historical transaction labels"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                                Text(tr("Past records keep \"%s\" for accurate history", cat.name), fontSize = 11.sp, color = MutedSlate)
+                                Text(tr("Past records keep \"%s\". Budgets for it are removed; rules, bills and shopping lists are detached from it", cat.name), fontSize = 11.sp, color = MutedSlate)
                             }
                         }
                     }
@@ -770,7 +775,7 @@ private fun SpendingPrioritySelector(
         Text(
             text = current?.hint
                 ?: inherited?.let { tr("Follows its parent: %s", tr(it.label)) }
-                ?: tr("Essential categories count as needs and the rest as wants."),
+                ?: tr("Automatic counts essential categories as needs and the rest as wants. Must is only used when you choose it."),
             fontSize = 12.sp,
             color = MutedSlate,
         )

@@ -12,6 +12,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.AnalyticsCalculator
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.DueSource
 import com.ledgerflow.app.domain.FxConverter
@@ -867,7 +868,9 @@ abstract class LedgerDatabase : RoomDatabase() {
             ) {
                 return@withTransaction false
             }
-            if (markConfirmed && normType != "TRANSFER" && categoryId.isNullOrBlank()) {
+            // Confirming a pending payment needs a category; fixing an already confirmed record does not.
+            val confirmingPending = markConfirmed && existing.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
+            if (confirmingPending && normType != "TRANSFER" && categoryId.isNullOrBlank()) {
                 return@withTransaction false
             }
             val signedMinor = when (normType) {
@@ -893,6 +896,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                 spendingPurpose = spendingPurpose.trim(),
                 note = note.trim(),
                 labelsCsv = labelsCsv.trim(),
+                // The "Auto-Rule" mark stays only while a rule's category is still the one on the record.
+                autoRuleApplied = existing.autoRuleApplied && normType != "TRANSFER" && categoryId == existing.categoryId,
                 reviewStatus = if (markConfirmed) TransactionEntity.STATUS_CONFIRMED else existing.reviewStatus,
                 originalParsedAmountMinor = existing.originalParsedAmountMinor ?: existing.amountMinor,
                 occurredAtEpochMs = occurredAtEpochMs ?: existing.occurredAtEpochMs,
@@ -1521,7 +1526,17 @@ abstract class LedgerDatabase : RoomDatabase() {
         val linkedPlannedCount: Int,
         val linkedMagicRulesCount: Int,
         val linkedShoppingListsCount: Int,
+        /** What refers to this category ITSELF; the counts above cover its whole subtree. */
+        val ownTransactionsCount: Int = 0,
+        val ownConfigLinksCount: Int = 0,
     ) {
+        /** Items affected when only this category goes (its subcategories move up); the subtree counts when they go too. */
+        fun linkedItemsFor(deletingSubtree: Boolean): Int = if (deletingSubtree) {
+            linkedTransactionsCount + linkedBudgetsCount + linkedPlannedCount + linkedMagicRulesCount + linkedShoppingListsCount
+        } else {
+            ownTransactionsCount + ownConfigLinksCount
+        }
+
         val hasChildren: Boolean get() = totalDescendantsCount > 0
         val hasLinkedUsages: Boolean
             get() = (linkedTransactionsCount + linkedBudgetsCount + linkedPlannedCount +
@@ -1556,6 +1571,13 @@ abstract class LedgerDatabase : RoomDatabase() {
         val linkedPlannedCount = plannedPaymentDao().getAllActive().count { it.categoryId in subtreeIds }
         val linkedRulesCount = magicRuleDao().getAllActive().count { it.targetCategoryId in subtreeIds }
         val linkedListsCount = shoppingListDao().getAllActive().count { it.defaultCategoryId in subtreeIds }
+        val ownTxCount = transactionDao().getAllActive().count { tx ->
+            tx.categoryId == categoryId || parseCsvIds(tx.categoryIdsCsv).any { it == categoryId }
+        }
+        val ownConfigCount = budgetDao().getAllActive().count { it.categoryId == categoryId } +
+            plannedPaymentDao().getAllActive().count { it.categoryId == categoryId } +
+            magicRuleDao().getAllActive().count { it.targetCategoryId == categoryId } +
+            shoppingListDao().getAllActive().count { it.defaultCategoryId == categoryId }
 
         return CategoryDeletionImpact(
             category = target,
@@ -1566,6 +1588,8 @@ abstract class LedgerDatabase : RoomDatabase() {
             linkedPlannedCount = linkedPlannedCount,
             linkedMagicRulesCount = linkedRulesCount,
             linkedShoppingListsCount = linkedListsCount,
+            ownTransactionsCount = ownTxCount,
+            ownConfigLinksCount = ownConfigCount,
         )
     }
 
@@ -1598,6 +1622,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         var reassigned = 0
         for (id in ids) {
             // A category inside another selected subtree is already gone by the time it comes up.
+            // Each one only accepts a replacement of its own kind (checked in the single delete).
             val result = deleteCategoryWithSafeguardsAtomic(
                 categoryId = id,
                 childStrategy = ChildDeleteStrategy.DELETE_CHILDREN_SUBTREE,
@@ -1628,7 +1653,7 @@ abstract class LedgerDatabase : RoomDatabase() {
         spendingPriority: String? = null,
     ): CategoryMutationResult {
         val cleanName = name.trim()
-        if (cleanName.isBlank()) return CategoryMutationResult.Error("Category name is required")
+        if (cleanName.isBlank()) return CategoryMutationResult.Error(tr("Category name is required"))
         val cleanIcon = iconKey.trim().ifBlank { "category" }
         val cleanColor = colorHex.trim().ifBlank { "#059669" }
         val cleanDescription = description.trim()
@@ -1637,17 +1662,17 @@ abstract class LedgerDatabase : RoomDatabase() {
             val allActive = categoryDao().getAllActive()
             val existing = if (categoryId != null) {
                 allActive.firstOrNull { it.id == categoryId }
-                    ?: return@withTransaction CategoryMutationResult.Error("Category no longer exists")
+                    ?: return@withTransaction CategoryMutationResult.Error(tr("Category no longer exists"))
             } else {
                 null
             }
 
             val resolvedParent = if (!parentCategoryId.isNullOrBlank()) {
                 val p = allActive.firstOrNull { it.id == parentCategoryId }
-                    ?: return@withTransaction CategoryMutationResult.Error("Selected parent category was not found")
+                    ?: return@withTransaction CategoryMutationResult.Error(tr("Selected parent category was not found"))
                 if (categoryId != null && CategoryTree.wouldCreateCycle(categoryId, p.id, allActive)) {
                     return@withTransaction CategoryMutationResult.Error(
-                        "Cannot move a category inside itself or one of its subcategories"
+                        tr("Cannot move a category inside itself or one of its subcategories")
                     )
                 }
                 p
@@ -1659,10 +1684,27 @@ abstract class LedgerDatabase : RoomDatabase() {
                 ?: if (kind.trim().equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
 
             if (CategoryTree.hasDuplicateSibling(cleanName, resolvedKind, resolvedParent?.id, categoryId, allActive)) {
-                val scopeLabel = resolvedParent?.let { "under \"${it.name}\"" } ?: "at the top level"
                 return@withTransaction CategoryMutationResult.Error(
-                    "\"$cleanName\" already exists $scopeLabel"
+                    if (resolvedParent != null) tr("\"%s\" already exists under \"%s\"", cleanName, resolvedParent.name)
+                    else tr("\"%s\" already exists at the top level", cleanName)
                 )
+            }
+
+            // Changing a category between expense and income would leave its records, budgets, rules and
+            // bills on the wrong kind, so it is only allowed while nothing uses it (or its subcategories).
+            if (existing != null && existing.kind != resolvedKind) {
+                val subtree = CategoryTree.collectDescendantIds(existing.id, allActive, includeSelf = true)
+                val usedBy = transactionDao().getAllActive().count { tx ->
+                    tx.categoryId in subtree || parseCsvIds(tx.categoryIdsCsv).any { it in subtree }
+                } + budgetDao().getAllActive().count { it.categoryId in subtree } +
+                    plannedPaymentDao().getAllActive().count { it.categoryId in subtree } +
+                    magicRuleDao().getAllActive().count { it.targetCategoryId in subtree } +
+                    shoppingListDao().getAllActive().count { it.defaultCategoryId in subtree }
+                if (usedBy > 0) {
+                    return@withTransaction CategoryMutationResult.Error(
+                        tr("%s items use this category. Move or delete them before changing it between expense and income", usedBy)
+                    )
+                }
             }
 
             val saved = if (existing == null) {
@@ -1716,6 +1758,8 @@ abstract class LedgerDatabase : RoomDatabase() {
         val allCats = categoryDao().getAllActive()
         val target = allCats.firstOrNull { it.id == categoryId }
             ?: return@withTransaction CategoryDeleteResult(0, 0, 0)
+        // The built-in General category is the fallback for new records and is never deleted.
+        if (CategoryTree.isProtectedDefault(target)) return@withTransaction CategoryDeleteResult(0, 0, 0)
         val descendantIds = CategoryTree.collectDescendantIds(categoryId, allCats, includeSelf = false)
         val deletedIds: Set<String> = if (childStrategy == ChildDeleteStrategy.DELETE_CHILDREN_SUBTREE) {
             descendantIds + categoryId
@@ -1762,7 +1806,8 @@ abstract class LedgerDatabase : RoomDatabase() {
 
         val validReplacementId = reassignCategoryId
             ?.takeIf { it !in deletedIds }
-            ?.let { rid -> allCats.firstOrNull { it.id == rid }?.id }
+            // Same kind only: a replacement of the other kind would file income as spending or the reverse.
+            ?.let { rid -> allCats.firstOrNull { it.id == rid && it.kind == target.kind }?.id }
 
         var reassignedUsagesCount = 0
         if (usageStrategy == UsageDeleteStrategy.REASSIGN_TO_TARGET && validReplacementId != null) {

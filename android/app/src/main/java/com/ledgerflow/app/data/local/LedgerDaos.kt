@@ -287,7 +287,7 @@ interface MagicRuleDao {
     @Query("SELECT * FROM magic_rules WHERE deletedAtEpochMs IS NULL ORDER BY createdAtEpochMs ASC")
     fun observeActive(): Flow<List<MagicRuleEntity>>
 
-    @Query("SELECT * FROM magic_rules WHERE deletedAtEpochMs IS NULL")
+    @Query("SELECT * FROM magic_rules WHERE deletedAtEpochMs IS NULL ORDER BY createdAtEpochMs ASC")
     suspend fun getAllActive(): List<MagicRuleEntity>
 
     @Query("SELECT * FROM magic_rules WHERE id IN (:ids)")

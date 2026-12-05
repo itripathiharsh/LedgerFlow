@@ -984,7 +984,7 @@ fun BudgetsScreen(
             )
         }
         val filteredCats = remember(categories, txType) {
-            categories.filter { it.kind == txType || it.name.equals("General", ignoreCase = true) }.ifEmpty { categories }
+            categories.filter { it.kind == txType }
         }
         var selectedCatId by remember(txType, filteredCats) {
             mutableStateOf(

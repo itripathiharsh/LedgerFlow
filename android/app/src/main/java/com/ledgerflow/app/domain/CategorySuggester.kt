@@ -43,7 +43,7 @@ class CategorySuggester(
             if (tx.reviewStatus != TransactionEntity.STATUS_CONFIRMED) continue
             if (!fits(category, tx.txType)) continue
             val payee = normalize(tx.merchant)
-            if (payee.isEmpty()) continue
+            if (payee.isEmpty() || payee in placeholderPayees) continue
             val ageDays = ((nowMs - tx.occurredAtEpochMs) / 86_400_000.0).coerceAtLeast(0.0)
             // A choice made half a year ago counts half as much as one made today.
             val weight = 0.5.pow(ageDays / 180.0)
@@ -96,6 +96,11 @@ class CategorySuggester(
         (category.kind == "INCOME") == (txType == "INCOME")
 
     companion object {
+        /** What the app writes when no merchant was typed: not a payee to learn from. */
+        private val placeholderPayees: Set<String> by lazy {
+            listOf("Expense Entry", "Income Entry", "Account Transfer")
+                .flatMap { listOf(it, com.ledgerflow.app.i18n.tr(it)) }.map { normalize(it) }.toSet()
+        }
         private val upiHandle = Regex("""@[\w.\-]+""")
         private val notLetters = Regex("""[^\p{L}\p{M}\s]+""")
         private val noise = setOf(

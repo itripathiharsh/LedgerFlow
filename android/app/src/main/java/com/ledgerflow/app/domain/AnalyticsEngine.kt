@@ -234,6 +234,11 @@ object CategoryHierarchy {
             """tuition|emis?|loans?|debts?|tax(?:es)?|insur\w*)\b"""
     )
 
+    // A name with one of these is leisure even when it also holds a need word ("Water Park", "Bus Tours").
+    private val wantWords = Regex(
+        """(?i)\b(parks?|tours?|snacks?|games?|gaming|movies?|cinema|party|parties|restaurants?|cafes?|dining|toys?|hobb\w*|vacations?|holidays?|travel|trips?)\b"""
+    )
+
     fun TransactionEntity.allAssignedCategoryIds(): List<String> {
         val list = ArrayList<String>(4)
         categoryId?.trim()?.takeIf { it.isNotEmpty() }?.let { list.add(it) }
@@ -265,6 +270,8 @@ object CategoryHierarchy {
     ): Boolean {
         val ancestors = CategoryTree.ancestorsOf(catId, catMap)
         if (ancestors.any { it.id in needParentIds }) return true
+        // The category itself decides first: a leisure name is not made a need by a need word in a parent.
+        if (ancestors.lastOrNull()?.name?.let { wantWords.containsMatchIn(it) } == true) return false
         return needWords.containsMatchIn(ancestors.joinToString(" ") { it.name })
     }
 

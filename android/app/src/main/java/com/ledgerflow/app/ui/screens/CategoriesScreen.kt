@@ -324,9 +324,9 @@ fun CategoriesScreen(
         if (visibleRows.isEmpty()) {
             item {
                 EmptyPlaceholder(
-                    title = if (searchQuery.isBlank()) tr("No %s categories", kindFilter) else tr("No matching categories"),
+                    title = if (searchQuery.isBlank()) (if (kindFilter == "INCOME") tr("No income categories") else tr("No expense categories")) else tr("No matching categories"),
                     subtitle = if (searchQuery.isBlank()) {
-                        tr("Tap + New to create a top-level category or nested subcategory.")
+                        tr("Tap the + button to create a top-level category or nested subcategory.")
                     } else {
                         tr("No categories or subcategories match \"%s\".", searchQuery)
                     },
@@ -338,7 +338,7 @@ fun CategoriesScreen(
                 val depth = row.node.depth
                 val indentDp = (depth.coerceAtMost(5) * 16).dp
                 val isSelected = cat.id in selectedIds
-                val isProtected = cat.name.equals("General", ignoreCase = true) && cat.parentCategoryId == null
+                val isProtected = CategoryTree.isProtectedDefault(cat)
                 val accentColor = runCatching { Color(cat.colorHex.toColorInt()) }.getOrDefault(EmeraldPrimary)
 
                 Row(
@@ -446,6 +446,7 @@ fun CategoriesScreen(
                                     if (cat.kind == "EXPENSE") {
                                         SpendingPriority.chosenFor(cat.id, priorityLookup)?.let { PriorityPill(it) }
                                     }
+                                    if (isProtected) StatusPill(tr("Default, cannot be deleted"), SlateTint, MutedSlate)
                                     // The line below already counts subcategories unless a description takes its place.
                                     if (row.node.totalDescendantCount > 0 && cat.description.isNotBlank()) {
                                         StatusPill(
@@ -621,8 +622,14 @@ private fun BatchCategoryDeleteDialog(
         value = vm.inspectCategoryBatchDeletion(selectedIds)
     }
     val current = impact
-    val replacements = remember(categories, current) {
-        categories.filter { it.id !in current?.deletedIds.orEmpty() }
+    // Records only move to a category of the same kind (income stays income). With both kinds selected
+    // there is no single target, so the choice is only to keep the old labels.
+    val kinds = remember(categories, current) {
+        categories.filter { it.id in current?.deletedIds.orEmpty() }.map { it.kind }.toSet()
+    }
+    val mixedKinds = kinds.size > 1
+    val replacements = remember(categories, current, kinds) {
+        categories.filter { it.id !in current?.deletedIds.orEmpty() && (kinds.isEmpty() || it.kind in kinds) }
     }
     var reassign by remember(selectedIds) { mutableStateOf(true) }
     var targetId by remember(selectedIds) { mutableStateOf<String?>(null) }
@@ -632,7 +639,7 @@ private fun BatchCategoryDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
-        title = { Text(tr("Delete %s categories?", current?.deletedIds?.size ?: selectedIds.size), color = SlateInk) },
+        title = { Text(countOf(current?.deletedIds?.size ?: selectedIds.size, "category", "categories").let { tr("Delete %s?", it) }, color = SlateInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Nested subcategories of the selected ones are removed too."), color = MutedSlate, fontSize = 13.sp)
@@ -642,28 +649,41 @@ private fun BatchCategoryDeleteDialog(
                         color = SlateInk,
                         fontSize = 13.sp,
                     )
-                    FilterChip(
-                        selected = reassign,
-                        onClick = { reassign = true },
-                        label = { Text(tr("Move them to another category")) },
-                    )
-                    if (reassign) {
-                        TextButton(onClick = { showPicker = true }) {
-                            Text(categories.firstOrNull { it.id == targetId }?.name ?: tr("Choose category"))
+                    if (mixedKinds) {
+                        Text(
+                            tr("Expense and income categories are both selected. Delete them separately to move their records."),
+                            color = MutedSlate,
+                            fontSize = 12.sp,
+                        )
+                    } else {
+                        FilterChip(
+                            selected = reassign,
+                            onClick = { reassign = true },
+                            label = { Text(tr("Move them to another category")) },
+                        )
+                        if (reassign) {
+                            TextButton(onClick = { showPicker = true }) {
+                                Text(categories.firstOrNull { it.id == targetId }?.name ?: tr("Choose category"))
+                            }
                         }
+                        FilterChip(
+                            selected = !reassign,
+                            onClick = { reassign = false },
+                            label = { Text(tr("Keep their old labels")) },
+                        )
                     }
-                    FilterChip(
-                        selected = !reassign,
-                        onClick = { reassign = false },
-                        label = { Text(tr("Keep their old labels")) },
+                    Text(
+                        tr("Past records keep their old labels. Budgets for them are removed, and rules, bills and shopping lists are detached."),
+                        color = MutedSlate,
+                        fontSize = 12.sp,
                     )
                 }
             }
         },
         confirmButton = {
             Button(
-                enabled = current != null && (linked == 0 || !reassign || targetId != null),
-                onClick = { onConfirm(targetId.takeIf { reassign && linked > 0 }) },
+                enabled = current != null && (linked == 0 || mixedKinds || !reassign || targetId != null),
+                onClick = { onConfirm(targetId.takeIf { reassign && linked > 0 && !mixedKinds }) },
                 colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
             ) {
                 Text(tr("Delete"), color = OnRose, fontWeight = FontWeight.Bold)
@@ -676,7 +696,7 @@ private fun BatchCategoryDeleteDialog(
         HierarchicalCategoryPickerSheet(
             title = tr("Move items to"),
             categories = replacements,
-            kindFilter = null,
+            kindFilter = kinds.singleOrNull(),
             selectedIds = listOfNotNull(targetId).toSet(),
             multiSelect = false,
             onSelectSingle = { targetId = it.id },

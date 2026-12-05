@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
@@ -38,6 +39,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.FxConverter
+import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.accountLabel
@@ -124,8 +129,12 @@ fun RecordsScreen(
 
     val dayFormat = remember { SimpleDateFormat("EEE, MMM d", I18n.dateLocale()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", I18n.dateLocale()) }
+    // Grouped by the calendar date (not by its label), so two years never merge; the year is shown for past years.
+    val dayKeyFormat = remember { SimpleDateFormat("yyyyMMdd", Locale.US) }
+    val dayYearFormat = remember { SimpleDateFormat("EEE, MMM d, yyyy", I18n.dateLocale()) }
+    val thisYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
     val grouped = remember(transactions) {
-        transactions.groupBy { dayFormat.format(Date(it.occurredAtEpochMs)) }
+        transactions.groupBy { dayKeyFormat.format(Date(it.occurredAtEpochMs)) }
     }
 
     LazyColumn(
@@ -177,6 +186,7 @@ fun RecordsScreen(
                 "MANUAL" to tr("Manual"),
                 "PLANNED" to tr("Planned"),
                 "IMPORT" to tr("Imported"),
+                "MULTIFX" to tr("Other currency"),
             )
             Row(
                 modifier = Modifier
@@ -217,8 +227,10 @@ fun RecordsScreen(
                 EmptyPlaceholder(tr("No matching records"), tr("Try clearing filters or add a new transaction."))
             }
         } else {
-            grouped.forEach { (dayLabel, itemsInDay) ->
-                item(key = "hdr_$dayLabel") {
+            grouped.forEach { (dayKey, itemsInDay) ->
+                val dayLabel = (if (dayKey.take(4).toIntOrNull() == thisYear) dayFormat else dayYearFormat)
+                    .format(Date(itemsInDay.first().occurredAtEpochMs))
+                item(key = "hdr_$dayKey") {
                     // Counted the same way as the totals above.
                     val dayNet = itemsInDay.filter { CashFlow.counts(it) }.sumOf {
                         val signed = when (it.txType) {
@@ -244,9 +256,11 @@ fun RecordsScreen(
                         )
                     }
                 }
-                item(key = "grp_$dayLabel") {
+                // A busy day (a statement import) is composed in slices as the list scrolls, not all at once.
+                itemsInDay.chunked(25).forEachIndexed { chunkIdx, chunk ->
+                item(key = "grp_${dayKey}_$chunkIdx") {
                     CleanCard(padding = 4.dp) {
-                        itemsInDay.forEachIndexed { idx, tx ->
+                        chunk.forEachIndexed { idx, tx ->
                             if (idx > 0) HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(horizontal = 12.dp))
                             val isPending = tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW
                             val assignedCats = remember(tx.categoryId, tx.categoryIdsCsv, catMap) {
@@ -298,7 +312,7 @@ fun RecordsScreen(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "$catLabel • $accLabel",
+                                        text = if (tx.txType == "TRANSFER") "${accLabel} → ${allAccounts.accountLabel(tx.transferAccountId.orEmpty())}" else "$catLabel • $accLabel",
                                         fontSize = 12.sp,
                                         color = MutedSlate,
                                         maxLines = 1,
@@ -324,6 +338,19 @@ fun RecordsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = if (tx.txType == "INCOME") EmeraldDark else if (tx.txType == "EXPENSE") RoseOutflow else SlateInk,
                                     )
+                                    if (tx.txType == "TRANSFER") {
+                                        // What arrived, when the two accounts hold different currencies.
+                                        val dest = allAccounts.firstOrNull { it.id == tx.transferAccountId }
+                                        val received = tx.appliedTransferMinor
+                                        if (dest != null && received != null && !dest.currency.equals(tx.currency, ignoreCase = true)) {
+                                            Text(
+                                                text = "→ " + MoneyFormatter.formatMinor(abs(received), dest.currency, masked = masked),
+                                                style = TabularStyle,
+                                                fontSize = 11.sp,
+                                                color = SkySync,
+                                            )
+                                        }
+                                    }
                                     if (tx.currency != baseCurrency) {
                                         val fx = FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency)
                                         Text(
@@ -337,6 +364,7 @@ fun RecordsScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -382,7 +410,7 @@ fun RecordsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = RoseOutflow) },
-            title = { Text(tr("Delete \"%s\"?", tx.merchant)) },
+            title = { Text(if (tx.merchant.isBlank()) tr("Delete this record?") else tr("Delete \"%s\"?", tx.merchant)) },
             text = { Text(tr("The record is removed and the account balance is adjusted.")) },
             confirmButton = {
                 TextButton(onClick = {
@@ -403,17 +431,18 @@ fun RecordsScreen(
         var newLabel by remember { mutableStateOf("") }
         var selectedCatId by remember { mutableStateOf<String?>(null) }
         var showRuleCatPicker by remember { mutableStateOf(false) }
+        val patternProblem = MagicRuleEngine.patternProblem(newPattern)
 
         AlertDialog(
             onDismissRequest = { showRulesDialog = false },
             title = { Text(tr("Auto-Category Rules")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Automatically assign categories when merchant or note text matches keywords."), fontSize = 12.sp, color = MutedSlate)
                     if (magicRules.isEmpty()) {
                         Text(tr("No rules saved yet."), fontSize = 12.sp, color = MutedSlate)
                     } else {
-                        magicRules.take(5).forEach { r ->
+                        magicRules.forEach { r ->
                             Surface(shape = RoundedCornerShape(10.dp), color = SlateTint, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -421,14 +450,21 @@ fun RecordsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val catTrail = r.targetCategoryId?.let {
-                                        com.ledgerflow.app.domain.CategoryTree.breadcrumbPath(it, catMap).ifBlank { catMap[it]?.name }
+                                        if (catMap[it]?.deletedAtEpochMs != null) tr("(category removed)")
+                                        else com.ledgerflow.app.domain.CategoryTree.breadcrumbPath(it, catMap).ifBlank { catMap[it]?.name }
                                     } ?: tr("Rule")
+                                    val tag = if (r.targetLabel.isNotBlank()) " #${r.targetLabel}" else ""
                                     Text(
-                                        text = "\"${r.matchPattern}\" → $catTrail",
+                                        text = "\"${r.matchPattern}\" → $catTrail$tag",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = SlateInk,
                                         modifier = Modifier.weight(1f),
+                                    )
+                                    Switch(
+                                        checked = r.enabled,
+                                        onCheckedChange = { vm.setMagicRuleEnabled(r.id, it) },
+                                        modifier = Modifier.semantics { contentDescription = tr("Rule on or off") },
                                     )
                                     IconButton(onClick = {
                                         pendingDeleteConfirm = PendingDelete(
@@ -449,8 +485,13 @@ fun RecordsScreen(
                     OutlinedTextField(
                         value = newPattern,
                         onValueChange = { newPattern = it },
-                        label = { Text(tr("Keyword match (pipe-separated)")) },
+                        label = { Text(tr("Keywords (separate with | or a comma)")) },
                         singleLine = true,
+                        isError = patternProblem != null && newPattern.isNotBlank(),
+                        supportingText = {
+                            if (patternProblem != null && newPattern.isNotBlank()) Text(tr(patternProblem))
+                            else Text(tr("Whole words only: \"car\" matches Car Wash, not Carrefour"))
+                        },
                     )
                     OutlinedTextField(
                         value = newLabel,
@@ -469,10 +510,9 @@ fun RecordsScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = newPattern.isNotBlank() && (selectedCatId != null || newLabel.isNotBlank()),
+                    enabled = patternProblem == null && (selectedCatId != null || newLabel.isNotBlank()),
                     onClick = {
-                        vm.addMagicRule(newPattern, selectedCatId, newLabel)
-                        showRulesDialog = false
+                        if (vm.addMagicRule(newPattern, selectedCatId, newLabel)) showRulesDialog = false
                     },
                 ) { Text(tr("Save Rule"), color = EmeraldPrimary, fontWeight = FontWeight.Bold) }
             },
