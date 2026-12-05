@@ -85,7 +85,7 @@ fun OnboardingScreen(
     var showPassword by remember { mutableStateOf(false) }
     var selectedCurrency by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD")
+    val currencies = com.ledgerflow.app.domain.FxConverter.pickerCurrencies()
     val validEmail = email.trim().let { it.contains("@") && it.contains(".") && !it.contains(" ") }
     // An account is optional: leave both fields empty, or fill both in properly.
     val skipsAccount = email.isBlank() && password.isEmpty()

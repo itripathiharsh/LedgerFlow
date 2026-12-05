@@ -87,7 +87,11 @@ private fun copyFor(type: String): TypeCopy = when (type) {
     else -> TypeCopy(tr("Account name"), tr("Main bank account"), tr("Bank (optional)"), tr("Current balance"), tr("An everyday bank account."))
 }
 
-/** Adds an account, or edits [editing]. The type, currency and balance are set only when adding. */
+/**
+ * Adds an account, or edits [editing]. The opening balance is set only when adding (an existing account is
+ * corrected with "Adjust balance", which leaves a visible entry). The type can be corrected within the same
+ * side of the books, and the currency only while the account has no history ([currencyEditable]).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountEditorSheet(
@@ -95,6 +99,7 @@ fun AccountEditorSheet(
     baseCurrency: String,
     onDismiss: () -> Unit,
     onSave: (AccountForm) -> Unit,
+    currencyEditable: Boolean = false,
 ) {
     val key = editing?.id.orEmpty()
     var type by rememberSaveable(key) {
@@ -145,10 +150,15 @@ fun AccountEditorSheet(
                 fontWeight = FontWeight.Bold,
             )
 
-            if (editing == null) {
+            val typeOptions = if (editing == null) {
+                AccountTypeCatalog.creatableTypes
+            } else {
+                AccountTypeCatalog.creatableTypes.filter { AccountTypeCatalog.canChangeType(editing.accountType, it) }
+            }
+            if (editing == null || typeOptions.size > 1) {
                 // Three to a row, so every type is visible without scrolling sideways.
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AccountTypeCatalog.creatableTypes.chunked(3).forEach { row ->
+                    AccountTypeCatalog.creatableTypes.filter { it in typeOptions }.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { option ->
                                 TypeTile(
@@ -193,7 +203,7 @@ fun AccountEditorSheet(
                 )
             }
 
-            if (editing == null) {
+            if (editing == null || currencyEditable) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(tr("Currency"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(
@@ -213,6 +223,8 @@ fun AccountEditorSheet(
                         }
                     }
                 }
+            }
+            if (editing == null) {
                 OutlinedTextField(
                     value = balance,
                     onValueChange = { balance = amountText(it) },

@@ -52,6 +52,10 @@ import com.ledgerflow.app.data.local.savePlannedPaymentAtomic
 import com.ledgerflow.app.data.local.softDeleteDebtAtomic
 import com.ledgerflow.app.data.local.softDeleteSavingsGoalAtomic
 import com.ledgerflow.app.data.local.updateAccountAtomic
+import com.ledgerflow.app.data.local.CurrencyChangeResult
+import com.ledgerflow.app.data.local.adjustAccountBalanceAtomic
+import com.ledgerflow.app.data.local.changeAccountCurrencyAtomic
+import com.ledgerflow.app.domain.AccountRules
 import com.ledgerflow.app.data.local.updatePlannedPaymentAtomic
 import com.ledgerflow.app.data.local.updateSavingsGoalFieldsAtomic
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -652,6 +656,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun setBaseCurrency(code: String) {
         val clean = code.trim().uppercase()
         if (clean.length != 3) return
+        if (!FxConverter.hasRate(clean)) {
+            // Without a rate nothing could be converted into it; every total would be silently wrong.
+            _statusMessage.value = tr("Currency %s is not supported", clean)
+            return
+        }
         val previous = _vaultState.value.baseCurrency
         _vaultState.value = vault.update { it.copy(baseCurrency = clean) }
         viewModelScope.launch {
@@ -694,7 +703,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             _statusMessage.value = tr("Password must be at least 6 characters")
             return
         }
-        if (cleanCur.length != 3) {
+        if (cleanCur.length != 3 || !FxConverter.hasRate(cleanCur)) {
             _statusMessage.value = tr("Choose your currency")
             return
         }
@@ -765,6 +774,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         fallbackCategoryId: String? = null,
         selectedCategoryIds: List<String> = emptyList(),
         occurredAtEpochMs: Long? = null,
+        receivedAmountExpr: String = "",
     ): Boolean {
         val magnitudeMinor = CalculatorEngine.evaluateToMinor(amountExpr, currency)
         if (magnitudeMinor == null || magnitudeMinor <= 0L) {
@@ -831,7 +841,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 null
             }
-            db.recordTransactionWithBillAtomic(tx, recurringBill)
+            // A transfer between currencies can carry what actually arrived (the bank's rate and fees).
+            val receivedMinor = if (txType == "TRANSFER" && receivedAmountExpr.isNotBlank()) {
+                val destinationCurrency = db.accountDao().getById(transferAccountId.orEmpty())?.currency
+                if (destinationCurrency != null && !destinationCurrency.equals(currency, ignoreCase = true)) {
+                    CalculatorEngine.evaluateToMinor(receivedAmountExpr, destinationCurrency)?.takeIf { it > 0L }
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            db.recordTransactionWithBillAtomic(tx, recurringBill, receivedMinor)
 
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Saved")
@@ -1078,6 +1099,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val cleanCur = currency.trim().uppercase()
         if (cleanCur.length != 3) return
+        if (!FxConverter.hasRate(cleanCur)) {
+            _statusMessage.value = tr("Currency %s is not supported", cleanCur)
+            return
+        }
         val cleanLastFour = if (AccountTypeCatalog.supportsLastFour(normType)) {
             lastFour.filter(Char::isDigit).take(4)
         } else {
@@ -1128,6 +1153,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         lastFour: String,
         creditLimitMinor: Long,
         excludeFromStats: Boolean,
+        type: String? = null,
+        currency: String? = null,
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) {
@@ -1135,8 +1162,27 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
+            // Fixing the currency is only possible while the account has no history; say so if not.
+            val newCurrency = currency?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+            if (newCurrency != null) {
+                when (db.changeAccountCurrencyAtomic(accountId, newCurrency)) {
+                    CurrencyChangeResult.HAS_HISTORY -> {
+                        _statusMessage.value = tr("The currency can only be changed before the account has records or bills")
+                        return@launch
+                    }
+                    CurrencyChangeResult.UNSUPPORTED -> {
+                        _statusMessage.value = tr("Currency %s is not supported", newCurrency)
+                        return@launch
+                    }
+                    CurrencyChangeResult.MISSING -> return@launch
+                    CurrencyChangeResult.CHANGED, CurrencyChangeResult.UNCHANGED -> Unit
+                }
+            }
             val saved = db.updateAccountAtomic(accountId) { existing ->
-                val normType = AccountTypeCatalog.normalize(existing.accountType)
+                val currentType = AccountTypeCatalog.normalize(existing.accountType)
+                // A type may only be corrected within the same side of the books (see canChangeType).
+                val normType = type?.takeIf { AccountTypeCatalog.canChangeType(currentType, it) }
+                    ?.let { AccountTypeCatalog.normalize(it) } ?: currentType
                 val cleanLastFour = if (AccountTypeCatalog.supportsLastFour(normType)) {
                     lastFour.filter(Char::isDigit).take(4)
                 } else {
@@ -1145,6 +1191,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 val safeLimit = if (AccountTypeCatalog.hasCreditLimit(normType)) creditLimitMinor.coerceAtLeast(0L) else 0L
                 existing.copy(
                     name = cleanName,
+                    accountType = if (normType != currentType) normType else existing.accountType,
                     institution = if (normType == "CASH") "" else institution.trim(),
                     lastFour = cleanLastFour,
                     creditLimitMinor = safeLimit,
@@ -1152,9 +1199,33 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             } ?: return@launch
             SyncWorker.enqueueWhenOnline(app)
+            // The widget's totals follow "exclude from statistics", whichever screen changed it.
+            com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
             _statusMessage.value = tr("Account \"%s\" updated", saved.name)
         }
     }
+
+    /**
+     * Makes an account match its real balance by posting a visible "Balance adjustment" entry. [enteredMinor]
+     * is the figure the user reads off their bank (the amount owed, for a card or loan).
+     */
+    fun adjustAccountBalance(accountId: String, enteredMinor: Long, overdrawn: Boolean = false) {
+        viewModelScope.launch {
+            val account = db.accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null } ?: return@launch
+            val target = AccountTypeCatalog.targetBalanceMinor(account.accountType, enteredMinor, overdrawn)
+            val delta = db.adjustAccountBalanceAtomic(accountId, target) ?: return@launch
+            if (delta == 0L) {
+                _statusMessage.value = tr("The balance already matches")
+                return@launch
+            }
+            SyncWorker.enqueueWhenOnline(app)
+            com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
+            _statusMessage.value = tr("Balance adjusted for \"%s\"", account.name)
+        }
+    }
+
+    /** Where the exchange rates behind every converted figure came from and how old they are. */
+    fun currentFxStatus(): LedgerSyncRepository.FxStatus = repo.fxStatus()
 
     fun addCategory(
         name: String,
@@ -1357,7 +1428,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 updatedAtEpochMs = now,
                 pendingSync = true,
             )
-            db.recordTransactionAtomic(tx)
+            // Paying a whole debt across currencies settles it to exactly zero instead of leaving a rounding residue.
+            val owed = (db.accountDao().getById(debtAcc.id)?.balanceMinor ?: debtAcc.balanceMinor).let { if (it < 0L) -it else 0L }
+            val received = if (owed > 0L && !fromAcc.currency.equals(debtAcc.currency, ignoreCase = true)) {
+                AccountRules.repaymentCreditMinor(abs(amountMinor), fromAcc.currency, debtAcc.currency, owed)
+            } else {
+                null
+            }
+            db.recordTransactionAtomic(tx, received)
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Repayment recorded for \"%s\"", debtAcc.name)
         }

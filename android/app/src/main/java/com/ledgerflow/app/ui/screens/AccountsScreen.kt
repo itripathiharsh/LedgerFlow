@@ -114,6 +114,60 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import com.ledgerflow.app.data.sync.LedgerSyncRepository
+import com.ledgerflow.app.domain.AccountRules
+import com.ledgerflow.app.domain.BalanceTrendReport
+import com.ledgerflow.app.domain.FxNotice
+import com.ledgerflow.app.domain.FxNoticeKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * One line saying where the exchange rates behind every "≈" figure came from and how old they are, so
+ * a total built from built-in or stale rates is never mistaken for a live one. [currencies] are the
+ * account currencies in use; a rate the provider does not publish (AED) is called out separately.
+ */
+@Composable
+fun FxRateNotice(
+    status: LedgerSyncRepository.FxStatus,
+    currencies: Set<String>,
+    modifier: Modifier = Modifier,
+) {
+    val lines = remember(status, currencies) { fxNoticeLines(status, currencies) }
+    Column(modifier = modifier) {
+        lines.forEachIndexed { index, line ->
+            // Only the headline turns amber (when the rates are not live); the extra line stays calm.
+            Text(
+                text = line,
+                fontSize = 11.sp,
+                color = if (index == 0 && lines.warn) AmberWarn else MutedSlate,
+            )
+        }
+    }
+}
+
+/** The lines of [FxRateNotice] as plain text, for cards that draw them in their own colours. [warn] marks inexact rates. */
+class FxNoticeLines(private val lines: List<String>, val warn: Boolean) : List<String> by lines
+
+fun fxNoticeLines(
+    status: LedgerSyncRepository.FxStatus,
+    currencies: Set<String>,
+    nowMs: Long = System.currentTimeMillis(),
+): FxNoticeLines {
+    val (kind, days) = FxNotice.classify(status.fetchedAtEpochMs, status.isFresh, nowMs)
+    val headline = when (kind) {
+        FxNoticeKind.BUILT_IN -> tr("Approximate: no live exchange rates yet, built-in rates are in use.")
+        FxNoticeKind.STALE -> tr("Approximate: exchange rates are %s days old (%s).", days, status.source)
+        FxNoticeKind.LIVE -> tr("Converted at %s exchange rates.", status.source)
+    }
+    val fixed = if (kind == FxNoticeKind.LIVE) {
+        FxConverter.baselineOnlyCodes().intersect(currencies.map { it.uppercase(Locale.US) }.toSet()).sorted()
+    } else {
+        emptyList()
+    }
+    val extra = if (fixed.isNotEmpty()) listOf(tr("%s uses a fixed built-in rate.", fixed.joinToString(", "))) else emptyList()
+    return FxNoticeLines(listOf(headline) + extra, warn = kind != FxNoticeKind.LIVE)
+}
 
 /** Spells out what removing an account would affect and asks what should happen to it. */
 @Composable
@@ -172,6 +226,32 @@ private fun DeleteAccountDialog(
                                         onClick = { targetId = other.id },
                                         label = { Text(other.name, fontSize = 12.sp) },
                                     )
+                                }
+                            }
+                            others.firstOrNull { it.id == targetId }?.let { target ->
+                                val src = current.account
+                                val after = target.balanceMinor +
+                                    FxConverter.convertMinor(src.balanceMinor, src.currency, target.currency)
+                                Text(
+                                    tr("%s will become %s after merging.", target.name, MoneyFormatter.formatMinor(after, target.currency, masked = masked)),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SlateInk,
+                                )
+                                if (AccountTypeCatalog.isLiability(src.accountType) &&
+                                    !AccountTypeCatalog.isLiability(target.accountType) && src.balanceMinor != 0L
+                                ) {
+                                    Text(
+                                        tr("This is a debt. Merging it into %s lowers that account's balance by the amount owed.", target.name),
+                                        fontSize = 12.sp,
+                                        color = RoseOutflow,
+                                    )
+                                }
+                                if (!src.currency.equals(target.currency, ignoreCase = true)) {
+                                    Text(tr("Amounts are converted to %s at today's rate.", target.currency), fontSize = 12.sp, color = MutedSlate)
+                                }
+                                if (src.excludeFromStats != target.excludeFromStats) {
+                                    Text(tr("The moved records follow %s's statistics setting.", target.name), fontSize = 12.sp, color = MutedSlate)
                                 }
                             }
                         }
@@ -273,9 +353,15 @@ fun AccountsScreen(
     val accountSummary = remember(accounts, baseCurrency) {
         AnalyticsCalculator.computeAccountSummary(accounts, baseCurrency)
     }
-    val assetAccounts = remember(accounts) {
-        accounts.filter { !AccountTypeCatalog.isLiability(it.accountType) }
+    // What can pay a debt off: spendable accounts only, and never the debt itself.
+    fun payersFor(debt: AccountEntity): List<AccountEntity> =
+        accounts.filter { it.id != debt.id && AccountTypeCatalog.canPayDebtFrom(it.accountType) }
+    var fxStatus by remember { mutableStateOf(vm.currentFxStatus()) }
+    LaunchedEffect(accounts, baseCurrency) { fxStatus = vm.currentFxStatus() }
+    val foreignCurrencies = remember(accounts, baseCurrency) {
+        accounts.map { it.currency.uppercase(Locale.US) }.filter { !it.equals(baseCurrency, ignoreCase = true) }.toSet()
     }
+    var pendingAdjustAccount by remember { mutableStateOf<AccountEntity?>(null) }
     val dateFmt = remember { SimpleDateFormat("MMM d, h:mm a", I18n.dateLocale()) }
 
     val launchImportPicker = rememberDataImportPicker(
@@ -332,6 +418,10 @@ fun AccountsScreen(
                                 )
                             }
                         }
+                    }
+                    if (foreignCurrencies.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        FxRateNotice(fxStatus, foreignCurrencies + baseCurrency.uppercase(Locale.US))
                     }
                 }
             }
@@ -400,10 +490,12 @@ fun AccountsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = if (AccountTypeCatalog.showsAsOwed(normType, acc.balanceMinor)) {
-                                        tr("Owed %s", MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked))
-                                    } else {
-                                        MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked)
+                                    text = when {
+                                        AccountTypeCatalog.showsAsOwed(normType, acc.balanceMinor) ->
+                                            tr("Owed %s", MoneyFormatter.formatMinor(abs(acc.balanceMinor), acc.currency, masked = masked))
+                                        AccountTypeCatalog.isInCredit(normType, acc.balanceMinor) ->
+                                            tr("In credit %s", MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked))
+                                        else -> MoneyFormatter.formatMinor(acc.balanceMinor, acc.currency, masked = masked)
                                     },
                                     style = TabularStyle,
                                     fontSize = 15.sp,
@@ -434,8 +526,9 @@ fun AccountsScreen(
                     if (isCreditCard && acc.creditLimitMinor > 0L) {
                         Spacer(Modifier.height(8.dp))
                         val usedMinor = if (acc.balanceMinor < 0L) abs(acc.balanceMinor) else 0L
-                        val utilRatio = (usedMinor.toFloat() / acc.creditLimitMinor.toFloat()).coerceIn(0f, 1.5f)
-                        val utilPct = (utilRatio * 100f).toInt()
+                        // The real percentage, so 300% used does not read as 150%; only the bar stops at full.
+                        val utilPct = ((usedMinor * 100L) / acc.creditLimitMinor).coerceAtMost(999L).toInt()
+                        val utilRatio = (utilPct / 100f).coerceIn(0f, 1f)
                         val barColor = when {
                             utilPct >= 70 -> RoseOutflow
                             utilPct >= 30 -> AmberWarn
@@ -446,7 +539,8 @@ fun AccountsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = tr("Credit Used: %s / %s", MoneyFormatter.formatMinor(usedMinor, acc.currency, masked = masked), MoneyFormatter.formatMinor(acc.creditLimitMinor, acc.currency, masked = masked)),
+                                text = (if (normType == "OVERDRAFT") tr("Overdraft Used: %s / %s", MoneyFormatter.formatMinor(usedMinor, acc.currency, masked = masked), MoneyFormatter.formatMinor(acc.creditLimitMinor, acc.currency, masked = masked))
+                                else tr("Credit Used: %s / %s", MoneyFormatter.formatMinor(usedMinor, acc.currency, masked = masked), MoneyFormatter.formatMinor(acc.creditLimitMinor, acc.currency, masked = masked))),
                                 style = TabularStyle,
                                 fontSize = 11.sp,
                                 color = MutedSlate,
@@ -620,14 +714,18 @@ fun AccountsScreen(
         val normType = AccountTypeCatalog.normalize(detailAccount.accountType)
         val isCreditCard = AccountTypeCatalog.hasCreditLimit(normType)
         val isDebtType = AccountTypeCatalog.isLiability(normType) || detailAccount.balanceMinor < 0L
-        val trend = remember(detailAccount, transactions) {
-            AnalyticsEngine.computeAccountBalanceTrend(detailAccount, transactions, days = 30)
+        // Walks every record of the account up to 8 times: off the main thread, so opening the sheet never stutters.
+        val trendState by produceState<BalanceTrendReport?>(null, detailAccount, transactions) {
+            value = withContext(Dispatchers.Default) {
+                AnalyticsEngine.computeAccountBalanceTrend(detailAccount, transactions, days = 30)
+            }
         }
-        val accountTxs = remember(detailAccount.id, transactions) {
+        val trend = trendState ?: AnalyticsEngine.computeAccountBalanceTrend(detailAccount, emptyList(), days = 30)
+        val allAccountTxs = remember(detailAccount.id, transactions) {
             transactions
                 .filter { it.deletedAtEpochMs == null && (it.accountId == detailAccount.id || it.transferAccountId == detailAccount.id) }
-                .take(15)
         }
+        val accountTxs = remember(allAccountTxs) { allAccountTxs.take(AccountRules.RECENT_ACTIVITY_LIMIT) }
         val positiveChange = trend.changeMinor >= 0L
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -717,6 +815,14 @@ fun AccountsScreen(
                     subtitle = tr("Leaves this account out of Analytics, reports and spending summaries."),
                 )
 
+                OutlinedButton(
+                    onClick = { pendingAdjustAccount = detailAccount },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(tr("Adjust balance"), fontSize = 12.sp, color = SlateInk)
+                }
+
                 // Actions inside Detail Sheet: Edit / Repay / Limit / Delete
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -740,7 +846,7 @@ fun AccountsScreen(
                             Text(tr("Limit"), fontSize = 12.sp, color = EmeraldDark, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (isDebtType && detailAccount.balanceMinor < 0L && assetAccounts.isNotEmpty()) {
+                    if (AccountTypeCatalog.canRepay(normType, detailAccount.balanceMinor) && payersFor(detailAccount).isNotEmpty()) {
                         Button(
                             onClick = { pendingRepayAccount = detailAccount },
                             modifier = Modifier.weight(1f),
@@ -760,19 +866,22 @@ fun AccountsScreen(
                 }
 
                 // Account-specific transactions
-                Text(tr("Recent Activity (%s)", accountTxs.size), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text(
+                    if (allAccountTxs.size > accountTxs.size) {
+                        tr("Recent Activity (latest %s of %s)", accountTxs.size, allAccountTxs.size)
+                    } else {
+                        tr("Recent Activity (%s)", accountTxs.size)
+                    },
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk,
+                )
                 if (accountTxs.isEmpty()) {
                     Text(tr("No transactions recorded on this account yet."), fontSize = 12.sp, color = MutedSlate)
                 } else {
                     CleanCard(containerColor = SlateTint, padding = 4.dp) {
                         accountTxs.forEachIndexed { idx, tx ->
                             if (idx > 0) HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(horizontal = 10.dp))
-                            val incomingTransfer = tx.txType == "TRANSFER" && tx.transferAccountId == detailAccount.id
-                            val signedForAcc = when {
-                                incomingTransfer -> abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, detailAccount.currency))
-                                tx.txType == "INCOME" -> abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, detailAccount.currency))
-                                else -> -abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, detailAccount.currency))
-                            }
+                            // What this record did to the balance, as frozen when it was made.
+                            val signedForAcc = AccountRules.signedAmountForAccount(tx, detailAccount.id, detailAccount.currency)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -800,9 +909,14 @@ fun AccountsScreen(
     }
 
     pendingEditAccount?.let { editAcc ->
+        // The currency can only be fixed while nothing is recorded on the account.
+        val untouched = transactions.none {
+            it.deletedAtEpochMs == null && (it.accountId == editAcc.id || it.transferAccountId == editAcc.id)
+        }
         AccountEditorSheet(
             editing = editAcc,
             baseCurrency = baseCurrency,
+            currencyEditable = untouched,
             onDismiss = { pendingEditAccount = null },
             onSave = { form ->
                 vm.updateAccount(
@@ -812,9 +926,68 @@ fun AccountsScreen(
                     lastFour = form.lastFour,
                     creditLimitMinor = form.creditLimitMinor,
                     excludeFromStats = form.excludeFromStats,
+                    type = form.type,
+                    currency = if (untouched) form.currency else null,
                 )
                 pendingEditAccount = null
             },
+        )
+    }
+
+    pendingAdjustAccount?.let { acc ->
+        val adjType = AccountTypeCatalog.normalize(acc.accountType)
+        val isDebt = AccountTypeCatalog.isLiability(adjType)
+        var adjText by remember(acc.id) { mutableStateOf(MoneyFormatter.formatEditableDecimal(abs(acc.balanceMinor), acc.currency)) }
+        var belowZero by remember(acc.id) { mutableStateOf(acc.balanceMinor < 0L && !isDebt) }
+        val enteredMinor = MoneyFormatter.parseDecimalToMinor(adjText.ifBlank { "0" }, acc.currency)
+        val targetMinor = enteredMinor?.let { AccountTypeCatalog.targetBalanceMinor(adjType, it, belowZero) }
+        AlertDialog(
+            onDismissRequest = { pendingAdjustAccount = null },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Adjust balance • %s", acc.name), color = SlateInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        tr("Enter the real balance. The difference is saved as a \"Balance adjustment\" record, so your history is not rewritten."),
+                        fontSize = 12.sp,
+                        color = MutedSlate,
+                    )
+                    OutlinedTextField(
+                        value = adjText,
+                        onValueChange = { adjText = MoneyFormatter.sanitizeDecimalInput(it, acc.currency, allowNegative = false) },
+                        label = { Text(if (isDebt) tr("Amount owed (%s)", acc.currency) else tr("Actual balance (%s)", acc.currency)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                    )
+                    if (!isDebt) {
+                        CheckRow(
+                            checked = belowZero,
+                            onCheckedChange = { belowZero = it },
+                            title = tr("The account is overdrawn"),
+                            subtitle = tr("The balance above is money you owe the bank."),
+                        )
+                    }
+                    if (targetMinor != null) {
+                        Text(
+                            tr("Change: %s", MoneyFormatter.formatMinor(targetMinor - acc.balanceMinor, acc.currency, showPlus = true, masked = masked)),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SlateInk,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = targetMinor != null && targetMinor != acc.balanceMinor,
+                    onClick = {
+                        vm.adjustAccountBalance(acc.id, enteredMinor ?: 0L, belowZero)
+                        pendingAdjustAccount = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                ) { Text(tr("Save adjustment")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingAdjustAccount = null }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -834,7 +1007,8 @@ fun AccountsScreen(
     }
 
     pendingRepayAccount?.let { debtAcc ->
-        var fromAccId by remember(debtAcc.id, assetAccounts) {
+        val assetAccounts = payersFor(debtAcc)
+        var fromAccId by remember(debtAcc.id) {
             mutableStateOf(assetAccounts.firstOrNull()?.id ?: "")
         }
         val initialOwed = abs(debtAcc.balanceMinor)
@@ -900,6 +1074,7 @@ fun AccountsScreen(
     if (pendingEditLimitAccount != null) {
         val cardAcc = pendingEditLimitAccount!!
         val isJpy = cardAcc.currency.equals("JPY", ignoreCase = true)
+        val isOverdraftLimit = AccountTypeCatalog.normalize(cardAcc.accountType) == "OVERDRAFT"
         var limitText by remember(cardAcc.id) {
             mutableStateOf(
                 if (cardAcc.creditLimitMinor > 0L) {
@@ -912,18 +1087,22 @@ fun AccountsScreen(
 
         AlertDialog(
             onDismissRequest = { pendingEditLimitAccount = null },
-            title = { Text(tr("Credit Limit • %s", cardAcc.name)) },
+            title = { Text(if (isOverdraftLimit) tr("Overdraft limit • %s", cardAcc.name) else tr("Credit Limit • %s", cardAcc.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = tr("Enter the card's total credit limit in %s (or leave blank to clear).", cardAcc.currency),
+                        text = if (isOverdraftLimit) {
+                            tr("Enter the overdraft limit in %s (or leave blank to clear).", cardAcc.currency)
+                        } else {
+                            tr("Enter the card's total credit limit in %s (or leave blank to clear).", cardAcc.currency)
+                        },
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
                     OutlinedTextField(
                         value = limitText,
                         onValueChange = { limitText = MoneyFormatter.sanitizeDecimalInput(it, cardAcc.currency, allowNegative = false) },
-                        label = { Text(tr("Credit Limit (%s)", cardAcc.currency)) },
+                        label = { Text(if (isOverdraftLimit) tr("Overdraft limit (%s)", cardAcc.currency) else tr("Credit Limit (%s)", cardAcc.currency)) },
                         placeholder = { Text(if (isJpy) "100000" else "50000.00") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,

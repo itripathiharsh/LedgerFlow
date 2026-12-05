@@ -163,7 +163,22 @@ object FxConverter {
     var lastRatesSource: String = "Offline baseline"
         private set
 
+    /** Codes the last live table actually published; empty while only the built-in baseline is in use. */
+    @Volatile
+    private var liveCodes: Set<String> = emptySet()
+
     fun supportedCurrencies(): List<String> = defaultUsdRates.keys.toList()
+
+    /** Currencies offered when choosing a base currency: the common ones first, then every other supported code. */
+    fun pickerCurrencies(): List<String> =
+        (listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD") + supportedCurrencies()).distinct()
+
+    /**
+     * Supported currencies whose rate is still the built-in figure although live rates are in use,
+     * because the provider does not publish them (AED, for one). Empty before any live table arrives.
+     */
+    fun baselineOnlyCodes(): Set<String> =
+        if (liveCodes.isEmpty()) emptySet() else defaultUsdRates.keys - liveCodes
 
     /** Without a rate an amount cannot be converted, so such currencies must not be let in. */
     fun hasRate(code: String): Boolean = code.trim().uppercase(Locale.US) in usdRates
@@ -171,10 +186,19 @@ object FxConverter {
     fun updateRatesFromUsdBase(rates: Map<String, Double>, sourceLabel: String? = null) {
         if (rates.isEmpty()) return
         val merged = defaultUsdRates.toMutableMap()
+        val published = HashSet<String>()
         rates.forEach { (k, v) ->
-            if (v > 0.0) merged[k.uppercase(Locale.US)] = v
+            // NaN fails the comparison; Infinity would turn every conversion into nonsense.
+            if (v.isFinite() && v > 0.0) {
+                val code = k.uppercase(Locale.US)
+                merged[code] = v
+                published += code
+            }
         }
+        // A table with no usable entry changes nothing, not even the label.
+        if (published.isEmpty()) return
         usdRates = merged
+        liveCodes = published
         if (!sourceLabel.isNullOrBlank()) {
             lastRatesSource = sourceLabel
         }
@@ -182,6 +206,7 @@ object FxConverter {
 
     internal fun resetToBaselineForTests() {
         usdRates = defaultUsdRates
+        liveCodes = emptySet()
         lastRatesSource = "Offline baseline"
     }
 
@@ -1523,6 +1548,32 @@ object AccountTypeCatalog {
     /** Only credit is "owed"; any other account that dips below zero shows a negative balance. */
     fun showsAsOwed(accountType: String, balanceMinor: Long): Boolean =
         balanceMinor < 0L && (isLiability(accountType) || normalize(accountType) == "OVERDRAFT")
+
+    /** A liability that was paid past zero: the bank now owes the user. */
+    fun isInCredit(accountType: String, balanceMinor: Long): Boolean =
+        balanceMinor > 0L && isLiability(accountType)
+
+    /** "Repay" belongs to credit: a card or loan, or an overdraft that is overdrawn, with something owed. */
+    fun canRepay(accountType: String, balanceMinor: Long): Boolean = showsAsOwed(accountType, balanceMinor)
+
+    /** An account that can pay a debt off: ordinary spendable money, not another debt or a long-term holding. */
+    fun canPayDebtFrom(accountType: String): Boolean = !isLiability(accountType) && !isLongTermAsset(accountType)
+
+    /**
+     * Fixing a wrongly chosen type. Only within the same side of the books (debt to debt, asset to asset):
+     * moving an account across would flip the meaning of its balance, which is what "Adjust balance" is for.
+     */
+    fun canChangeType(from: String, to: String): Boolean {
+        val target = normalize(to)
+        if (target !in creatableTypes) return false
+        return isLiability(from) == isLiability(target)
+    }
+
+    /** The balance an account should hold when the user states its real figure (an amount owed for a debt). */
+    fun targetBalanceMinor(accountType: String, enteredMinor: Long, overdrawn: Boolean = false): Long =
+        // A debt is always stored negative; an everyday account is below zero only when the user says so.
+        if (overdrawn && !isLiability(accountType)) -abs(enteredMinor)
+        else normalizeOpeningBalanceMinor(accountType, abs(enteredMinor))
 
     fun supportsLastFour(accountType: String): Boolean {
         val norm = normalize(accountType)

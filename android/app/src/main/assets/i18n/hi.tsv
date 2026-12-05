@@ -1500,3 +1500,30 @@ Added "%s" to %s	"%s" को %s में जोड़ा गया
 Clear completed items in "%s"?	"%s" के पूरे किए आइटम हटाएँ?
 Heard: "%s"	सुना: "%s"
 Tap Mic to speak items like "2 kg atta, milk"	"2 kg atta, milk" जैसे आइटम बोलने के लिए माइक दबाएँ
+Approximate: no live exchange rates yet, built-in rates are in use.	अनुमानित: अभी लाइव विनिमय दरें नहीं मिली हैं, बिल्ट-इन दरें इस्तेमाल हो रही हैं।
+Approximate: exchange rates are %s days old (%s).	अनुमानित: विनिमय दरें %s दिन पुरानी हैं (%s)।
+Converted at %s exchange rates.	%s विनिमय दरों पर बदला गया।
+%s uses a fixed built-in rate.	%s के लिए तय बिल्ट-इन दर इस्तेमाल होती है।
+%s will become %s after merging.	मिलाने के बाद %s का बैलेंस %s हो जाएगा।
+This is a debt. Merging it into %s lowers that account's balance by the amount owed.	यह कर्ज़ है। इसे %s में मिलाने से उस खाते का बैलेंस बकाया रकम जितना घट जाएगा।
+Amounts are converted to %s at today's rate.	रकम आज की दर पर %s में बदली जाएगी।
+The moved records follow %s's statistics setting.	ले जाए गए रिकॉर्ड %s की आँकड़ों वाली सेटिंग का पालन करेंगे।
+In credit %s	जमा में %s
+Overdraft Used: %s / %s	ओवरड्राफ़्ट उपयोग: %s / %s
+Recent Activity (latest %s of %s)	हाल की गतिविधि (%s में से नवीनतम %s)
+Adjust balance	बैलेंस ठीक करें
+Adjust balance • %s	बैलेंस ठीक करें • %s
+Enter the real balance. The difference is saved as a "Balance adjustment" record, so your history is not rewritten.	असली बैलेंस दर्ज करें। अंतर "बैलेंस समायोजन" रिकॉर्ड के रूप में सहेजा जाएगा, इसलिए आपका इतिहास नहीं बदलेगा।
+Amount owed (%s)	बकाया रकम (%s)
+Actual balance (%s)	असली बैलेंस (%s)
+Change: %s	बदलाव: %s
+Save adjustment	समायोजन सहेजें
+Overdraft limit • %s	ओवरड्राफ़्ट सीमा • %s
+Enter the overdraft limit in %s (or leave blank to clear).	ओवरड्राफ़्ट सीमा %s में दर्ज करें (या हटाने के लिए खाली छोड़ें)।
+Amount received in %s (optional)	%s में प्राप्त रकम (वैकल्पिक)
+Leave blank to use the app's exchange rate.	खाली छोड़ने पर ऐप की विनिमय दर इस्तेमाल होगी।
+No accounts available — add one from the Accounts screen.	कोई खाता उपलब्ध नहीं — खाते वाली स्क्रीन से एक जोड़ें।
+Currency %s is not supported	मुद्रा %s समर्थित नहीं है
+The currency can only be changed before the account has records or bills	मुद्रा तभी बदली जा सकती है जब खाते में कोई रिकॉर्ड या बिल न हो
+The balance already matches	बैलेंस पहले से सही है
+Balance adjusted for "%s"	"%s" का बैलेंस ठीक किया गया

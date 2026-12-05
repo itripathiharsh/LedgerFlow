@@ -31,6 +31,65 @@ suspend fun LedgerDatabase.updateAccountAtomic(
     next
 }
 
+/**
+ * Makes an account's balance equal [targetBalanceMinor] by posting a visible correcting entry (an income or
+ * expense named "Balance adjustment", in the account's own currency), never by rewriting history. The
+ * entry moves the balance like any record but is kept out of spending and income figures. Returns the
+ * signed change posted (0 when nothing needed correcting), or null when the account is gone.
+ */
+suspend fun LedgerDatabase.adjustAccountBalanceAtomic(
+    accountId: String,
+    targetBalanceMinor: Long,
+    note: String = "",
+    nowMs: Long = System.currentTimeMillis(),
+): Long? = withTransaction {
+    ensureOpeningBalances()
+    val account = accountDao().getById(accountId)?.takeIf { it.deletedAtEpochMs == null }
+        ?: return@withTransaction null
+    val delta = targetBalanceMinor - account.balanceMinor
+    if (delta == 0L) return@withTransaction 0L
+    recordTransactionAtomic(
+        TransactionEntity(
+            id = java.util.UUID.randomUUID().toString(),
+            accountId = account.id,
+            categoryId = null,
+            txType = if (delta > 0L) "INCOME" else "EXPENSE",
+            amountMinor = delta,
+            currency = account.currency,
+            merchant = "Balance adjustment",
+            note = note.trim(),
+            labelsCsv = "adjustment",
+            sourceTag = "MANUAL",
+            occurredAtEpochMs = nowMs,
+            createdAtEpochMs = nowMs,
+            updatedAtEpochMs = nowMs,
+            pendingSync = true,
+            linkType = TransactionEntity.LINK_ADJUSTMENT,
+        )
+    )
+    delta
+}
+
+enum class CurrencyChangeResult { CHANGED, UNCHANGED, HAS_HISTORY, UNSUPPORTED, MISSING }
+
+/**
+ * Fixes the currency an account was created with. Only while the account has no records or bills: with
+ * history, every stored amount is in the old currency, and relabelling it would silently change what
+ * the books mean. The balance figure is kept, it was simply entered in the wrong currency.
+ */
+suspend fun LedgerDatabase.changeAccountCurrencyAtomic(
+    accountId: String,
+    newCurrency: String,
+): CurrencyChangeResult = withTransaction {
+    val code = newCurrency.trim().uppercase(java.util.Locale.US)
+    if (!com.ledgerflow.app.domain.FxConverter.hasRate(code)) return@withTransaction CurrencyChangeResult.UNSUPPORTED
+    val impact = inspectAccountDeletionImpact(accountId) ?: return@withTransaction CurrencyChangeResult.MISSING
+    if (impact.account.currency.equals(code, ignoreCase = true)) return@withTransaction CurrencyChangeResult.UNCHANGED
+    if (impact.transactionCount > 0 || impact.plannedCount > 0) return@withTransaction CurrencyChangeResult.HAS_HISTORY
+    updateAccountAtomic(accountId) { it.copy(currency = code) }
+    CurrencyChangeResult.CHANGED
+}
+
 /** Edits an active planned payment against its current state. [transform] may return null to leave it alone. */
 suspend fun LedgerDatabase.updatePlannedPaymentAtomic(
     plannedId: String,
@@ -90,9 +149,10 @@ suspend fun LedgerDatabase.softDeleteSavingsGoalAtomic(
 suspend fun LedgerDatabase.recordTransactionWithBillAtomic(
     tx: TransactionEntity,
     recurringBill: PlannedPaymentEntity?,
+    receivedMinor: Long? = null,
 ) {
     withTransaction {
-        recordTransactionAtomic(tx)
+        recordTransactionAtomic(tx, receivedMinor)
         recurringBill?.let { plannedPaymentDao().upsert(it) }
     }
 }

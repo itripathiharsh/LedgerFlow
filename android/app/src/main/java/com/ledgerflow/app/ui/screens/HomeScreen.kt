@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,6 +155,13 @@ fun HomeScreen(
         )
     }
     val accountSummary = remember(accounts, currency) { AnalyticsCalculator.computeAccountSummary(accounts, currency) }
+    // Say where the exchange rates behind the net worth came from, but only when any account needs converting.
+    var fxStatus by remember { mutableStateOf(vm.currentFxStatus()) }
+    LaunchedEffect(accounts, currency) { fxStatus = vm.currentFxStatus() }
+    val fxNote = remember(accounts, currency, fxStatus) {
+        val foreign = accounts.map { it.currency.uppercase(Locale.US) }.filter { it != currency.uppercase(Locale.US) }.toSet()
+        if (foreign.isEmpty()) null else fxNoticeLines(fxStatus, foreign + currency.uppercase(Locale.US)).joinToString(" ")
+    }
     val budgetProgress = remember(budgets, transactions, allCategoriesLookup, currency, monthStart, monthFraction) {
         AnalyticsCalculator.computeBudgets(budgets, transactions, currency, monthStart, monthFraction, allCategoriesLookup)
     }
@@ -215,6 +223,7 @@ fun HomeScreen(
                 debt = money(accountSummary.liabilitiesMinor),
                 footnote = outside.takeIf { it.isNotEmpty() }
                     ?.let { tr("Not in this total: %s", it.joinToString(" • ")) },
+                fxNote = fxNote,
                 onClick = onOpenAccounts,
             )
         }
@@ -556,7 +565,7 @@ fun HomeScreen(
 
 /** The one figure the screen leads with. */
 @Composable
-private fun NetWorthCard(netWorth: String, assets: String, debt: String, footnote: String?, onClick: () -> Unit) {
+private fun NetWorthCard(netWorth: String, assets: String, debt: String, footnote: String?, fxNote: String?, onClick: () -> Unit) {
     val palette = LedgerThemeColors
     val background = if (palette.isDark) {
         Brush.linearGradient(listOf(palette.emeraldSoft, palette.surface))
@@ -590,6 +599,10 @@ private fun NetWorthCard(netWorth: String, assets: String, debt: String, footnot
         footnote?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, fontSize = 12.sp, color = soft)
+        }
+        fxNote?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, fontSize = 11.sp, color = soft)
         }
     }
 }

@@ -220,7 +220,7 @@ fun SettingsScreen(
     }
 
     val fmt = remember { SimpleDateFormat("MMM d, h:mm a", I18n.dateLocale()) }
-    val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "SGD")
+    val currencies = com.ledgerflow.app.domain.FxConverter.pickerCurrencies()
     val normalizedTheme = ThemeModes.normalize(vault.themeMode)
     val signedIn = !vault.accessToken.isNullOrBlank()
     val displayName = MoneyFormatter.toTitleCaseName(vault.userName).ifBlank { tr("Personal profile") }
