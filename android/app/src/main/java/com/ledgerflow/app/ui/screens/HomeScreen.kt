@@ -101,7 +101,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-private const val ACCOUNTS_SHOWN = 4
 private const val RECORDS_SHOWN = 5
 
 @Composable
@@ -114,6 +113,7 @@ fun HomeScreen(
     onOpenGoals: () -> Unit = onOpenBudgets,
     onOpenPlanned: () -> Unit = onOpenBudgets,
     onOpenAccounts: () -> Unit,
+    onOpenAccountDetail: (String) -> Unit = { onOpenAccounts() },
     onOpenAddAccount: () -> Unit = onOpenAccounts,
     onOpenSettings: () -> Unit,
     onOpenDates: () -> Unit = {},
@@ -206,6 +206,17 @@ fun HomeScreen(
             }
         }
 
+        // Each account on its own card first; the combined figure comes after, smaller.
+        item(key = "account_carousel") {
+            AccountCarousel(
+                accounts = accounts,
+                masked = masked,
+                onOpenAccount = { onOpenAccountDetail(it.id) },
+                onManageAccounts = onOpenAccounts,
+                onAddAccount = onOpenAddAccount,
+            )
+        }
+
         item(key = "net_worth") {
             // Money lent, borrowed or put into goals is real but sits outside the accounts, so say so.
             val owed = AnalyticsCalculator.computeDebtSummary(debts, currency)
@@ -218,10 +229,12 @@ fun HomeScreen(
                 tr("you owe %s", money(owed.toPayMinor)).takeIf { owed.toPayMinor > 0L },
                 tr("moved into goals %s", money(inGoals)).takeIf { inGoals > 0L },
             )
-            NetWorthCard(
+            NetWorthOverview(
                 netWorth = money(dashboard.netWorthMinor),
                 assets = money(accountSummary.assetsMinor),
                 debt = money(accountSummary.liabilitiesMinor),
+                assetsMinor = accountSummary.assetsMinor,
+                debtMinor = accountSummary.liabilitiesMinor,
                 footnote = outside.takeIf { it.isNotEmpty() }
                     ?.let { tr("Not in this total: %s", it.joinToString(" • ")) },
                 fxNote = fxNote,
@@ -229,6 +242,9 @@ fun HomeScreen(
             )
         }
 
+        if (pendingReview.isEmpty()) {
+            item(key = "pending_empty") { PendingEmptyCard(onClick = onOpenPendingRecords) }
+        }
         if (pendingReview.isNotEmpty()) {
             item(key = "pending") {
                 val categoryById = categories.associateBy { it.id }
@@ -382,25 +398,6 @@ fun HomeScreen(
                         secondName = tr("Out"),
                         formatValue = { money(it) },
                         chartHeight = 96.dp,
-                    )
-                }
-            }
-        }
-
-        item(key = "accounts") {
-            SectionCard(title = tr("Accounts"), actionText = tr("See all"), onAction = onOpenAccounts) {
-                accounts.take(ACCOUNTS_SHOWN).forEachIndexed { index, account ->
-                    if (index > 0) HorizontalDivider(color = BorderSubtle)
-                    AccountRow(account, masked, onOpenAccounts)
-                }
-                TextButton(onClick = onOpenAddAccount, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (accounts.size > ACCOUNTS_SHOWN) {
-                            tr("Add account • %s more not shown", accounts.size - ACCOUNTS_SHOWN)
-                        } else {
-                            tr("Add account")
-                        },
-                        fontSize = 13.sp,
                     )
                 }
             }
@@ -565,87 +562,11 @@ fun HomeScreen(
     ConfirmDeleteDialog(pendingDeleteConfirm) { pendingDeleteConfirm = null }
 }
 
-/** The one figure the screen leads with. */
-@Composable
-private fun NetWorthCard(netWorth: String, assets: String, debt: String, footnote: String?, fxNote: String?, onClick: () -> Unit) {
-    val palette = LedgerThemeColors
-    val background = if (palette.isDark) {
-        Brush.linearGradient(listOf(palette.emeraldSoft, palette.surface))
-    } else {
-        Brush.linearGradient(listOf(Color(0xFF064E3B), Color(0xFF047857)))
-    }
-    val ink = if (palette.isDark) palette.ink else Color.White
-    val soft = ink.copy(alpha = 0.92f)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(background)
-            .clickable(onClickLabel = tr("Open accounts"), onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-    ) {
-        Text(tr("Net worth"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = soft)
-        Spacer(Modifier.height(4.dp))
-        FitText(netWorth, style = TabularStyle, fontSize = 34.sp, color = ink, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = ink.copy(alpha = 0.18f))
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf(tr("Assets") to assets, tr("Debt") to debt).forEach { (label, value) ->
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(label, fontSize = 12.sp, color = soft)
-                    FitText(value, style = TabularStyle, fontSize = 16.sp, color = ink, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-        footnote?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(it, fontSize = 12.sp, color = soft)
-        }
-        fxNote?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, fontSize = 11.sp, color = soft)
-        }
-    }
-}
-
 @Composable
 private fun Amount(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(label, fontSize = 12.sp, color = MutedSlate)
         FitText(value, style = TabularStyle, fontSize = 16.sp, color = color, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun AccountRow(account: AccountEntity, masked: Boolean, onClick: () -> Unit) {
-    val type = AccountTypeCatalog.normalize(account.accountType)
-    val negative = account.balanceMinor < 0L
-    val owed = AccountTypeCatalog.showsAsOwed(type, account.balanceMinor)
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CategoryIconBadge(
-            iconKey = AccountTypeCatalog.iconKey(account.accountType),
-            tintHex = if (negative) "#E11D48" else "#059669",
-            size = 36.dp,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(account.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SlateInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(AccountTypeCatalog.displayLabel(account.accountType), fontSize = 12.sp, color = MutedSlate)
-        }
-        val amount = MoneyFormatter.formatMinor(
-            if (owed) abs(account.balanceMinor) else account.balanceMinor, account.currency, masked = masked,
-        )
-        Text(
-            if (owed) tr("Owed %s", amount) else amount,
-            style = TabularStyle,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (negative) RoseOutflow else SlateInk,
-        )
     }
 }
 

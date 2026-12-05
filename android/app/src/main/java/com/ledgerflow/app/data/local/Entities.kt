@@ -116,7 +116,24 @@ data class TransactionEntity(
     fun isCapturedAwaitingReview(): Boolean =
         reviewStatus == STATUS_PENDING_REVIEW && notificationFingerprint.isNotBlank()
 
+    /**
+     * Where a record that waits for approval came from, kept for audit. A typed entry that is held for
+     * approval carries a "manual:" marker in the fingerprint column (which makes it a held row like any
+     * detected one, so no balance, analytic or forecast sees it); pasted text is tagged by the Smart Paste app name.
+     */
+    fun pendingOrigin(): String = when {
+        notificationFingerprint.startsWith(MANUAL_HOLD_PREFIX) -> ORIGIN_MANUAL
+        paymentAppName == "Smart Paste" -> ORIGIN_SMART_PASTE
+        notificationFingerprint.isNotBlank() -> ORIGIN_NOTIFICATION
+        else -> ORIGIN_MANUAL
+    }
+
     companion object {
+        /** Marks a typed entry that waits for approval; the rest of the value is the record's own id. */
+        const val MANUAL_HOLD_PREFIX = "manual:"
+        const val ORIGIN_MANUAL = "Manual"
+        const val ORIGIN_NOTIFICATION = "Notification"
+        const val ORIGIN_SMART_PASTE = "Smart Paste"
         const val UNASSIGNED_ACCOUNT_ID = ""
         const val STATUS_PENDING_REVIEW = "PENDING_REVIEW"
         const val STATUS_CONFIRMED = "CONFIRMED"

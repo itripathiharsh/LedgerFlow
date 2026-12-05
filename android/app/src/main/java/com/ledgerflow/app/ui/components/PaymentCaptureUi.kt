@@ -196,9 +196,11 @@ fun ReviewTransactionBottomSheet(
     // Never auto-select a category on PENDING_REVIEW transactions. A confirmed record keeps the category it
     // was filed under even when that category was since removed or is of the other kind: history is not
     // rewritten because a note is being fixed. Only changing the type asks for a new pick.
+    // An entry the user typed themselves already carries the category they (or their default) chose, so it keeps it.
+    val typedByUser = tx.notificationFingerprint.startsWith(TransactionEntity.MANUAL_HOLD_PREFIX)
     var selectedCategoryId by remember(tx.id, txType) {
         mutableStateOf(
-            if (isPending) null
+            if (isPending && !typedByUser) null
             else tx.categoryId?.takeIf { cid ->
                 txType == tx.txType || txType == "TRANSFER" || categories.any { it.id == cid && it.kind == txType }
             }

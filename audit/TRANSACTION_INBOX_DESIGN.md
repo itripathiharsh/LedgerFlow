@@ -50,3 +50,32 @@ On the test phone Google Pay delivered a notification for an incoming ₹20 (cap
 2. (needs approval) Additive Room migration: candidate state (PENDING / REJECTED), source type, confidence, payee table; remember rejections so they are never re-offered; migration test.
 3. (needs Play approval) SMS source behind its own opt-in.
 4. (product decision) Manual-entry approval setting; cross-device candidates.
+
+## 6. Universal approval workflow (implemented 2026-12-06, branch `fix/remaining`, not pushed)
+Rule: `Created -> Pending Review -> User approval -> Ledger`. Nothing posts on its own.
+
+| Source | Before | Now |
+|---|---|---|
+| UPI / bank-app notification | Pending, no balance effect | unchanged |
+| Smart Paste / Share-to-Track | Pending (goes through the same capture path, tagged "Smart Paste") | unchanged |
+| Manual entry (app sheet and quick-add widget overlay) | Posted at once and moved the balance | **Held as pending.** No balance, net worth, spending, budget or forecast effect until approved |
+
+How a typed entry is held without a schema change: `TransactionEntry.holdForApproval` (default true) makes `buildEnteredTransaction` save the row as `PENDING_REVIEW` with `notificationFingerprint = "manual:<id>"`. That marker already makes `isCapturedAwaitingReview()` true, which every balance, analytics, forecast and sync filter keys on, so the held row is excluded everywhere detected rows already are. The marker also records the source for audit (`pendingOrigin()`: Manual / Notification / Smart Paste); it and `originalParsedAmountMinor` survive approval.
+
+Approval, edit and rejection reuse the existing atomic functions (`confirmOrUpdateTransactionAtomic`, `softDeleteTransactionAtomic`). "Review later" keeps the record pending and moves it to the end of the list for the session; it changes no data.
+
+### Database migrations required: none for this phase
+Existing user data is untouched. Rows saved by earlier versions keep their behaviour: a typed record that was pending *and already applied* (it had an account and moved money) stays applied; approving it only flips its status, rejecting it reverses its amount as before.
+
+### Migration plan (NOT applied, needs your approval before any build that contains it)
+Additive Room migration 10 -> 11 for what the marker approach cannot express cleanly:
+1. `transactions.pendingState TEXT NOT NULL DEFAULT ''` (values: '', 'REJECTED', 'LATER'), so a rejection is remembered and never re-offered, and "Review later" survives restarts.
+2. `transactions.sourceType TEXT NOT NULL DEFAULT ''` ('NOTIFICATION', 'MANUAL', 'SMART_PASTE', later 'SMS'), replacing the fingerprint marker as the audit source.
+3. Backfill in the same migration: `sourceType = 'MANUAL'` where fingerprint starts with 'manual:' etc.; no row is deleted or rewritten otherwise.
+4. Exported schema JSON for version 11 and a `MigrationTestHelper` test from 10 -> 11 with real rows. Sync keeps ignoring pending rows. Old app versions are not affected because nothing is uploaded for pending rows.
+
+### Limits of this phase (stated plainly)
+- Only the four named sources are held. Planned/auto-pay bills, debt and goal movements, balance adjustments, imports and statement imports still post directly, as before.
+- A held cross-currency transfer's "amount actually received" is not remembered; approval uses the app's rate estimate.
+- "Review later" is session-only until the migration above exists.
+- Pending records are local only, as before.

@@ -26,6 +26,11 @@ data class TransactionEntry(
     val selectedCategoryIds: List<String> = emptyList(),
     val occurredAtEpochMs: Long? = null,
     val sourceTag: String = "MANUAL",
+    /**
+     * True (the rule) saves the entry as a pending record: it moves no balance and is counted nowhere until
+     * the user approves it. Only code that must post money at once (none today) passes false.
+     */
+    val holdForApproval: Boolean = true,
 )
 
 /**
@@ -102,8 +107,9 @@ suspend fun LedgerDatabase.buildEnteredTransaction(
         FxConverter.convertMinor(signedMinor, entry.currency, baseCurrency)
     } else null
 
+    val newId = UUID.randomUUID().toString()
     val tx = TransactionEntity(
-        id = UUID.randomUUID().toString(),
+        id = newId,
         accountId = entry.accountId,
         transferAccountId = if (entry.txType == "TRANSFER") entry.transferAccountId else null,
         categoryId = effectiveCategoryId,
@@ -125,6 +131,9 @@ suspend fun LedgerDatabase.buildEnteredTransaction(
         createdAtEpochMs = nowMs,
         updatedAtEpochMs = nowMs,
         pendingSync = true,
+        reviewStatus = if (entry.holdForApproval) TransactionEntity.STATUS_PENDING_REVIEW else TransactionEntity.STATUS_CONFIRMED,
+        notificationFingerprint = if (entry.holdForApproval) TransactionEntity.MANUAL_HOLD_PREFIX + newId else "",
+        originalParsedAmountMinor = if (entry.holdForApproval) signedMinor else null,
     )
     return tx
 }

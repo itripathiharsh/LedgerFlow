@@ -1720,3 +1720,35 @@ Something went wrong talking to the server.	सर्वर से बात क
 Balances hidden	बैलेंस छिपे हैं
 change	बदलाव
 changes	बदलाव
+%d of %d	%d में से %d
+%d waiting for your approval	%d आपकी मंज़ूरी का इंतज़ार कर रहे हैं
+%s sent to Pending Review	%s लंबित समीक्षा में भेजा गया
+%s • %s sent to Pending Review	%s • %s लंबित समीक्षा में भेजा गया
+Add your first account	अपना पहला खाता जोड़ें
+Amount owed	बकाया राशि
+Approve	मंज़ूर करें
+Approved. Your balance is updated	मंज़ूर हो गया। आपका बैलेंस अपडेट हो गया
+Available %s of %s	%s में से %s उपलब्ध
+Between	के बीच
+Description	विवरण
+Details	ब्योरा
+Each account gets its own card here, with its own balance.	यहाँ हर खाते का अपना कार्ड और अपना बैलेंस दिखता है।
+It is removed and your balances stay exactly as they are.	यह हटा दिया जाएगा और आपके बैलेंस जैसे थे वैसे ही रहेंगे।
+Looks like a record you already have. Check before approving.	यह आपके पहले से मौजूद रिकॉर्ड जैसा लगता है। मंज़ूर करने से पहले जाँच लें।
+Manage accounts	खाते सँभालें
+New payments, pasted alerts and the entries you add will wait here for your approval.	नए भुगतान, पेस्ट किए अलर्ट और आपकी जोड़ी प्रविष्टियाँ यहाँ आपकी मंज़ूरी का इंतज़ार करेंगी।
+Not needed	ज़रूरी नहीं
+Nothing here has changed your balances, net worth, budgets or forecasts yet. Approve a record to post it to your ledger.	यहाँ की किसी चीज़ ने अभी आपके बैलेंस, कुल संपत्ति, बजट या पूर्वानुमान नहीं बदले हैं। बही में दर्ज करने के लिए रिकॉर्ड मंज़ूर करें।
+Nothing waiting	कुछ लंबित नहीं
+Open account details	खाते का ब्योरा खोलें
+Open pending review	लंबित समीक्षा खोलें
+Paid to	किसे भुगतान किया
+Pending review	लंबित समीक्षा
+Received from	किससे मिला
+Reject	अस्वीकार करें
+Reject this record?	यह रिकॉर्ड अस्वीकार करें?
+Review later	बाद में देखें
+Sent to Pending Review. Approve it to update your balance	लंबित समीक्षा में भेजा गया। बैलेंस अपडेट करने के लिए इसे मंज़ूर करें
+Total assets	कुल संपत्तियाँ
+Total liabilities	कुल देनदारियाँ
+You're all caught up	सब निपट चुका है

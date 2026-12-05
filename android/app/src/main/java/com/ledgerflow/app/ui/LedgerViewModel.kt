@@ -888,10 +888,48 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             db.recordTransactionWithBillAtomic(tx, recurringBill, receivedMinor)
 
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = tr("Saved")
+            _statusMessage.value = if (tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW) {
+                tr("Sent to Pending Review. Approve it to update your balance")
+            } else {
+                tr("Saved")
+            }
             }
         }
         return true
+    }
+
+    /** Approves a pending record exactly as it stands (account and category already set). False if it still needs details. */
+    fun approvePending(tx: TransactionEntity, onNeedsDetails: () -> Unit) {
+        val needsCategory = tx.txType != "TRANSFER" && tx.categoryId.isNullOrBlank()
+        if (tx.accountId.isBlank() || needsCategory) {
+            onNeedsDetails()
+            return
+        }
+        viewModelScope.launch {
+            val ok = db.confirmOrUpdateTransactionAtomic(
+                txId = tx.id,
+                txType = tx.txType,
+                magnitudeMinor = kotlin.math.abs(tx.amountMinor),
+                currency = tx.currency,
+                accountId = tx.accountId,
+                transferAccountId = tx.transferAccountId,
+                categoryId = tx.categoryId,
+                categoryIdsCsv = tx.categoryIdsCsv,
+                spendingPurpose = tx.spendingPurpose,
+                merchant = tx.merchant,
+                note = tx.note,
+                labelsCsv = tx.labelsCsv,
+                markConfirmed = true,
+                baseCurrency = _vaultState.value.baseCurrency,
+            )
+            if (ok) {
+                Notifier.cancel(app, Notifier.capturedId(tx.id))
+                _statusMessage.value = tr("Approved. Your balance is updated")
+                SyncWorker.enqueueWhenOnline(app)
+            } else {
+                _statusMessage.value = tr("Open this record to review it")
+            }
+        }
     }
 
     fun deleteTransaction(txId: String) {

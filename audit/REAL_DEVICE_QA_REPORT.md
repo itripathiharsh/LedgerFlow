@@ -104,5 +104,29 @@ Earlier notes on the cause (superseded by the table above):
 - The app reads notifications only; it has no SMS access by design, so a bank SMS cannot trigger detection.
 - Conclusion: detection did not create an entry for this payment. Whether the cause is "Google Pay posted no success notification", "a different, unsupported app was used" or a bug in the parser is NOT yet determined. Needs the app name and the notification wording (see questions in chat). The payment must not be repeated.
 
+
+## Universal approval and dashboard redesign (2026-12-06, Dev build on the phone, not pushed)
+Build: 530 tests, 0 failures; lint 0 errors / 120 warnings; unsigned release APK built 01:03. Installed Dev build: debug APK built after the last code change. Real app untouched.
+
+| # | Case | Result | Evidence |
+|---|---|---|---|
+| 1 | New dashboard: account carousel first, compact Net worth second, Pending card third, rest of Home kept | PASS | 17-dashboard-fixed.png, 20-dashboard-pending-1.png |
+| 2 | Swipe between accounts (2 accounts), dots and "2 of 2" | PASS | 18-carousel-second-account.png |
+| 3 | Typed expense is held: balance and net worth unchanged, spending unchanged, Pending card shows 1 | PASS | 19, 20 (net worth stayed 10,720.00) |
+| 4 | Pending screen shows amount, type, account, payee, category, date/time, source (Manual) and the four actions | PASS | 21-pending-screen.png |
+| 5 | Approve posts once; Home updates | PASS | 10,720 -> 10,620; spent +100; pending empty (22) |
+| 6 | Pending survives force-stop and restart; balance unmoved | PASS | 23 (10,620 unchanged, 1 payment to review) |
+| 7 | Reject: no balance change, entry removed | PASS | 24; balance stayed 10,620 |
+| 8 | Edit amount before approving | PASS after fix | First attempt FAILED: the Edit sheet forced re-picking a category the entry already had. Fixed (typed entries keep their category); retest 25 -> 40 gave 10,620 -> 10,580 once |
+| 9 | Tap a card opens account details | PASS | 28 |
+| 10 | Light and dark mode | PASS | 27-dashboard-light.png (dark is the other screenshots) |
+| 11 | Credit card / loan card styling, other currencies on a card, 30 accounts, one account only | NOT TESTED ON DEVICE | Logic covered by unit tests (isDebtAccount, dot window); the phone has only Cash and Savings in INR |
+| 12 | Review later | NOT TESTED ON DEVICE | Session-only reordering; no data change |
+
+Observations:
+- The earlier test payment of +20 (Mr KSHITIJ TRIPATHI) is no longer pending: it is confirmed under Freelance & Business on QA Savings. I did not confirm it; it happened between sessions on the phone, presumably by you.
+- The Reject confirmation button is labelled "Delete" (shared dialog). Cosmetic, not changed.
+- Real notification path was not re-triggered in this round (no payment made).
+
 ## Release readiness
 Not assessed yet; testing is incomplete.

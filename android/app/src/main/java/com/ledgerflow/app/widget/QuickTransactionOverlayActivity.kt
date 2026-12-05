@@ -202,7 +202,8 @@ class QuickTransactionOverlayActivity : FragmentActivity() {
     private fun buildSavedToast(amountMinor: Long, currency: String, categoryName: String?): String {
         val amountStr = MoneyFormatter.formatMinor(amountMinor, currency, masked = false)
         val suffix = categoryName?.takeIf { it.isNotBlank() }
-        return if (suffix != null) tr("Saved %s • %s", amountStr, suffix) else tr("Saved %s", amountStr)
+        // The entry waits in Pending Review; saying "Saved" would suggest the balance already moved.
+        return if (suffix != null) tr("%s • %s sent to Pending Review", amountStr, suffix) else tr("%s sent to Pending Review", amountStr)
     }
 
     companion object {

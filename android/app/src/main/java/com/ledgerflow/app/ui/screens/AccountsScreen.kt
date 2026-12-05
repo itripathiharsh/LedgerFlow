@@ -306,6 +306,8 @@ fun AccountsScreen(
     vm: LedgerViewModel,
     openAddOnStart: Boolean = false,
     onConsumeOpenAdd: () -> Unit = {},
+    openDetailAccountId: String? = null,
+    onConsumeOpenDetail: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit,
 ) {
@@ -343,6 +345,13 @@ fun AccountsScreen(
     var showSmartPaste by rememberSaveable { mutableStateOf(false) }
     var showNotificationDisclosure by rememberSaveable { mutableStateOf(false) }
     val importBusy by vm.importInProgress.collectAsState()
+
+    LaunchedEffect(openDetailAccountId) {
+        if (openDetailAccountId != null) {
+            selectedDetailAccountId = openDetailAccountId
+            onConsumeOpenDetail()
+        }
+    }
 
     LaunchedEffect(openAddOnStart) {
         if (openAddOnStart) {

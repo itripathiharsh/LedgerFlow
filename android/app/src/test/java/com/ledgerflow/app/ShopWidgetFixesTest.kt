@@ -100,7 +100,7 @@ class ShopWidgetFixesTest {
     // ---- W-01 / W-05: the widget overlay shares the in-app write path --------------------------------
 
     @Test
-    fun enteredTransaction_noCategoryFallsBackAndIsConfirmedNotPending() = runTest {
+    fun enteredTransaction_noCategoryFallsBackAndWaitsForApproval() = runTest {
         SeedData.ensureMinimalSetup(db, defaultCurrency = "INR", nowMs = 1_000L)
         val cash = db.accountDao().getAllActive().first()
         val tx = db.recordEnteredTransaction(
@@ -108,11 +108,11 @@ class ShopWidgetFixesTest {
             baseCurrency = "INR",
         )
         assertNotNull(tx)
-        // Was PENDING_REVIEW with no category, which sync never uploads.
-        assertEquals(TransactionEntity.STATUS_CONFIRMED, tx!!.reviewStatus)
+        // Typed entries now wait in Pending Review and move no balance until approved.
+        assertEquals(TransactionEntity.STATUS_PENDING_REVIEW, tx!!.reviewStatus)
         assertNotNull(tx.categoryId)
         assertEquals(-12_000L, tx.amountMinor)
-        assertEquals(-12_000L, db.accountDao().getById(cash.id)!!.balanceMinor)
+        assertEquals(0L, db.accountDao().getById(cash.id)!!.balanceMinor)
     }
 
     @Test

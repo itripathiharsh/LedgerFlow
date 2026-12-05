@@ -121,6 +121,7 @@ import com.ledgerflow.app.ui.screens.DebtsScreen
 import com.ledgerflow.app.ui.screens.HomeScreen
 import com.ledgerflow.app.ui.screens.InvestScreen
 import com.ledgerflow.app.ui.screens.OnboardingScreen
+import com.ledgerflow.app.ui.screens.PendingTransactionsScreen
 import com.ledgerflow.app.ui.screens.RecordsScreen
 import com.ledgerflow.app.ui.screens.SettingsScreen
 import com.ledgerflow.app.ui.screens.ShoppingListsScreen
@@ -468,7 +469,7 @@ class MainActivity : FragmentActivity() {
         /** Every screen a widget, notification or shortcut may open. Anything else is ignored. */
         val WIDGET_ROUTES = setOf(
             ROUTE_HOME, "dates", "notifications", "backup", "records", "debts", "budgets",
-            ROUTE_SHOPPING_LISTS, "categories", "analytics", "invest", "accounts", "settings",
+            ROUTE_SHOPPING_LISTS, "categories", "analytics", "invest", "accounts", "settings", "pending",
         )
 
         fun sanitizeWidgetRoute(route: String?): String? = route?.trim()?.takeIf { it in WIDGET_ROUTES }
@@ -598,6 +599,7 @@ private fun LedgerFlowMainShell(
     var budgetsAddTrigger by remember { mutableIntStateOf(0) }
     var datesAddTrigger by remember { mutableIntStateOf(0) }
     var openAddAccountOnStart by remember { mutableStateOf(false) }
+    var openAccountDetailId by remember { mutableStateOf<String?>(null) }
     var showSmartPasteImport by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(statusMsg) {
@@ -765,6 +767,9 @@ private fun LedgerFlowMainShell(
                     DrawerNavEntry(tr("Accounts"), Icons.Outlined.AccountBalanceWallet, currentRoute == "accounts", itemColors) {
                         navigateDrawerRoute("accounts")
                     }
+                    DrawerNavEntry(tr("Pending review"), Icons.AutoMirrored.Outlined.ReceiptLong, currentRoute == "pending", itemColors) {
+                        navigateDrawerRoute("pending")
+                    }
                     DrawerNavEntry(tr("Debts"), Icons.Outlined.Payments, currentRoute == "debts", itemColors) {
                         navigateDrawerRoute("debts")
                     }
@@ -862,9 +867,10 @@ private fun LedgerFlowMainShell(
                             vm.setRecordsFilter("ALL")
                             navigateDrawerRoute("records")
                         },
-                        onOpenPendingRecords = {
-                            vm.setRecordsFilter("PENDING_REVIEW")
-                            navigateDrawerRoute("records")
+                        onOpenPendingRecords = { navigateDrawerRoute("pending") },
+                        onOpenAccountDetail = { id ->
+                            openAccountDetailId = id
+                            navigateDrawerRoute("accounts")
                         },
                         onOpenBudgets = {
                             budgetsInitialTab = 0
@@ -911,6 +917,9 @@ private fun LedgerFlowMainShell(
                 }
                 composable("backup") {
                     BackupScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("pending") {
+                    PendingTransactionsScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
                 composable("records") {
                     RecordsScreen(
@@ -975,6 +984,8 @@ private fun LedgerFlowMainShell(
                         vm = vm,
                         openAddOnStart = openAddAccountOnStart,
                         onConsumeOpenAdd = { openAddAccountOnStart = false },
+                        openDetailAccountId = openAccountDetailId,
+                        onConsumeOpenDetail = { openAccountDetailId = null },
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onOpenSettings = { navigateDrawerRoute("settings") },
                     )
