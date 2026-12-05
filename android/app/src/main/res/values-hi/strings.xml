@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name" translatable="false">LedgerFlow</string>
+    <string name="pay_track_service_label">LedgerFlow पे और ट्रैक</string>
     <!-- Widget picker texts follow the phone's language; everything the widgets draw follows the app's language (tr()). -->
     <string name="widget_compact_name">LedgerFlow वित्त</string>
     <string name="widget_compact_description">आज का खर्च, उपलब्ध बैलेंस, और एक टैप में खर्च, आवाज़, स्मार्ट पेस्ट और आय की कार्रवाइयाँ।</string>
