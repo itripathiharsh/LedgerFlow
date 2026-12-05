@@ -269,4 +269,38 @@ class SyncConvergenceFuzzTest {
     fun twoPhonesWithWrongClocksConvergeAfterFailures() = runTest(timeout = 10.minutes) {
         for (seed in 1..3) fuzz(seed, rounds = 8)
     }
+
+    /**
+     * S-01 as a property, with the server's own clamp switched off so the phone alone must hold the line: an edit
+     * made on a phone whose clock is a month ahead must not beat a real edit made on another phone afterwards.
+     */
+    @Test
+    fun aMonthAheadClockNeverBeatsALaterRealEdit() = runTest {
+        val cloud = FakeCloud().apply { activeUser = "user-s01"; clampsClientTime = false }
+        try {
+            val user = "user-s01"
+            val real = Phone("real", database(), 0L, Random(1))
+            val ahead = Phone("ahead", database(), 40 * DAY, Random(2))
+            val ids = mutableListOf<String>()
+            real.addBudget(ids)
+            listOf(real, ahead).forEach { assertTrue(sync(cloud, user, it) is SyncOutcome.Success) }
+            val id = ids.single()
+
+            val future = ahead.db.budgetDao().getByIds(ids).single()
+            val aheadAt = ahead.now()
+            ahead.db.budgetDao().upsert(future.copy(name = "edited on the fast clock", updatedAtEpochMs = aheadAt, pendingSync = true))
+            assertTrue(sync(cloud, user, ahead) is SyncOutcome.Success)
+            Thread.sleep(25) // the real edit happens strictly later in real time
+            val row = real.db.budgetDao().getByIds(ids).single()
+            real.db.budgetDao().upsert(row.copy(name = "edited later on the right clock", updatedAtEpochMs = real.now(), pendingSync = true))
+            repeat(3) { listOf(real, ahead).forEach { assertTrue(sync(cloud, user, it) is SyncOutcome.Success) } }
+
+            for (phone in listOf(real, ahead)) {
+                assertEquals("${phone.name} lost the later real edit", "edited later on the right clock", phone.db.budgetDao().getByIds(ids).single().name)
+            }
+            assertEquals(id, ids.single())
+        } finally {
+            cloud.server.stop()
+        }
+    }
 }
