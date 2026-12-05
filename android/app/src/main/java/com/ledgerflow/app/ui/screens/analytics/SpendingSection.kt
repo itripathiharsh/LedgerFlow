@@ -82,8 +82,9 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                parts.forEach { (part, color) ->
-                    LegendRow(color, part.first, money.of(part.second), "${(part.third * 100f).roundToInt()}%")
+                val percents = com.ledgerflow.app.domain.Percentages.wholePercents(parts.map { it.first.third })
+                parts.forEachIndexed { index, (part, color) ->
+                    LegendRow(color, part.first, money.of(part.second), "${percents[index]}%")
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(tr("Set Must, Need or Want on each category in Categories."), fontSize = 11.sp, color = MutedSlate)
