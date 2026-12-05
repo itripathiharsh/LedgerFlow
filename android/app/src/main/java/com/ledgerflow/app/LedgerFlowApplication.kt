@@ -22,6 +22,8 @@ import com.ledgerflow.app.work.SyncWorker
 import com.ledgerflow.app.work.UpdateCheckWorker
 import com.ledgerflow.app.backup.BackupWorker
 import com.ledgerflow.app.notify.Notifier
+import com.ledgerflow.app.data.local.releaseContributionsOfDeletedGoals
+import com.ledgerflow.app.notify.AutoPayWorker
 import com.ledgerflow.app.notify.NudgeWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,10 +68,12 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
             }
             SeedData.ensureMinimalSetup(database, defaultCurrency = vaultStore.read().baseCurrency)
             database.restoreMissingAccounts()
+            database.releaseContributionsOfDeletedGoals()
             database.refreshLinkedRecords()
             // Rates first: payments recorded automatically are converted with them.
             syncRepository.restoreCachedFxRates()
-            database.processDueAutoPayPlannedPayments()
+            val autoPay = database.runDueAutoPay()
+            if (autoPay.posted > 0 || autoPay.switchedOffTitles.isNotEmpty()) SyncWorker.enqueueWhenOnline(this@LedgerFlowApplication)
             LedgerWidgetCoordinator.refreshAllWidgetsNow(this@LedgerFlowApplication)
             // Watching starts after start-up tidying, so opening the app alone does not ask for a copy.
             BackupWorker.watch(this@LedgerFlowApplication, database, vaultStore)
@@ -89,6 +93,7 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
         SyncWorker.schedulePeriodic(this)
         Notifier.ensureChannels(this)
         NudgeWorker.schedule(this)
+        AutoPayWorker.schedule(this)
         // Builds that never update themselves (Play, the test app) have nothing for this job to do.
         if (AppUpdateManager.selfUpdateAllowed) UpdateCheckWorker.schedulePeriodic(this) else UpdateCheckWorker.cancel(this)
     }

@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -161,14 +162,17 @@ fun BudgetsScreen(
     val monthStart = remember(dayKey) { vm.currentMonthStartEpochMs() }
     val monthEnd = remember(dayKey) { vm.currentMonthEndEpochMs() }
     val monthFraction = remember(dayKey) { vm.currentMonthFraction() }
-    val daysRemaining = remember(dayKey) { vm.daysRemainingInMonth() }
+    val daysLeft = remember(dayKey) { vm.daysLeftInMonthInclToday() }
 
     val progressList = remember(budgets, transactions, allCategoriesLookup, baseCurrency, monthStart, monthFraction) {
         AnalyticsCalculator.computeBudgets(budgets, transactions, baseCurrency, monthStart, monthFraction, allCategoriesLookup)
     }
 
-    val totalLimit = remember(budgets, baseCurrency) {
-        AnalyticsCalculator.computeTotalBudgetLimit(budgets, baseCurrency)
+    val totalLimit = remember(budgets, baseCurrency, allCategoriesLookup) {
+        AnalyticsCalculator.computeTotalBudgetLimit(budgets, baseCurrency, allCategoriesLookup)
+    }
+    val categoryBudgetSum = remember(budgets, baseCurrency, allCategoriesLookup) {
+        AnalyticsCalculator.computeCategoryBudgetSum(budgets, baseCurrency, allCategoriesLookup)
     }
     val totalSpent = remember(budgets, transactions, allCategoriesLookup, baseCurrency, monthStart) {
         AnalyticsCalculator.computeTotalBudgetedSpent(budgets, transactions, baseCurrency, monthStart, allCategoriesLookup)
@@ -176,10 +180,13 @@ fun BudgetsScreen(
     val totalPlanned = remember(planned, baseCurrency, monthStart, monthEnd) {
         AnalyticsCalculator.computeMonthlyPlannedExpenseMinor(planned, baseCurrency, monthStart, monthEnd)
     }
-    val netRemaining = totalLimit - totalSpent
-    val safeRemaining = netRemaining.coerceAtLeast(0L)
+    val safe = AnalyticsCalculator.computeSafeToSpend(totalLimit, totalSpent, totalPlanned, daysLeft)
+    val netRemaining = safe.netRemainingMinor
+    val leftInBudgets = netRemaining.coerceAtLeast(0L)
+    val safeRemaining = safe.freeAfterBillsMinor
     val isOverTotalBudget = progressList.isNotEmpty() && netRemaining < 0L
-    val dailySafe = safeRemaining / daysRemaining.coerceAtLeast(1)
+    val dailySafe = safe.perDayMinor
+    val overallCapBelowCategories = budgets.any { it.deletedAtEpochMs == null && it.categoryId == null } && categoryBudgetSum > totalLimit
     val allBudgetsOnTrack = progressList.isNotEmpty() && progressList.all { it.onTrack }
 
     val catMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
@@ -204,6 +211,7 @@ fun BudgetsScreen(
         selectedTab = initialTab.coerceIn(0, 2)
     }
     var showNewBudget by remember { mutableStateOf(false) }
+    var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
     var showNewPlanned by remember { mutableStateOf(false) }
     var showGoalEditor by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
@@ -320,7 +328,7 @@ fun BudgetsScreen(
                                 text = if (isOverTotalBudget) {
                                     tr("%s over", MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked))
                                 } else {
-                                    tr("%s left", MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked))
+                                    tr("%s left", MoneyFormatter.formatMinor(leftInBudgets, baseCurrency, masked = masked))
                                 },
                                 style = TabularStyle,
                                 fontSize = 28.sp,
@@ -331,12 +339,20 @@ fun BudgetsScreen(
                                 text = if (isOverTotalBudget) {
                                     tr("Monthly spending exceeded budgeted limit by %s", MoneyFormatter.formatMinor(abs(netRemaining), baseCurrency, masked = masked))
                                 } else {
-                                    tr("%s / day for remaining %s days", MoneyFormatter.formatMinor(dailySafe, baseCurrency, masked = masked), daysRemaining)
+                                    tr("%s / day for %s days (today included), after upcoming bills", MoneyFormatter.formatMinor(dailySafe, baseCurrency, masked = masked), daysLeft)
                                 },
                                 style = TabularStyle,
                                 fontSize = 12.sp,
                                 color = MutedSlate,
                             )
+                            if (overallCapBelowCategories) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = tr("Your category budgets add up to more than the overall budget. The overall budget is the limit"),
+                                    fontSize = 11.sp,
+                                    color = AmberWarn,
+                                )
+                            }
                             Spacer(Modifier.height(12.dp))
                             val sumAll = totalSpent + totalPlanned + safeRemaining
                             Row(
@@ -356,7 +372,7 @@ fun BudgetsScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(tr("Spent %s", MoneyFormatter.formatMinor(totalSpent, baseCurrency, masked = masked)), fontSize = 11.sp, color = SlateInk)
                                 Text(tr("Bills %s", MoneyFormatter.formatMinor(totalPlanned, baseCurrency, masked = masked)), fontSize = 11.sp, color = SkySync)
-                                Text(tr("Safe %s", MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked)), fontSize = 11.sp, color = EmeraldDark)
+                                Text(tr("Free after bills %s", MoneyFormatter.formatMinor(safeRemaining, baseCurrency, masked = masked)), fontSize = 11.sp, color = EmeraldDark)
                             }
                         }
                     }
@@ -429,6 +445,14 @@ fun BudgetsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(tr("%s%% of month gone", (monthFraction * 100).toInt()), fontSize = 12.sp, color = MutedSlate)
+                                    IconButton(onClick = { editingBudget = bp.budget }) {
+                                        Icon(
+                                            Icons.Outlined.Edit,
+                                            contentDescription = tr("Edit %s", bp.budget.name),
+                                            tint = MutedSlate,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                     IconButton(
                                         onClick = {
                                             pendingDeleteConfirm = PendingDelete(
@@ -629,7 +653,7 @@ fun BudgetsScreen(
                                         onClick = {
                                             pendingDeleteConfirm = PendingDelete(
                                                 title = tr("Remove \"%s\"?", goal.name),
-                                                message = tr("The goal and its progress are removed. Recorded contributions stay in your records."),
+                                                message = tr("The goal and its progress are removed. Money already put in stays in your records as ordinary expenses."),
                                                 confirmLabel = tr("Remove"),
                                             ) { vm.deleteSavingsGoal(goal.id) }
                                         },
@@ -872,6 +896,46 @@ fun BudgetsScreen(
         )
     }
 
+    editingBudget?.let { target ->
+        var name by remember(target.id) { mutableStateOf(target.name) }
+        var amount by remember(target.id) {
+            mutableStateOf(MoneyFormatter.formatEditableDecimal(target.limitMinor, target.currency))
+        }
+        val parsedLimit = MoneyFormatter.parseDecimalToMinor(amount, target.currency) ?: 0L
+        AlertDialog(
+            onDismissRequest = { editingBudget = null },
+            title = { Text(tr("Edit Budget")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(tr("Budget Name")) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = MoneyFormatter.sanitizeDecimalInput(it, target.currency, allowNegative = false) },
+                        label = { Text(tr("Limit (%s)", target.currency)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = parsedLimit > 0L && name.isNotBlank(),
+                    onClick = {
+                        vm.updateBudget(target.id, name, parsedLimit)
+                        editingBudget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                ) { Text(tr("Save")) }
+            },
+            dismissButton = { TextButton(onClick = { editingBudget = null }) { Text(tr("Cancel")) } },
+        )
+    }
+
     if (showNewBudget) {
         var name by remember { mutableStateOf("") }
         var amount by remember { mutableStateOf("") }
@@ -1045,7 +1109,7 @@ fun BudgetsScreen(
                     Text(tr("Repeat Cadence"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("WEEKLY", "MONTHLY", "YEARLY").forEach { c ->
-                            FilterChip(selected = cadence == c, onClick = { cadence = c }, label = { Text(c, fontSize = 11.sp) })
+                            FilterChip(selected = cadence == c, onClick = { cadence = c }, label = { Text(when (c) { "WEEKLY" -> tr("Weekly"); "YEARLY" -> tr("Yearly"); else -> tr("Monthly") }, fontSize = 11.sp) })
                         }
                     }
                     Text(tr("First Due Date"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
@@ -1086,7 +1150,7 @@ fun BudgetsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tr("Auto-Pay when due"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = SlateInk)
-                            Text(tr("Posts automatically when due date arrives"), fontSize = 10.sp, color = MutedSlate)
+                            Text(tr("Posts on its due date, even if the app is closed (your phone may take a few hours to catch up)"), fontSize = 10.sp, color = MutedSlate)
                         }
                         Switch(
                             checked = autoPay,
@@ -1179,7 +1243,7 @@ fun BudgetsScreen(
             onDelete = { id ->
                 pendingDeleteConfirm = PendingDelete(
                     title = tr("Remove this goal?"),
-                    message = tr("The goal and its progress are removed. Recorded contributions stay in your records."),
+                    message = tr("The goal and its progress are removed. Money already put in stays in your records as ordinary expenses."),
                     confirmLabel = tr("Remove"),
                 ) {
                     vm.deleteSavingsGoal(id)
@@ -1375,7 +1439,7 @@ private fun GoalEditorBottomSheet(
                 }
             }
 
-            Text(tr("Linked Account (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
+            Text(tr("Default source account (Optional)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

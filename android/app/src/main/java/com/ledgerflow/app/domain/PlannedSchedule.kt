@@ -19,12 +19,27 @@ object PlannedSchedule {
     const val AUTO_POST_LIMIT = 2
     private const val MAX_OCCURRENCES = 600
 
+    /** Start of the local day containing [epochMs]. */
+    fun startOfDay(epochMs: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = epochMs
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /**
+     * A bill is due for the whole of its due day. Older bills carry the clock time of the moment they were
+     * created, which must not decide whether a bill due today has been posted yet (audit P3).
+     */
+    fun isDue(dueMs: Long, nowMs: Long): Boolean = dueMs <= nowMs || startOfDay(dueMs) <= nowMs
+
     /** Due moments of [item] up to [nowMs], oldest first. */
     fun due(item: PlannedPaymentEntity, nowMs: Long): List<Long> {
         val anchor = AnalyticsCalculator.anchorDayOf(item)
         val result = mutableListOf<Long>()
         var cursor = item.nextDueAtEpochMs
-        while (cursor <= nowMs && result.size < MAX_OCCURRENCES) {
+        while (isDue(cursor, nowMs) && result.size < MAX_OCCURRENCES) {
             result += cursor
             val next = AnalyticsCalculator.advanceDueDate(cursor, item.cadence, anchor)
             if (next <= cursor) break

@@ -201,8 +201,9 @@ fun HomeScreen(
         item(key = "net_worth") {
             // Money lent, borrowed or put into goals is real but sits outside the accounts, so say so.
             val owed = AnalyticsCalculator.computeDebtSummary(debts, currency)
+            val liveGoalIds = savingsGoals.map { it.id }.toSet()
             val inGoals = transactions
-                .filter { it.linkType == TransactionEntity.LINK_GOAL && it.deletedAtEpochMs == null }
+                .filter { it.linkType == TransactionEntity.LINK_GOAL && it.deletedAtEpochMs == null && it.linkId in liveGoalIds }
                 .sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, currency)) }
             val outside = listOfNotNull(
                 tr("owed to you %s", money(owed.toReceiveMinor)).takeIf { owed.toReceiveMinor > 0L },

@@ -1500,3 +1500,18 @@ Added "%s" to %s	"%s" को %s में जोड़ा गया
 Clear completed items in "%s"?	"%s" के पूरे किए आइटम हटाएँ?
 Heard: "%s"	सुना: "%s"
 Tap Mic to speak items like "2 kg atta, milk"	"2 kg atta, milk" जैसे आइटम बोलने के लिए माइक दबाएँ
+Weekly	हर हफ़्ते
+Budget updated	बजट बदल दिया गया
+Edit Budget	बजट बदलें
+A budget for this category already exists. Edit it instead	इस कैटेगरी का बजट पहले से है। उसे बदलें
+Auto-pay was turned off for %s because it has no account. Choose one on the Planned tab	%s का ऑटो-पे बंद कर दिया गया क्योंकि उसमें कोई खाता नहीं है। प्लान्ड टैब में खाता चुनें
+Saved without auto-pay: it needs an account	ऑटो-पे के बिना सहेजा गया: इसके लिए खाता चाहिए
+Goal deleted. Its %s contributions are now ordinary expenses	लक्ष्य हटाया गया। उसके %s योगदान अब सामान्य खर्च हैं
+Contribution added. %s is now below zero	योगदान जुड़ गया। %s अब शून्य से नीचे है
+Goal reached! You have saved more than the target	लक्ष्य पूरा! आपने लक्ष्य से ज़्यादा बचा लिया है
+%s / day for %s days (today included), after upcoming bills	आने वाले बिल के बाद %s / दिन, %s दिन के लिए (आज समेत)
+Your category budgets add up to more than the overall budget. The overall budget is the limit	आपके कैटेगरी बजट का जोड़ कुल बजट से ज़्यादा है। कुल बजट ही सीमा है
+Free after bills %s	बिल के बाद खाली %s
+Posts on its due date, even if the app is closed (your phone may take a few hours to catch up)	देय तारीख पर अपने आप दर्ज होता है, ऐप बंद हो तब भी (फ़ोन को कुछ घंटे लग सकते हैं)
+Default source account (Optional)	डिफ़ॉल्ट स्रोत खाता (वैकल्पिक)
+The goal and its progress are removed. Money already put in stays in your records as ordinary expenses.	लक्ष्य और उसकी प्रगति हट जाती है। जो पैसा डाला जा चुका है वह आपके रिकॉर्ड में सामान्य खर्च बनकर रहता है।
