@@ -33,7 +33,9 @@ import com.ledgerflow.app.domain.AnalyticsBundle
 import com.ledgerflow.app.domain.AnalyticsCalculator
 import com.ledgerflow.app.domain.BreakdownItem
 import com.ledgerflow.app.domain.CashFlow
+import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.CategoryTree
+import kotlin.math.roundToInt
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.ui.components.CategoryDonutChart
@@ -60,7 +62,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
 
     item(key = "spend_nature") {
         val nature = bundle.spendingNature
-        ChartCard(title = tr("Must, need, want and debt"), caption = tr(bundle.range.label)) {
+        ChartCard(title = tr("Must, need, want and debt"), caption = bundle.range.label) {
             if (nature.totalClassifiedMinor <= 0L) {
                 EmptyNote(tr("Record spending or repayments to see this mix."))
             } else {
@@ -81,10 +83,15 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
                 }
                 Spacer(Modifier.height(10.dp))
                 parts.forEach { (part, color) ->
-                    LegendRow(color, part.first, money.of(part.second), "${(part.third * 100f).toInt()}%")
+                    LegendRow(color, part.first, money.of(part.second), "${(part.third * 100f).roundToInt()}%")
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(tr("Set Must, Need or Want on each category in Categories."), fontSize = 11.sp, color = MutedSlate)
+                Text(
+                    tr("Money moved into savings, loans or investments counts as savings and debt. A card payment counts once it is more than the card spending in the same period."),
+                    fontSize = 11.sp,
+                    color = MutedSlate,
+                )
             }
         }
     }
@@ -105,7 +112,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
         ChartCard(
             title = tr("Daily average"),
             headline = money.of(health.avgDailySpendMinor),
-            caption = tr(bundle.range.label),
+            caption = bundle.range.label,
         ) {
             val largest = maxOf(nature.weekdaySpendMinor, nature.weekendSpendMinor).coerceAtLeast(1L)
             BarRow(
@@ -124,7 +131,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
     val merchants = bundle.spendingNature.topMerchants
     if (merchants.isNotEmpty()) {
         item(key = "spend_merchants") {
-            ChartCard(title = tr("Top places"), caption = tr(bundle.range.label)) {
+            ChartCard(title = tr("Top places"), caption = bundle.range.label) {
                 val largest = merchants.maxOf { it.amountMinor }.coerceAtLeast(1L)
                 ShortList(merchants, limit = 5) { merchant ->
                     BarRow(
@@ -172,7 +179,7 @@ private fun BreakdownCard(bundle: AnalyticsBundle, data: SpendingData, money: Mo
         }
     }
 
-    ChartCard(title = tr("Spending by category"), caption = tr(range.label)) {
+    ChartCard(title = tr("Spending by category"), caption = range.label) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -260,10 +267,11 @@ private fun breakdownWithin(
         val magnitude = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, currency))
         if (magnitude <= 0L) continue
         total += magnitude
-        inside.forEach { id ->
-            val child = children.firstOrNull { CategoryTree.isDescendantOrSelf(id, it.id, categoryById) }
+        // Minor units are conserved across the categories of one record, so the items add up to the total.
+        CategoryHierarchy.allocateAcrossIds(magnitude, inside).forEach { (id, share) ->
+            val child = children.firstOrNull { CategoryTree.isDescendantOrSelf(id ?: parentId, it.id, categoryById) }
             val bucket = child?.id ?: parentId
-            amounts[bucket] = (amounts[bucket] ?: 0L) + magnitude / inside.size
+            amounts[bucket] = (amounts[bucket] ?: 0L) + share
             counts[bucket] = (counts[bucket] ?: 0) + 1
         }
     }

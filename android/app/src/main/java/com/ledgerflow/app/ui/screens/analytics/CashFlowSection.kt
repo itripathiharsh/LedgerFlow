@@ -35,9 +35,9 @@ fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
             headline = money.signed(bundle.periodNetMinor),
             headlineColor = gainOrLossColor(bundle.periodNetMinor),
             caption = if (bundle.periodInflowMinor > 0L) {
-                tr("%s%% of income saved • %s", bundle.periodSavingsRatePct, tr(bundle.range.label))
+                tr("%s%% of income saved • %s", bundle.periodSavingsRatePct, bundle.range.label)
             } else {
-                tr("No income recorded • %s", tr(bundle.range.label))
+                tr("No income recorded • %s", bundle.range.label)
             },
         ) {
             FigureRow(
@@ -67,7 +67,8 @@ fun LazyListScope.cashFlowSection(bundle: AnalyticsBundle, money: Money) {
         val comparison = bundle.periodComparison
         ChartCard(
             title = tr("Compared with the period before"),
-            caption = tr("%s vs %s", tr(comparison.currentLabel), tr(comparison.previousLabel)),
+            caption = tr("%s vs %s", comparison.currentLabel, comparison.previousLabel) +
+                if (comparison.previousIsSameDays) " • " + tr("same days of the earlier period") else "",
         ) {
             ComparisonRow(
                 tr("Income"), money.of(comparison.currentInflowMinor), money.of(comparison.previousInflowMinor),

@@ -3,6 +3,18 @@ package com.ledgerflow.app.ui.screens
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.StatsScope
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.ledgerflow.app.data.local.AccountEntity
+import com.ledgerflow.app.data.local.CategoryEntity
+import com.ledgerflow.app.data.local.HoldingEntity
+import com.ledgerflow.app.data.local.PlannedPaymentEntity
+import com.ledgerflow.app.data.local.TransactionEntity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +72,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.domain.AnalyticsCalculator
+import com.ledgerflow.app.domain.AnalyticsBundle
+import com.ledgerflow.app.domain.AnalyticsDateRange
 import com.ledgerflow.app.domain.AnalyticsEngine
 import com.ledgerflow.app.domain.AnalyticsRangePreset
 import com.ledgerflow.app.domain.CardUtilizationRow
@@ -102,11 +116,6 @@ fun AnalyticsScreen(
     val allCategories by vm.categoriesIncludingDeleted.collectAsState()
     val everyTransaction by vm.allTransactions.collectAsState()
     val everyPlanned by vm.plannedPayments.collectAsState()
-    // Accounts the user excluded from statistics are left out of everything on this screen.
-    val accounts = remember(everyAccount) { StatsScope.accounts(everyAccount) }
-    val transactions = remember(everyTransaction, allAccounts) { StatsScope.transactions(everyTransaction, allAccounts) }
-    val planned = remember(everyPlanned, allAccounts) { StatsScope.planned(everyPlanned, allAccounts) }
-    val excludedCount = everyAccount.size - accounts.size
     val holdings by vm.holdings.collectAsState()
     val vault by vm.vaultState.collectAsState()
 
@@ -132,39 +141,48 @@ fun AnalyticsScreen(
         if (uri != null && content != null) vm.saveReportToUri(uri, content)
     }
 
-    // Moves only when records change, so the report is not recomputed on every frame and a record
-    // added while the screen is open is never "later than now".
-    val nowMs = remember(everyTransaction) { System.currentTimeMillis() }
-    val withoutRate = remember(accounts, transactions, holdings) {
-        (accounts.map { it.currency } + transactions.map { it.currency } + holdings.map { it.currency })
-            .distinct()
-            .filterNot { FxConverter.hasRate(it) }
+    // "Today" moves when records change and again at midnight, so a screen left open overnight rolls over.
+    var dayTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            delay(AnalyticsEngine.dayEnd(now) - now + 1_000L)
+            dayTick++
+        }
     }
+    val nowMs = remember(everyTransaction, dayTick) { System.currentTimeMillis() }
     val range = remember(preset, customStartMs, customEndMs, nowMs) {
         AnalyticsEngine.buildDateRange(preset, nowMs, customStartMs, customEndMs)
     }
-    val bundle = remember(accounts, allCategories, transactions, planned, holdings, currency, range) {
-        AnalyticsEngine.computeFullAnalytics(
-            accounts = accounts,
-            categories = allCategories,
-            transactions = transactions,
-            planned = planned,
-            holdings = holdings,
-            baseCurrency = currency,
-            range = range,
-            nowMs = nowMs,
-        )
+    // All the heavy work (scoping, the report, heatmaps) runs off the main thread. The previous result
+    // stays on screen until the next one is ready.
+    val computed by produceState<AnalyticsView?>(
+        initialValue = null,
+        everyAccount, allAccounts, allCategories, everyTransaction, everyPlanned, holdings, currency, range, nowMs,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            AnalyticsView.build(
+                everyAccount, allAccounts, allCategories, everyTransaction, everyPlanned, holdings, currency, range, nowMs,
+            )
+        }
     }
-    val monthlyHeatmap = remember(transactions, currency) {
-        AnalyticsCalculator.computeMonthlySpendHeatmap(transactions, currency)
-    }
-    val rollingHeatmap = remember(transactions, currency) {
-        AnalyticsCalculator.computeRollingSpendHeatmap(transactions, currency, weeks = 12)
-    }
+    val scope = rememberCoroutineScope()
 
     // Each section starts at its top.
     val listState = rememberLazyListState()
     LaunchedEffect(section) { listState.scrollToItem(0) }
+
+    val view = computed
+    if (view == null) {
+        Box(modifier = Modifier.fillMaxSize().background(AlabasterBg), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = EmeraldPrimary)
+        }
+        return
+    }
+    val bundle = view.bundle
+    val transactions = view.transactions
+    val excludedCount = view.excludedCount
+    val withoutRate = view.withoutRate
 
     Column(
         modifier = Modifier
@@ -192,8 +210,8 @@ fun AnalyticsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "period") {
-                val left = if (excludedCount > 0) tr(" • %s excluded", countOf(excludedCount, "account")) else ""
-                Text("${tr(bundle.range.label)} • $currency$left", fontSize = 12.sp, color = MutedSlate)
+                val left = if (excludedCount > 0) tr(" • %s left out of income and spending", countOf(excludedCount, "account")) else ""
+                Text("${bundle.range.label} • $currency$left", fontSize = 12.sp, color = MutedSlate)
                 if (withoutRate.isNotEmpty()) {
                     Text(
                         tr("No exchange rate for %s: those amounts are counted as US dollars. Connect to the internet to fetch rates, or change those entries.", withoutRate.joinToString()),
@@ -207,49 +225,47 @@ fun AnalyticsScreen(
                 1 -> cashFlowSection(bundle, money)
                 2 -> spendingSection(
                     bundle,
-                    SpendingData(transactions, allCategories, monthlyHeatmap, rollingHeatmap, vault.hideBalances),
+                    SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances),
                     money,
                 )
                 3 -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })
                 else -> item(key = "reports") {
                     val stamp = SimpleDateFormat("yyyyMMdd", I18n.dateLocale()).format(Date(nowMs))
-                    fun save(name: String, csv: String) {
-                        pendingCsvToSave = csv
-                        saveReportLauncher.launch("ledgerflow_${name}_$stamp.csv")
-                    }
-                    fun share(title: String, name: String, csv: String) {
-                        vm.shareTextReport(
-                            title = title,
-                            fileName = "ledgerflow_${name}_$stamp.csv",
-                            contents = csv,
-                        ) { intent ->
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(intent) }
-                                .onFailure { vm.showMessage(tr("No app available to share the report")) }
+                    // A file is built only when it is asked for, off the main thread.
+                    fun save(name: String, build: () -> String) {
+                        scope.launch {
+                            val csv = withContext(Dispatchers.Default) { ReportExporter.withByteOrderMark(build()) }
+                            pendingCsvToSave = csv
+                            saveReportLauncher.launch("ledgerflow_${name}_$stamp.csv")
                         }
                     }
-                    val cashFlowCsv = remember(bundle, currency) {
-                        ReportExporter.buildCashFlowReportCsv(bundle, currency)
-                    }
-                    val statementCsv = remember(bundle, transactions, allCategories, allAccounts, currency) {
-                        ReportExporter.buildIncomeExpenseReportCsv(bundle, transactions, allCategories, allAccounts, currency)
-                    }
-                    val assetsCsv = remember(bundle, holdings, currency) {
-                        ReportExporter.buildFinancialAssetsReportCsv(bundle, holdings, currency)
-                    }
-                    val recordCount = remember(transactions, bundle.range) {
-                        transactions.count {
-                            it.deletedAtEpochMs == null && it.linkType != StatsScope.LINK_OUT_OF_SCOPE &&
-                                it.occurredAtEpochMs in bundle.range.startEpochMs..bundle.range.endEpochMs
+                    fun share(title: String, name: String, build: () -> String) {
+                        scope.launch {
+                            val csv = withContext(Dispatchers.Default) { ReportExporter.withByteOrderMark(build()) }
+                            vm.shareTextReport(
+                                title = title,
+                                fileName = "ledgerflow_${name}_$stamp.csv",
+                                contents = csv,
+                            ) { intent ->
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { vm.showMessage(tr("No app available to share the report")) }
+                            }
                         }
                     }
+                    val cashFlowCsv = { ReportExporter.buildCashFlowReportCsv(bundle, currency) }
+                    val statementCsv = {
+                        ReportExporter.buildIncomeExpenseReportCsv(bundle, transactions, allCategories, allAccounts, currency, nowMs)
+                    }
+                    val assetsCsv = { ReportExporter.buildFinancialAssetsReportCsv(bundle, holdings, currency, nowMs) }
+                    val recordCount = view.recordCount
                     val holdingCount = holdings.count { it.deletedAtEpochMs == null && it.quantity > 0.0 }
                     val health = bundle.financialHealth
 
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         ReportCard(
                             title = tr("Cash flow report"),
-                            caption = tr(bundle.range.label),
+                            caption = bundle.range.label,
                             figures = listOf(
                                 tr("Income") to money.of(bundle.periodInflowMinor),
                                 tr("Spending") to money.of(bundle.periodOutflowMinor),
@@ -260,7 +276,7 @@ fun AnalyticsScreen(
                         )
                         ReportCard(
                             title = tr("Income and expense statement"),
-                            caption = "${tr(bundle.range.label)} • ${countOf(recordCount, "record")}",
+                            caption = "${bundle.range.label} • ${countOf(recordCount, "record")}",
                             figures = listOf(
                                 tr("Income") to money.of(bundle.periodInflowMinor),
                                 tr("Expenses") to money.of(bundle.periodOutflowMinor),
@@ -275,7 +291,8 @@ fun AnalyticsScreen(
                             figures = listOf(
                                 tr("Cash and bank") to money.of(health.liquidAssetsMinor),
                                 tr("Investments and insurance") to money.of(health.investmentValueMinor),
-                                tr("Net worth") to money.of(health.netWorthMinor),
+                                tr("Owed") to money.of(health.totalLiabilitiesMinor),
+                                tr("Net worth with investments") to money.of(health.netWorthWithInvestmentsMinor),
                             ),
                             onDownload = { save("financial_assets", assetsCsv) },
                             onShare = { share(tr("Share assets report"), "financial_assets", assetsCsv) },
@@ -348,7 +365,7 @@ fun AnalyticsScreen(
     }
 }
 
-/** The one filter on the page: every card below follows it. */
+/** The period filter: every figure and chart follows it except the two spending-calendar cards, which keep their own month and 12-week views. */
 @Composable
 private fun PeriodMenu(selected: AnalyticsRangePreset, onSelect: (AnalyticsRangePreset) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -408,6 +425,61 @@ private fun SectionTabs(selected: Int, onSelect: (Int) -> Unit) {
                         .background(if (active) EmeraldPrimary else Color.Transparent)
                 )
             }
+        }
+    }
+}
+
+/** Everything the screen shows, computed together off the main thread. */
+private class AnalyticsView(
+    val transactions: List<TransactionEntity>,
+    val bundle: AnalyticsBundle,
+    val excludedCount: Int,
+    val withoutRate: List<String>,
+    val recordCount: Int,
+    val monthlyHeatmap: AnalyticsCalculator.MonthlyHeatmapData,
+    val rollingHeatmap: AnalyticsCalculator.RollingHeatmapData,
+) {
+    companion object {
+        fun build(
+            everyAccount: List<AccountEntity>,
+            allAccounts: List<AccountEntity>,
+            categories: List<CategoryEntity>,
+            everyTransaction: List<TransactionEntity>,
+            everyPlanned: List<PlannedPaymentEntity>,
+            holdings: List<HoldingEntity>,
+            currency: String,
+            range: AnalyticsDateRange,
+            nowMs: Long,
+        ): AnalyticsView {
+            // Accounts left out of statistics drop out of income, spending, categories, bills and cards.
+            // Net worth and the balance history still count them (see NetWorth).
+            val accounts = StatsScope.accounts(everyAccount)
+            val transactions = StatsScope.transactions(everyTransaction, allAccounts)
+            val planned = StatsScope.planned(everyPlanned, allAccounts)
+            val bundle = AnalyticsEngine.computeFullAnalytics(
+                accounts = accounts,
+                categories = categories,
+                transactions = transactions,
+                planned = planned,
+                holdings = holdings,
+                baseCurrency = currency,
+                range = range,
+                nowMs = nowMs,
+                ledgerAccounts = everyAccount,
+                ledgerTransactions = everyTransaction,
+            )
+            val withoutRate = (everyAccount.map { it.currency } + transactions.map { it.currency } + holdings.map { it.currency })
+                .distinct()
+                .filterNot { FxConverter.hasRate(it) }
+            return AnalyticsView(
+                transactions = transactions,
+                bundle = bundle,
+                excludedCount = everyAccount.size - accounts.size,
+                withoutRate = withoutRate,
+                recordCount = ReportExporter.statementRows(transactions, range, nowMs).size,
+                monthlyHeatmap = AnalyticsCalculator.computeMonthlySpendHeatmap(transactions, currency),
+                rollingHeatmap = AnalyticsCalculator.computeRollingSpendHeatmap(transactions, currency, weeks = 12),
+            )
         }
     }
 }
