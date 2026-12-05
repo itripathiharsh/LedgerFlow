@@ -360,6 +360,8 @@ class MainActivity : FragmentActivity() {
                         )
                     }
 
+                    com.ledgerflow.app.ui.screens.ImportPreviewDialog(vm)
+
                     val restorePrompt by vm.restorePrompt.collectAsState()
                     restorePrompt?.let { summary ->
                         AlertDialog(

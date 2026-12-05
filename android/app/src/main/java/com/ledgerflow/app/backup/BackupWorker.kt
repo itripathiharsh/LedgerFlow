@@ -28,6 +28,12 @@ import java.util.concurrent.TimeUnit
 object BackupRunner {
     private val mutex = Mutex()
 
+    /**
+     * Runs [block] while no backup is running and none can start. Changing the password goes through here,
+     * so a backup already in flight finishes under the old one and the next starts under the new one.
+     */
+    suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
+
     /** Returns null when automatic backup is switched off. */
     suspend fun run(
         db: LedgerDatabase,

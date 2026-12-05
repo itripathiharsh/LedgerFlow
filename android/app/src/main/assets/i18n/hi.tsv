@@ -1500,3 +1500,28 @@ Added "%s" to %s	"%s" को %s में जोड़ा गया
 Clear completed items in "%s"?	"%s" के पूरे किए आइटम हटाएँ?
 Heard: "%s"	सुना: "%s"
 Tap Mic to speak items like "2 kg atta, milk"	"2 kg atta, milk" जैसे आइटम बोलने के लिए माइक दबाएँ
+Backup saved. The files are not password protected.	बैकअप सहेजा गया। फ़ाइलें पासवर्ड से सुरक्षित नहीं हैं।
+Backup saved and password protected.	बैकअप सहेजा गया और पासवर्ड से सुरक्षित है।
+Some older copies could not be re-saved under the new password and still need the old one.	कुछ पुरानी प्रतियाँ नए पासवर्ड से दोबारा सहेजी नहीं जा सकीं और उन्हें खोलने के लिए पुराना पासवर्ड चाहिए।
+A safety copy could not be saved, so nothing was deleted.	सुरक्षा प्रति सहेजी नहीं जा सकी, इसलिए कुछ भी नहीं हटाया गया।
+Import undone: %d records removed and balances restored	इम्पोर्ट वापस लिया गया: %d रिकॉर्ड हटाए गए और बैलेंस बहाल किए गए
+The password was lost while you were choosing the folder. Choose the folder again and re-enter it.	फ़ोल्डर चुनते समय पासवर्ड खो गया। फ़ोल्डर फिर से चुनें और पासवर्ड दोबारा डालें।
+The folder keeps the latest copy, an earlier copy that is at least an hour older (so one more edit cannot replace it at once), and the first copy made in each of the last 4 weeks. Your app lock and PIN are not part of a backup.	फ़ोल्डर में सबसे नई प्रति, कम से कम एक घंटा पुरानी एक पिछली प्रति (ताकि एक और बदलाव उसे तुरंत न बदल दे), और पिछले 4 हफ़्तों में से हर हफ़्ते की पहली प्रति रहती है। आपका ऐप लॉक और PIN बैकअप का हिस्सा नहीं हैं।
+Undo last import	पिछला इम्पोर्ट वापस लें
+Removes the %d records it added and restores the balances	इसके जोड़े गए %d रिकॉर्ड हटाता है और बैलेंस वापस लाता है
+Your transactions as CSV for a spreadsheet. It is not a full backup.	आपके लेन-देन स्प्रेडशीट के लिए CSV में। यह पूरा बैकअप नहीं है।
+Records, accounts and settings in one file you can restore from. Protected by your backup password if one is set.	रिकॉर्ड, खाते और सेटिंग्स एक फ़ाइल में, जिससे आप बहाल कर सकते हैं। बैकअप पासवर्ड हो तो उससे सुरक्षित।
+Share safety copy	सुरक्षा प्रति साझा करें
+Saved before a restore, an account switch or a delete	बहाली, खाता बदलने या हटाने से पहले सहेजी गई
+Import this file?	क्या यह फ़ाइल इम्पोर्ट करें?
+%d rows from a %s file	%2$s फ़ाइल से %1$d पंक्तियाँ
+Money in: %d rows, %s	आमदनी: %d पंक्तियाँ, %s
+Money out: %d rows, %s	खर्च: %d पंक्तियाँ, %s
+Transfers: %d rows	ट्रांसफ़र: %d पंक्तियाँ
+Every amount is positive and the file has no type column, so all rows were read as money in. If this file lists your spending, tick the box below.	हर राशि धनात्मक है और फ़ाइल में कोई प्रकार वाला कॉलम नहीं है, इसलिए सभी पंक्तियाँ आमदनी मानी गईं। अगर यह फ़ाइल आपका खर्च दिखाती है, तो नीचे का बॉक्स चुनें।
+Read it the other way round (money in becomes money out)	उल्टा पढ़ें (आमदनी खर्च बन जाती है)
+Rows that name no account are added to:	जिन पंक्तियों में खाता नहीं है वे यहाँ जुड़ेंगी:
+New accounts will be added: %s. They start from zero, so check their balances.	नए खाते जोड़े जाएँगे: %s। वे शून्य से शुरू होते हैं, इसलिए उनके बैलेंस जाँच लें।
+%d rows have no date and will be dated today.	%d पंक्तियों में तारीख नहीं है और उन पर आज की तारीख लगेगी।
+%d rows have a date that cannot be read and will be skipped.	%d पंक्तियों की तारीख पढ़ी नहीं जा सकती और वे छोड़ दी जाएँगी।
+Account balances change by these rows. Rows already here are skipped, and you can undo the import afterwards from Settings.	इन पंक्तियों से खातों के बैलेंस बदलेंगे। जो पंक्तियाँ पहले से यहाँ हैं वे छोड़ दी जाती हैं, और आप बाद में सेटिंग्स से इम्पोर्ट वापस ले सकते हैं।

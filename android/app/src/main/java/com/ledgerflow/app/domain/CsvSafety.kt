@@ -10,10 +10,16 @@ object CsvSafety {
     private fun looksLikeFormula(value: String): Boolean =
         value.isNotEmpty() && value[0] in formulaStarts
 
-    fun escape(value: String): String = if (looksLikeFormula(value)) "'$value" else value
+    /**
+     * A text that already starts with apostrophes before a formula character (`'=x`) is escaped too, so that
+     * taking one apostrophe off again gives back exactly what was typed.
+     */
+    private fun needsEscape(value: String): Boolean = looksLikeFormula(value.trimStart('\''))
+
+    fun escape(value: String): String = if (needsEscape(value)) "'$value" else value
 
     fun unescape(value: String): String =
-        if (value.startsWith("'") && looksLikeFormula(value.substring(1))) value.substring(1) else value
+        if (value.startsWith("'") && needsEscape(value.substring(1))) value.substring(1) else value
 
     /** A quoted CSV text cell. */
     fun cell(value: String): String = "\"${escape(value).replace("\"", "\"\"")}\""

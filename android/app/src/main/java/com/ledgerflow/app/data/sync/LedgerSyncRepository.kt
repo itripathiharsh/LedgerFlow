@@ -44,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -69,6 +70,48 @@ data class DataImportOutcome(
     val message: String,
     /** Nothing was changed: restoring would replace data, and the user has not agreed yet. */
     val needsReplaceConfirmation: Boolean = false,
+    /** The records a file import added, so the import can be undone. */
+    val importedIds: List<String> = emptyList(),
+    /** Accounts that import had to create. */
+    val createdAccountIds: List<String> = emptyList(),
+)
+
+/** What a transaction file would do, shown before anything is written. */
+data class ImportPreview(
+    val formatLabel: String,
+    val rows: Int,
+    val incomeCount: Int,
+    val expenseCount: Int,
+    val transferCount: Int,
+    val incomeByCurrency: Map<String, Long>,
+    val expenseByCurrency: Map<String, Long>,
+    /** The account rows without an account of their own are added to. */
+    val accountId: String,
+    val accountName: String,
+    /** Accounts the file names that do not exist here and would be created. */
+    val newAccounts: List<String>,
+    /** No type column and no negative amount: every row reads as income, which is wrong for a spending list. */
+    val everyRowReadAsIncome: Boolean,
+    val undated: Int,
+    val unreadableDates: Int,
+    val error: String? = null,
+)
+
+/** Settings that travel with a backup. Secrets, the app lock and the backup folder never do. */
+@Serializable
+data class VaultSettingsBackup(
+    val themeMode: String = "SYSTEM",
+    val appLanguage: String = "",
+    val nudgeDues: Boolean = true,
+    val nudgeBudgets: Boolean = true,
+    val nudgeCaptured: Boolean = true,
+    val nudgeWeekly: Boolean = true,
+    val nudgeIdle: Boolean = true,
+    val quietStartHour: Int = 22,
+    val quietEndHour: Int = 8,
+    val nudgeVoice: String = "",
+    val myUpiId: String = "",
+    val hideBalances: Boolean = false,
 )
 
 @Serializable
@@ -194,6 +237,8 @@ data class LedgerVaultBackup(
     val transactionDetails: List<VaultTransactionDetailDto> = emptyList(),
     val reminders: List<VaultReminderDto> = emptyList(),
     val userName: String = "",
+    /** Null in backups made before settings were included. */
+    val settings: VaultSettingsBackup? = null,
 )
 
 class LedgerSyncRepository(
@@ -509,13 +554,26 @@ class LedgerSyncRepository(
     /** Writes a full backup into app storage before something destructive; keeps the newest few. */
     suspend fun saveDeviceBackup(label: String): File {
         val directory = File(context.filesDir, DEVICE_BACKUP_DIR).apply { mkdirs() }
-        val file = File(directory, "$label-${System.currentTimeMillis()}.json")
-        file.writeText(exportVaultJson(), Charsets.UTF_8)
+        val passphrase = vault.read().autoBackupPassphrase
+        val json = exportVaultJson()
+        // With a backup password set, these copies are protected by it too, like the ones in the folder.
+        val file = if (passphrase.isNotEmpty()) {
+            File(directory, "$label-${System.currentTimeMillis()}.lfb").also {
+                it.writeBytes(com.ledgerflow.app.backup.BackupCrypto.encrypt(json.toByteArray(Charsets.UTF_8), passphrase))
+            }
+        } else {
+            File(directory, "$label-${System.currentTimeMillis()}.json").also { it.writeText(json, Charsets.UTF_8) }
+        }
         directory.listFiles().orEmpty()
             .sortedByDescending { it.lastModified() }
             .drop(MAX_DEVICE_BACKUPS)
             .forEach { it.delete() }
         return file
+    }
+
+    /** Removes every copy kept in app storage, for example after "Delete everything". */
+    fun deleteDeviceBackups() {
+        File(context.filesDir, DEVICE_BACKUP_DIR).deleteRecursively()
     }
 
     fun latestDeviceBackup(): File? =
@@ -940,6 +998,8 @@ class LedgerSyncRepository(
         preferredAccountId: String? = null,
         defaultCurrency: String = "USD",
         replaceExisting: Boolean = false,
+        /** Read rows the other way round: what the file lists as income is spending, and the reverse. */
+        flipDirection: Boolean = false,
     ): DataImportOutcome {
         ImportParser.detectBinaryFormatMessage(rawBytes)?.let { reason ->
             return DataImportOutcome(0, message = reason)
@@ -965,13 +1025,17 @@ class LedgerSyncRepository(
                     )
                 }
                 if (replacing) saveDeviceBackup("before-restore")
-                return restoreVaultBackupOffline(backup, defaultCurrency, now, replacing)
+                val presentSections = runCatching {
+                    importJson.parseToJsonElement(trimmed).jsonObject.keys
+                }.getOrDefault(emptySet())
+                return restoreVaultBackupOffline(backup, defaultCurrency, now, replacing, presentSections)
             }
         }
 
         return when (val parsed = ImportParser.parseTransactionsCsvOrJson(text, defaultCurrency, now)) {
             is ParsedImportResult.Error -> DataImportOutcome(0, message = parsed.message)
             is ParsedImportResult.Transactions -> {
+                val drafts = if (flipDirection) ImportParser.flipDirections(parsed.drafts) else parsed.drafts
                 SeedData.ensureMinimalSetup(db, defaultCurrency = defaultCurrency, nowMs = now)
                 val activeAccounts = db.accountDao().getAllActive()
                 val fallbackAccountId = preferredAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
@@ -986,7 +1050,8 @@ class LedgerSyncRepository(
                 val noRate = sortedMapOf<String, Int>()
                 val created = LinkedHashMap<String, AccountEntity>()
 
-                val unknownNames = parsed.drafts
+                val importedIds = mutableListOf<String>()
+                val unknownNames = drafts
                     .flatMap { listOfNotNull(it.accountHint, it.transferAccountHint) }
                     .map { it.trim() }
                     .filter { it.isNotEmpty() && NameMatch.find(it, activeAccounts, AccountEntity::name) == null }
@@ -1007,7 +1072,12 @@ class LedgerSyncRepository(
                         .groupingBy { importKey(it.accountId, it.amountMinor, it.currency, it.merchant, it.occurredAtEpochMs) }
                         .eachCount()
                         .toMutableMap()
-                    for (draft in parsed.drafts) {
+                    // A row with no date has no stable time, so it is matched without one, against earlier imports.
+                    val undatedHere = db.transactionDao().getAllActive().filter { it.sourceTag == "IMPORT" }
+                        .groupingBy { importKey(it.accountId, it.amountMinor, it.currency, it.merchant, 0L) }
+                        .eachCount()
+                        .toMutableMap()
+                    for (draft in drafts) {
                         val ownId = draft.externalId
                         if (ownId != null && db.transactionDao().getById(ownId)?.let { it.deletedAtEpochMs == null } == true) {
                             duplicates++
@@ -1033,10 +1103,14 @@ class LedgerSyncRepository(
                             continue
                         }
                         if (ownId == null && known != null) {
-                            val key = importKey(known, draft.amountMinor, draft.currency, draft.merchant, draft.occurredAtEpochMs)
-                            val left = alreadyHere[key] ?: 0
+                            val pool = if (draft.undated) undatedHere else alreadyHere
+                            val key = importKey(
+                                known, draft.amountMinor, draft.currency, draft.merchant,
+                                if (draft.undated) 0L else draft.occurredAtEpochMs,
+                            )
+                            val left = pool[key] ?: 0
                             if (left > 0) {
-                                alreadyHere[key] = left - 1
+                                pool[key] = left - 1
                                 duplicates++
                                 continue
                             }
@@ -1069,9 +1143,11 @@ class LedgerSyncRepository(
                             ruleMatch.label?.takeIf { it.isNotBlank() && ownId == null },
                         ).distinct().joinToString(",")
 
+                        val newId = ownId ?: UUID.randomUUID().toString()
+                        importedIds += newId
                         db.recordTransactionAtomic(
                             TransactionEntity(
-                                id = ownId ?: UUID.randomUUID().toString(),
+                                id = newId,
                                 accountId = accountId,
                                 transferAccountId = destinationId,
                                 categoryId = categoryId,
@@ -1105,7 +1181,11 @@ class LedgerSyncRepository(
                         add("${parsed.unreadableDates} with an unreadable date such as \"${parsed.unreadableExample}\"")
                     }
                 }
-                val dated = if (parsed.undated > 0) ". ${parsed.undated} rows had no date and are dated today" else ""
+                val dated = if (parsed.undated > 0) {
+                    ". ${parsed.undated} rows had no date and are dated today; importing the same file again skips them"
+                } else {
+                    ""
+                }
                 val added = if (created.isEmpty()) {
                     ""
                 } else {
@@ -1116,9 +1196,98 @@ class LedgerSyncRepository(
                     importedTransactions = imported,
                     formatLabel = parsed.formatLabel,
                     message = "Imported $imported transactions (${parsed.formatLabel})" +
-                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + added + dated,
+                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + added + dated +
+                        (if (imported > 0) ". Account balances were adjusted by these rows" else ""),
+                    importedIds = importedIds.toList(),
+                    createdAccountIds = created.values.map { it.id },
                 )
             }
+        }
+    }
+
+    /**
+     * Reads a transaction file and says what importing it would do, without writing anything. Null when the
+     * file is not a plain transaction file (a backup, a PDF, ...), which the normal import path explains.
+     */
+    suspend fun previewExternalImport(
+        rawBytes: ByteArray,
+        preferredAccountId: String? = null,
+        defaultCurrency: String = "USD",
+        flipDirection: Boolean = false,
+    ): ImportPreview? {
+        if (ImportParser.detectBinaryFormatMessage(rawBytes) != null) return null
+        val text = ImportParser.decodeTextBytes(rawBytes)
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("{") && trimmed.contains("\"transactions\"") && trimmed.contains("\"accounts\"") &&
+            readBackup(rawBytes) != null
+        ) {
+            return null
+        }
+        val parsed = ImportParser.parseTransactionsCsvOrJson(text, defaultCurrency)
+        val active = db.accountDao().getAllActive()
+        val target = active.firstOrNull { it.id == preferredAccountId } ?: active.firstOrNull()
+        if (parsed is ParsedImportResult.Error) {
+            return ImportPreview(
+                "", 0, 0, 0, 0, emptyMap(), emptyMap(), target?.id.orEmpty(), target?.name.orEmpty(),
+                emptyList(), false, 0, 0, error = parsed.message,
+            )
+        }
+        parsed as ParsedImportResult.Transactions
+        val drafts = if (flipDirection) ImportParser.flipDirections(parsed.drafts) else parsed.drafts
+        val income = sortedMapOf<String, Long>()
+        val expense = sortedMapOf<String, Long>()
+        drafts.forEach {
+            when (it.txType) {
+                "INCOME" -> income.merge(it.currency, abs(it.amountMinor), Long::plus)
+                "EXPENSE" -> expense.merge(it.currency, abs(it.amountMinor), Long::plus)
+            }
+        }
+        val newAccounts = drafts
+            .flatMap { listOfNotNull(it.accountHint, it.transferAccountHint) }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && NameMatch.find(it, active, AccountEntity::name) == null }
+            .distinctBy { it.lowercase() }
+        return ImportPreview(
+            formatLabel = parsed.formatLabel,
+            rows = drafts.size,
+            incomeCount = drafts.count { it.txType == "INCOME" },
+            expenseCount = drafts.count { it.txType == "EXPENSE" },
+            transferCount = drafts.count { it.txType == "TRANSFER" },
+            incomeByCurrency = income,
+            expenseByCurrency = expense,
+            accountId = target?.id.orEmpty(),
+            accountName = target?.name.orEmpty(),
+            newAccounts = newAccounts,
+            everyRowReadAsIncome = parsed.everyRowReadAsIncome && !flipDirection,
+            undated = parsed.undated,
+            unreadableDates = parsed.unreadableDates,
+        )
+    }
+
+    /**
+     * Takes back a file import: its records are deleted (balances follow) and the accounts it created are
+     * removed if nothing else uses them. Returns how many records were removed.
+     */
+    suspend fun undoImport(transactionIds: List<String>, createdAccountIds: List<String>): Int = withSyncPaused {
+        db.withTransaction {
+            var removed = 0
+            val nowMs = System.currentTimeMillis()
+            transactionIds.forEach { id ->
+                val tx = db.transactionDao().getById(id)
+                if (tx != null && tx.deletedAtEpochMs == null) {
+                    db.softDeleteTransactionAtomic(id, nowMs)
+                    removed++
+                }
+            }
+            val used = accountIdsWithTransactions()
+            createdAccountIds.forEach { id ->
+                val account = db.accountDao().getById(id)
+                if (account != null && account.deletedAtEpochMs == null && id !in used) {
+                    db.accountDao().upsert(account.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true))
+                }
+            }
+            removed
         }
     }
 
@@ -1130,6 +1299,8 @@ class LedgerSyncRepository(
         defaultCurrency: String,
         nowMs: Long,
         replacing: Boolean,
+        /** Top-level keys the file really contains; a section an older version never wrote is not "emptied". */
+        presentSections: Set<String> = emptySet(),
     ): DataImportOutcome {
         // Older backups carry the hierarchy only in categoryHierarchy and have no transaction details.
         val catMeta = backup.categoryHierarchy.associateBy { it.id }
@@ -1171,15 +1342,17 @@ class LedgerSyncRepository(
         val goals = backup.savingsGoals.map { it.toEntity(nowMs) }
         val lists = backup.shoppingLists.map { it.toEntity(nowMs) }
         val reminders = backup.reminders.map { it.toEntity() }
-        // Shopping prices are read in this phone's base currency, which may differ from the backup's.
+        // Shopping prices are in the backup's base currency, which becomes this phone's (applyBackupSettings),
+        // so they are kept as they are. A backup that names no base currency is read in the phone's own.
         val items = backup.shoppingItems.map { it.toEntity(nowMs) }.map { item ->
             val from = backup.baseCurrency.ifBlank { defaultCurrency }
-            item.copy(estimatedPriceMinor = FxConverter.convertMinor(item.estimatedPriceMinor, from, defaultCurrency))
+            val to = if (backup.baseCurrency.isBlank()) defaultCurrency else from
+            item.copy(estimatedPriceMinor = FxConverter.convertMinor(item.estimatedPriceMinor, from, to))
         }
 
         db.withTransaction {
             if (replacing) {
-                removeRowsMissingFrom(backup, nowMs)
+                removeRowsMissingFrom(backup, nowMs, presentSections)
             } else if (backup.accounts.isNotEmpty()) {
                 removeUnusedStarterWallet(backup)
             }
@@ -1219,6 +1392,8 @@ class LedgerSyncRepository(
             db.refreshLinkedRecords()
         }
 
+        applyBackupSettings(backup, replacing)
+
         val activeTxCount = txs.count { it.deletedAtEpochMs == null }
         val activeAccCount = accs.count { it.deletedAtEpochMs == null }
         val otherCount = budgets.count { it.deletedAtEpochMs == null } +
@@ -1255,7 +1430,34 @@ class LedgerSyncRepository(
     }
 
     /** Marks everything the backup does not contain as deleted, so the restore replaces the data. */
-    private suspend fun removeRowsMissingFrom(backup: LedgerVaultBackup, nowMs: Long) {
+    private suspend fun applyBackupSettings(backup: LedgerVaultBackup, replacing: Boolean) {
+        val settings = backup.settings
+        vault.update { state ->
+            var next = state
+            if (backup.baseCurrency.isNotBlank()) next = next.copy(baseCurrency = backup.baseCurrency)
+            if (backup.userName.isNotBlank() && (replacing || state.userName.isBlank())) {
+                next = next.copy(userName = backup.userName)
+            }
+            if (settings != null) {
+                next = next.copy(
+                    themeMode = settings.themeMode, appLanguage = settings.appLanguage,
+                    nudgeDues = settings.nudgeDues, nudgeBudgets = settings.nudgeBudgets,
+                    nudgeCaptured = settings.nudgeCaptured, nudgeWeekly = settings.nudgeWeekly,
+                    nudgeIdle = settings.nudgeIdle, quietStartHour = settings.quietStartHour,
+                    quietEndHour = settings.quietEndHour, nudgeVoice = settings.nudgeVoice,
+                    myUpiId = settings.myUpiId, hideBalances = settings.hideBalances,
+                )
+            }
+            next
+        }
+    }
+
+    /**
+     * Marks everything the backup does not contain as deleted, so the restore replaces the data. A section
+     * the file has no key for at all (written by a version before it existed) is left alone.
+     */
+    private suspend fun removeRowsMissingFrom(backup: LedgerVaultBackup, nowMs: Long, presentSections: Set<String>) {
+        fun has(section: String) = presentSections.isEmpty() || section in presentSections
         fun Set<String>.lacks(id: String) = id !in this
         val txIds = backup.transactions.map { it.id }.toSet()
         db.transactionDao().upsertAll(
@@ -1293,27 +1495,27 @@ class LedgerSyncRepository(
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true) }
         )
         val debtIds = backup.debts.map { it.id }.toSet()
-        db.debtDao().upsertAll(
+        if (has("debts")) db.debtDao().upsertAll(
             db.debtDao().getAllActive().filter { debtIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
         val goalIds = backup.savingsGoals.map { it.id }.toSet()
-        db.savingsGoalDao().upsertAll(
+        if (has("savingsGoals")) db.savingsGoalDao().upsertAll(
             db.savingsGoalDao().getAllActive().filter { goalIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
         val listIds = backup.shoppingLists.map { it.id }.toSet()
-        db.shoppingListDao().upsertAll(
+        if (has("shoppingLists")) db.shoppingListDao().upsertAll(
             db.shoppingListDao().getAllActive().filter { listIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
         val reminderIds = backup.reminders.map { it.id }.toSet()
-        db.reminderDao().upsertAll(
+        if (has("reminders")) db.reminderDao().upsertAll(
             db.reminderDao().getAllActive().filter { reminderIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
         val itemIds = backup.shoppingItems.map { it.id }.toSet()
-        db.shoppingItemDao().upsertAll(
+        if (has("shoppingItems")) db.shoppingItemDao().upsertAll(
             db.shoppingItemDao().getAllActive().filter { itemIds.lacks(it.id) }
                 .map { it.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs) }
         )
@@ -1357,10 +1559,18 @@ class LedgerSyncRepository(
         importJson.decodeFromString(LedgerVaultBackup.serializer(), ImportParser.decodeTextBytes(bytes).trim())
     }.getOrNull()?.takeIf { it.accounts.isNotEmpty() || it.transactions.isNotEmpty() }
 
+    /**
+     * One consistent picture of the data: the reads share a single transaction, so an edit made meanwhile
+     * cannot leave an account balance that counts a record the file does not hold.
+     */
     private suspend fun buildVaultBackup(): LedgerVaultBackup {
+        db.ensureLinkedBases()
+        return db.withTransaction { readVaultBackup() }
+    }
+
+    private suspend fun readVaultBackup(): LedgerVaultBackup {
         val state = vault.read()
         val uid = state.userId ?: "local-offline"
-        db.ensureLinkedBases()
         val transactions = db.transactionDao().getAllActive()
         val budgets = db.budgetDao().getAllActive()
         val planned = db.plannedPaymentDao().getAllActive()
@@ -1412,6 +1622,13 @@ class LedgerSyncRepository(
                 .map { VaultCategoryHierarchyDto(it.id, it.parentCategoryId, it.description) },
             transactionDetails = transactions.map { it.toBackupDetail() },
             reminders = reminders.map { it.toBackupDto() },
+            settings = VaultSettingsBackup(
+                themeMode = state.themeMode, appLanguage = state.appLanguage,
+                nudgeDues = state.nudgeDues, nudgeBudgets = state.nudgeBudgets, nudgeCaptured = state.nudgeCaptured,
+                nudgeWeekly = state.nudgeWeekly, nudgeIdle = state.nudgeIdle,
+                quietStartHour = state.quietStartHour, quietEndHour = state.quietEndHour,
+                nudgeVoice = state.nudgeVoice, myUpiId = state.myUpiId, hideBalances = state.hideBalances,
+            ),
         )
     }
 

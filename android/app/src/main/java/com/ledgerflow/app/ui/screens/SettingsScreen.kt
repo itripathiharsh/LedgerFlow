@@ -441,25 +441,35 @@ fun SettingsScreen(
                     enabled = !importBusy,
                     onClick = { launchImportPicker() },
                 )
+                val lastImport by vm.lastImport.collectAsState()
+                lastImport?.let { last ->
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.Outlined.History,
+                        title = tr("Undo last import"),
+                        subtitle = tr("Removes the %d records it added and restores the balances", last.ids.size),
+                        onClick = { vm.undoLastImport() },
+                    )
+                }
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.TableChart,
                     title = tr("Export spreadsheet"),
-                    subtitle = tr("Your transactions as CSV"),
+                    subtitle = tr("Your transactions as CSV for a spreadsheet. It is not a full backup."),
                     onClick = { export(asCsv = true) },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.Save,
                     title = tr("Back up everything"),
-                    subtitle = tr("A file you can restore from"),
+                    subtitle = tr("Records, accounts and settings in one file you can restore from. Protected by your backup password if one is set."),
                     onClick = { export(asCsv = false) },
                 )
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.History,
-                    title = tr("Share last automatic backup"),
-                    subtitle = tr("Saved before a restore or an account switch"),
+                    title = tr("Share safety copy"),
+                    subtitle = tr("Saved before a restore, an account switch or a delete"),
                     onClick = { vm.shareSavedBackup { context.startActivity(it) } },
                 )
                 RowDivider()

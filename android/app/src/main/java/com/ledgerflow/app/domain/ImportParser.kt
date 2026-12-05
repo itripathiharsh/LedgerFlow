@@ -32,6 +32,8 @@ data class ImportedTxDraft(
     val reviewStatus: String? = null,
     /** The record's own id, present in files this app exported. */
     val externalId: String? = null,
+    /** The row carried no date, so [occurredAtEpochMs] is only a placeholder for "today". */
+    val undated: Boolean = false,
 )
 
 sealed class ParsedImportResult {
@@ -43,6 +45,11 @@ sealed class ParsedImportResult {
         val unreadableExample: String? = null,
         /** Rows with no date at all, which were dated today. */
         val undated: Int = 0,
+        /**
+         * The file has no type, debit/credit or direction column and not one negative amount, so every row
+         * was read as money in. That is wrong for a file that lists spending as positive numbers.
+         */
+        val everyRowReadAsIncome: Boolean = false,
     ) : ParsedImportResult()
     data class Error(val message: String) : ParsedImportResult()
 }
@@ -57,6 +64,16 @@ object ImportParser {
         "¥" to "JPY",
         "$" to "USD",
     )
+
+    /** Currencies written with a bare "$" or "¥"; a file in one of these means that one, not USD or JPY. */
+    private val dollarCurrencies = setOf("USD", "CAD", "AUD", "SGD", "NZD", "HKD", "MXN", "TWD")
+    private val yenCurrencies = setOf("JPY", "CNY")
+
+    private fun symbolCurrency(symbol: String, code: String, preferred: String?): String = when {
+        symbol == "$" && preferred != null && preferred in dollarCurrencies -> preferred
+        symbol == "¥" && preferred != null && preferred in yenCurrencies -> preferred
+        else -> code
+    }
 
     private val currencyWordRegex = Regex("""(?i)(?<![a-z])(rs\.?|inr|usd|eur|gbp|jpy|cad|aud|sgd|aed|chf)(?![a-z])""")
 
@@ -154,11 +171,12 @@ object ImportParser {
             fallback = defaultDateOrder(cleanCur),
         )
         val dates = DateTally()
+        val signOnly = mapping.typeIdx == null && mapping.debitIdx == null && mapping.creditIdx == null
 
         for (i in (headerRowIndex + 1) until rows.size) {
             val cols = rows[i]
             val rawCurrency = mapping.currencyIdx?.let { cols.getOrNull(it) }.orEmpty()
-            val rowCurrency = normalizeCurrencyCode(rawCurrency)
+            val rowCurrency = normalizeCurrencyCode(rawCurrency, cleanCur)
             val parsedAmountAndType = resolveCsvRowAmountAndType(cols, mapping, rowCurrency, cleanCur) ?: continue
             val (signedMinor, txType, amtCurrencyHint) = parsedAmountAndType
             if (signedMinor == 0L) continue
@@ -199,6 +217,7 @@ object ImportParser {
                     transferAccountHint = mapping.transferAccountIdx?.let { cols.getOrNull(it)?.trim()?.takeIf { s -> s.isNotEmpty() } },
                     reviewStatus = mapping.statusIdx?.let { cols.getOrNull(it)?.trim()?.uppercase(Locale.US)?.takeIf { s -> s.isNotEmpty() } },
                     externalId = mapping.idIdx?.let { cols.getOrNull(it)?.trim()?.takeIf(::isRecordId) },
+                    undated = rawDate.isBlank(),
                 )
             )
         }
@@ -210,7 +229,10 @@ object ImportParser {
                     ?: "No valid transaction rows found inside $formatLabel file."
             )
         } else {
-            ParsedImportResult.Transactions(drafts, formatLabel, dates.unreadable, dates.unreadableExample, dates.undated)
+            ParsedImportResult.Transactions(
+                drafts, formatLabel, dates.unreadable, dates.unreadableExample, dates.undated,
+                everyRowReadAsIncome = signOnly && drafts.none { it.txType != "INCOME" },
+            )
         }
     }
 
@@ -243,9 +265,11 @@ object ImportParser {
             fallback = defaultDateOrder(defaultCurrency),
         )
         val dates = DateTally()
+        var sawUntypedRow = false
+        var sawTypedRow = false
         array.forEachIndexed { idx, el ->
             val obj = el as? JsonObject ?: return@forEachIndexed
-            val rowCurrency = normalizeCurrencyCode(firstString(obj, "currency", "ccy", "currencyCode"))
+            val rowCurrency = normalizeCurrencyCode(firstString(obj, "currency", "ccy", "currencyCode"), defaultCurrency)
             val amountMinorPair = extractJsonAmountMinor(obj, rowCurrency, defaultCurrency) ?: return@forEachIndexed
             val (parsedMinor, amtCurrencyHint) = amountMinorPair
             if (parsedMinor == 0L) return@forEachIndexed
@@ -286,8 +310,10 @@ object ImportParser {
                     accountHint = accountHint,
                     labelsCsv = labelsCsv.take(160),
                     occurredAtEpochMs = occurredAt,
+                    undated = rawDate.isBlank(),
                 )
             )
+            if (typeRaw.isNullOrBlank() && isExpenseBool == null) sawUntypedRow = true else sawTypedRow = true
         }
 
         return if (drafts.isEmpty()) {
@@ -296,7 +322,10 @@ object ImportParser {
                     ?: "No valid transaction objects found inside JSON file."
             )
         } else {
-            ParsedImportResult.Transactions(drafts, "JSON", dates.unreadable, dates.unreadableExample, dates.undated)
+            ParsedImportResult.Transactions(
+                drafts, "JSON", dates.unreadable, dates.unreadableExample, dates.undated,
+                everyRowReadAsIncome = sawUntypedRow && !sawTypedRow && drafts.none { it.txType != "INCOME" },
+            )
         }
     }
 
@@ -375,7 +404,7 @@ object ImportParser {
         var currencyHint: String? = null
         for ((sym, code) in currencySymbolToCode) {
             if (trimmed.contains(sym)) {
-                currencyHint = code
+                currencyHint = symbolCurrency(sym, code, normalizeCurrencyCode(defaultCurrency))
                 break
             }
         }
@@ -403,13 +432,13 @@ object ImportParser {
         numeric = numeric.replace("-", "").replace("+", "")
         if (numeric.isEmpty()) return null
 
-        val normalized = normalizeDecimalSeparators(numeric) ?: return null
+        val decimals = MoneyFormatter.decimalPlaces(rowCurrency ?: currencyHint ?: defaultCurrency)
+        val normalized = normalizeDecimalSeparators(numeric, decimals) ?: return null
         val parsed = runCatching {
             var bd = BigDecimal(normalized)
             if (leadingSignNegative && bd > BigDecimal.ZERO) {
                 bd = bd.negate()
             }
-            val decimals = MoneyFormatter.decimalPlaces(rowCurrency ?: currencyHint ?: defaultCurrency)
             val minorBd = bd.movePointRight(decimals).setScale(0, RoundingMode.HALF_UP)
             val longVal = minorBd.longValueExact()
             if (abs(longVal) > maxSafeAmountMinor) return@runCatching null
@@ -419,12 +448,23 @@ object ImportParser {
         return ParsedAmount(parsed, currencyHint)
     }
 
-    private fun normalizeDecimalSeparators(raw: String): String? {
+    private fun normalizeDecimalSeparators(raw: String, decimals: Int = 2): String? {
         val dots = raw.count { it == '.' }
         val commas = raw.count { it == ',' }
         return when {
             dots == 0 && commas == 0 -> raw
-            dots == 1 && commas == 0 -> raw
+            dots == 1 && commas == 0 -> {
+                val before = raw.substringBefore('.')
+                // "1.234" cannot be a price in a currency with fewer than three decimals, so the dot is a
+                // thousands separator (European style). "0.123" and 3-decimal currencies keep the dot.
+                if (decimals < 3 && raw.substringAfter('.').length == 3 &&
+                    before.length in 1..3 && before.trimStart('0').isNotEmpty()
+                ) {
+                    raw.replace(".", "")
+                } else {
+                    raw
+                }
+            }
             dots == 0 && commas == 1 -> {
                 val afterComma = raw.substringAfter(',')
                 if (afterComma.length == 3 && raw.substringBefore(',').isNotEmpty()) {
@@ -456,11 +496,11 @@ object ImportParser {
     private fun defaultDateOrder(currency: String): ImportDates.Order =
         if (currency == "USD") ImportDates.Order.MONTH_FIRST else ImportDates.Order.DAY_FIRST
 
-    fun normalizeCurrencyCode(raw: String?): String? {
+    fun normalizeCurrencyCode(raw: String?, preferred: String? = null): String? {
         val clean = raw?.trim().orEmpty()
         if (clean.isEmpty()) return null
         for ((sym, code) in currencySymbolToCode) {
-            if (clean == sym || clean.contains(sym)) return code
+            if (clean == sym || clean.contains(sym)) return symbolCurrency(sym, code, preferred)
         }
         val upper = clean.uppercase(Locale.US)
         if (upper.length == 3 && upper.all { it in 'A'..'Z' }) return upper
@@ -484,6 +524,15 @@ object ImportParser {
             }
         }
         return best
+    }
+
+    /** The other reading of a file whose rows were all taken as money in (or all as money out). */
+    fun flipDirections(drafts: List<ImportedTxDraft>): List<ImportedTxDraft> = drafts.map { draft ->
+        when (draft.txType) {
+            "INCOME" -> draft.copy(txType = "EXPENSE", amountMinor = -abs(draft.amountMinor))
+            "EXPENSE" -> draft.copy(txType = "INCOME", amountMinor = abs(draft.amountMinor))
+            else -> draft
+        }
     }
 
     fun parseDelimitedRecords(text: String, delimiter: Char): List<List<String>> {
@@ -559,7 +608,7 @@ object ImportParser {
 
             val debitIdx = findCol(norm, "debit amt", "withdrawal amt", "debit", "withdrawal", "outflow", "spent", "paid")
             val creditIdx = findCol(norm, "credit amt", "deposit amt", "credit", "deposit", "inflow", "received")
-            val amountIdx = findCol(norm, "amount", "net amount", "value", "total", "sum", "price", "cost", "amt")
+            val amountIdx = findCol(norm, "amount", "net amount", "value", "total", "sum", "price", "cost", "amt", skip = dateHeader)
 
             if (amountIdx == null && debitIdx == null && creditIdx == null) continue
 
@@ -580,11 +629,11 @@ object ImportParser {
                 amountIdx = amountIdx,
                 debitIdx = debitIdx,
                 creditIdx = creditIdx,
-                typeIdx = findCol(norm, "txtype", "tx_type", "transaction type", "type", "kind", "dr/cr", "d/c", "direction", "flow", "income/expense"),
+                typeIdx = findCol(norm, "txtype", "tx_type", "transaction type", "txn type", "type", "kind", "dr/cr", "d/c", "direction", "flow", "income/expense"),
                 currencyIdx = findCol(norm, "currency", "curr", "ccy"),
                 noteIdx = noteIdx,
                 categoryIdx = categoryIdx,
-                accountIdx = findCol(norm, "account", "wallet", "bank", "card", "payment mode", "mode"),
+                accountIdx = findCol(norm, "account", "wallet", "bank", "card", "payment mode", "mode", skip = typeHeader),
                 dateIdx = dateIdx,
                 labelsIdx = findCol(norm, "labels", "label", "tags", "tag"),
                 transferAccountIdx = exactCol(norm, "transferaccount", "transfer account", "to account"),
@@ -596,13 +645,23 @@ object ImportParser {
         return null
     }
 
-    private fun findCol(headers: List<String>, vararg aliases: String): Int? {
+    private val dateHeader = Regex("""date|time|day""")
+    private val typeHeader = Regex("""type|kind""")
+
+    /** Words too short or common to recognise a column by ("Account Type" is not the Type column). */
+    private val exactOnlyAliases = setOf(
+        "type", "kind", "flow", "value", "total", "sum", "price", "cost", "amt", "cat", "group", "name", "item",
+        "mode", "bank", "card", "tag", "label", "desc", "curr", "ccy",
+    )
+
+    private fun findCol(headers: List<String>, vararg aliases: String, skip: Regex? = null): Int? {
         for (alias in aliases) {
             val exact = headers.indexOfFirst { it == alias }
             if (exact >= 0) return exact
         }
         for (alias in aliases) {
-            val partial = headers.indexOfFirst { it.contains(alias) }
+            if (alias in exactOnlyAliases) continue
+            val partial = headers.indexOfFirst { it.contains(alias) && (skip == null || !skip.containsMatchIn(it)) }
             if (partial >= 0) return partial
         }
         return null
@@ -628,7 +687,7 @@ object ImportParser {
             return Triple(abs(creditParsed.minor), explicitType ?: "INCOME", creditParsed.currencyHint)
         }
 
-        val amountIdx = mapping.amountIdx ?: return null
+        val amountIdx = mapping.amountIdx?.takeIf { it != mapping.dateIdx } ?: return null
         val cell = cols.getOrNull(amountIdx) ?: return null
         val parsed = parse(cell) ?: return null
         if (parsed.minor == 0L) return null
