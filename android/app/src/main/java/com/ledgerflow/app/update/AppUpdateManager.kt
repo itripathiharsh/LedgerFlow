@@ -1,5 +1,6 @@
 package com.ledgerflow.app.update
 
+import com.ledgerflow.app.i18n.tr
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -247,7 +248,7 @@ class AppUpdateManager(
             BuildConfig.FALLBACK_UPDATE_MANIFEST_URL.trim(),
         ).filter { it.isNotBlank() }.distinct()
         if (candidateUrls.isEmpty()) {
-            return@withContext UpdateCheckOutcome.Error("No update manifest URL configured")
+            return@withContext UpdateCheckOutcome.Error(tr("No update manifest URL configured"))
         }
 
         val state = vault.read()
@@ -256,10 +257,10 @@ class AppUpdateManager(
         val installedCerts = getInstalledSigningCertDigests(context)
 
         var fetchedManifest: UpdateManifest? = null
-        var lastError = "Unable to reach update server"
+        var lastError = tr("Unable to reach update server")
         for (manifestUrl in candidateUrls) {
             if (!AppUpdatePolicy.isAllowedUpdateUrl(manifestUrl)) {
-                lastError = "Update manifest URL must use HTTPS"
+                lastError = tr("Update manifest URL must use HTTPS")
                 continue
             }
             val request = Request.Builder()
@@ -278,23 +279,23 @@ class AppUpdateManager(
                     .build()
                 manifestClient.newCall(request).execute().use { resp ->
                     if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString())) {
-                        lastError = "Blocked insecure update redirect"
+                        lastError = tr("Blocked insecure update redirect")
                     } else if (!resp.isSuccessful) {
-                        lastError = "Update check returned HTTP ${resp.code}"
+                        lastError = tr("Update check returned HTTP %s", resp.code)
                     } else {
                         val source = resp.body?.source()
                         source?.request(MAX_MANIFEST_BYTES + 1)
                         if (source == null) {
-                            lastError = "Update check returned no data"
+                            lastError = tr("Update check returned no data")
                         } else if (source.buffer.size > MAX_MANIFEST_BYTES) {
-                            lastError = "Update manifest is too large"
+                            lastError = tr("Update manifest is too large")
                         } else {
                             fetchedManifest = json.decodeFromString(UpdateManifest.serializer(), source.buffer.readUtf8())
                         }
                     }
                 }
             } catch (t: Throwable) {
-                lastError = t.message ?: "Unable to reach update server"
+                lastError = t.message ?: tr("Unable to reach update server")
             }
             if (fetchedManifest != null) break
         }
@@ -345,11 +346,11 @@ class AppUpdateManager(
             return@withContext false
         }
         if (!AppUpdatePolicy.isAllowedUpdateUrl(manifest.apkUrl)) {
-            onProgress(UpdateInstallProgress.Failed("Blocked non-HTTPS update URL."))
+            onProgress(UpdateInstallProgress.Failed(tr("Blocked non-HTTPS update URL.")))
             return@withContext false
         }
         if (!AppUpdatePolicy.isValidSha256Hex(manifest.sha256)) {
-            onProgress(UpdateInstallProgress.Failed("Update blocked: missing valid SHA-256 digest."))
+            onProgress(UpdateInstallProgress.Failed(tr("Update blocked: missing valid SHA-256 digest.")))
             return@withContext false
         }
 
@@ -361,13 +362,13 @@ class AppUpdateManager(
         runCatching { finalApk.delete() }
 
         if (!NetworkMonitor.isOnline(context)) {
-            onProgress(UpdateInstallProgress.Failed("You are offline. Reconnect to download this update."))
+            onProgress(UpdateInstallProgress.Failed(tr("You are offline. Reconnect to download this update.")))
             return@withContext false
         }
 
         val minRequiredBytes = (if (manifest.apkSizeBytes > 0L) manifest.apkSizeBytes * 2 else 20L * 1024L * 1024L)
         if (updatesDir.usableSpace in 1L until minRequiredBytes) {
-            onProgress(UpdateInstallProgress.Failed("Insufficient storage space to download and install update."))
+            onProgress(UpdateInstallProgress.Failed(tr("Insufficient storage space to download and install update.")))
             return@withContext false
         }
         val partFile = File(updatesDir, "ledgerflow-v${manifest.versionCode}.apk.part")
@@ -380,20 +381,20 @@ class AppUpdateManager(
             val downloadClient = http.newBuilder().callTimeout(APK_CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
             downloadClient.newCall(request).execute().use { resp ->
                 if (!AppUpdatePolicy.isAllowedUpdateUrl(resp.request.url.toString())) {
-                    onProgress(UpdateInstallProgress.Failed("Blocked insecure APK redirect"))
+                    onProgress(UpdateInstallProgress.Failed(tr("Blocked insecure APK redirect")))
                     return@withContext false
                 }
                 if (!resp.isSuccessful) {
-                    onProgress(UpdateInstallProgress.Failed("Download failed (HTTP ${resp.code})"))
+                    onProgress(UpdateInstallProgress.Failed(tr("Download failed (HTTP %s)", resp.code)))
                     return@withContext false
                 }
                 val body = resp.body ?: run {
-                    onProgress(UpdateInstallProgress.Failed("Empty APK response body"))
+                    onProgress(UpdateInstallProgress.Failed(tr("Empty APK response body")))
                     return@withContext false
                 }
                 val expectedTotal = if (manifest.apkSizeBytes > 0L) manifest.apkSizeBytes else body.contentLength()
                 if (expectedTotal > MAX_APK_BYTES) {
-                    onProgress(UpdateInstallProgress.Failed("Update APK exceeds 150 MB safety limit"))
+                    onProgress(UpdateInstallProgress.Failed(tr("Update APK exceeds 150 MB safety limit")))
                     return@withContext false
                 }
                 var downloaded = 0L
@@ -421,14 +422,14 @@ class AppUpdateManager(
                 if (oversize) {
                     // The file is closed by now, so the half-written copy can go instead of waiting for the next attempt.
                     runCatching { partFile.delete() }
-                    onProgress(UpdateInstallProgress.Failed("Downloaded APK exceeded safety size limit"))
+                    onProgress(UpdateInstallProgress.Failed(tr("Downloaded APK exceeded safety size limit")))
                     return@withContext false
                 }
                 onProgress(UpdateInstallProgress.Downloading(downloaded, expectedTotal))
             }
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
-            onProgress(UpdateInstallProgress.Failed(t.message ?: "Download interrupted"))
+            onProgress(UpdateInstallProgress.Failed(t.message ?: tr("Download interrupted")))
             return@withContext false
         }
 
@@ -436,12 +437,12 @@ class AppUpdateManager(
 
         if (manifest.apkSizeBytes > 0L && partFile.length() != manifest.apkSizeBytes) {
             runCatching { partFile.delete() }
-            onProgress(UpdateInstallProgress.Failed("Downloaded file size mismatch. Update aborted."))
+            onProgress(UpdateInstallProgress.Failed(tr("Downloaded file size mismatch. Update aborted.")))
             return@withContext false
         }
         if (!AppUpdatePolicy.verifyFileSha256(partFile, manifest.sha256)) {
             runCatching { partFile.delete() }
-            onProgress(UpdateInstallProgress.Failed("SHA-256 verification failed. File may be corrupted."))
+            onProgress(UpdateInstallProgress.Failed(tr("SHA-256 verification failed. File may be corrupted.")))
             return@withContext false
         }
         if (!partFile.renameTo(finalApk)) {
@@ -537,7 +538,7 @@ class AppUpdateManager(
                 true
             } else {
                 vault.update { it.copy(pendingUpdateRelaunch = false, pendingUpdateVersionName = null) }
-                onProgress(UpdateInstallProgress.Failed("Unable to start APK installer"))
+                onProgress(UpdateInstallProgress.Failed(tr("Unable to start APK installer")))
                 false
             }
         }

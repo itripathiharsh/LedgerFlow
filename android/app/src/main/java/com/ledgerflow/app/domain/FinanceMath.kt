@@ -56,9 +56,28 @@ object MoneyFormatter {
             showPlus && amountMinor > 0 -> "+"
             else -> ""
         }
+        if (currency.equals("INR", ignoreCase = true)) {
+            return "$sign${currencySymbol(currency)}${indianGrouped(amountMinor)}"
+        }
         val pattern = if (decimals == 0) "#,##0" else "#,##0.00"
         val formatted = DecimalFormat(pattern, symbols).format(abs(amountMinor) / divisor)
         return "$sign${currencySymbol(currency)}$formatted"
+    }
+
+    /** Rupees use lakh and crore grouping (12,34,567.89): the last three digits, then pairs. Exact, no floating point. */
+    private fun indianGrouped(amountMinor: Long): String {
+        val parts = java.math.BigInteger.valueOf(amountMinor).abs().divideAndRemainder(java.math.BigInteger.valueOf(100))
+        val whole = parts[0].toString()
+        val head = whole.dropLast(3)
+        val grouped = buildString {
+            head.reversed().chunked(2).reversed().forEachIndexed { i, chunk ->
+                if (i > 0) append(',')
+                append(chunk.reversed())
+            }
+            if (head.isNotEmpty()) append(',')
+            append(whole.takeLast(3))
+        }
+        return "$grouped.${parts[1].toInt().toString().padStart(2, '0')}"
     }
 
     fun formatEditableDecimal(

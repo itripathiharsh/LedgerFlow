@@ -211,7 +211,7 @@ fun ReviewTransactionBottomSheet(
     var spendingPurpose by remember(tx.id) { mutableStateOf(tx.spendingPurpose) }
     var note by remember(tx.id) { mutableStateOf(tx.note) }
     var labelsCsv by remember(tx.id) { mutableStateOf(tx.labelsCsv) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
+    var showCategoryPicker by rememberSaveable { mutableStateOf(false) }
 
     val parsedMag = MoneyFormatter.parseDecimalToMinor(amountText, tx.currency) ?: 0L
     val typeOptions = if (tx.txType == "TRANSFER") {

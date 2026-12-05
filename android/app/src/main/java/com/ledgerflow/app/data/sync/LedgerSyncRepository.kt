@@ -35,6 +35,7 @@ import com.ledgerflow.app.domain.CsvSafety
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.NameMatch
 import com.ledgerflow.app.domain.countOf
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.ParsedImportResult
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.util.NetworkMonitor
@@ -368,7 +369,7 @@ class LedgerSyncRepository(
     suspend fun syncNow(confirmAccountSwitch: Boolean = false): SyncOutcome = syncMutex.withLock {
         val pending = countPendingChanges()
         if (!NetworkMonitor.isOnline(context)) {
-            return SyncOutcome.LocalOnly("Offline — changes saved on this device", pending)
+            return SyncOutcome.LocalOnly(tr("Offline — changes saved on this device"), pending)
         }
 
         // Refresh public ECB FX rates quietly in background if available.
@@ -378,7 +379,7 @@ class LedgerSyncRepository(
         var token = state.accessToken
         val userId = state.userId
         if (token.isNullOrBlank() || userId.isNullOrBlank()) {
-            return SyncOutcome.LocalOnly("Not signed in — changes stay on this device", pending)
+            return SyncOutcome.LocalOnly(tr("Not signed in — changes stay on this device"), pending)
         }
 
         try {
@@ -425,7 +426,7 @@ class LedgerSyncRepository(
                 pull = pullAll(since, token, ids, replaceUntouchedStarters = firstSync)
             }
             if (pull.statusCode !in 200..299) {
-                return SyncOutcome.Error("Cloud pull failed (HTTP ${pull.statusCode})")
+                return SyncOutcome.Error(tr("Cloud pull failed (HTTP %s)", pull.statusCode))
             }
 
             val columnsWereMissing = vault.read().cloudDetailColumnsMissing
@@ -438,7 +439,7 @@ class LedgerSyncRepository(
                 push = pushAllDirty(userId, token, ids)
             }
             if (push.code !in 200..299) {
-                return SyncOutcome.Error("Cloud push failed (HTTP ${push.code})")
+                return SyncOutcome.Error(tr("Cloud push failed (HTTP %s)", push.code))
             }
 
             // The cloud schema has gained columns since an earlier upload had to leave them out.
@@ -448,7 +449,7 @@ class LedgerSyncRepository(
                 val backfill = pushAllDirty(userId, token, ids)
                 if (backfill.code !in 200..299) {
                     vault.update { it.copy(cloudDetailColumnsMissing = true) }
-                    return SyncOutcome.Error("Cloud push failed (HTTP ${backfill.code})")
+                    return SyncOutcome.Error(tr("Cloud push failed (HTTP %s)", backfill.code))
                 }
             }
 
@@ -475,30 +476,30 @@ class LedgerSyncRepository(
             }
             if (push.rejected > 0) {
                 // The rest synced; the refused rows stay queued here, so say so and let the worker retry.
-                return SyncOutcome.Error(issue ?: "Some changes could not be uploaded")
+                return SyncOutcome.Error(issue ?: tr("Some changes could not be uploaded"))
             }
             SyncOutcome.Success(pushedCount = push.accepted, pulledCount = pull.pulledCount)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // A timeout or a half-read page says nothing was lost; it has to be tried again, not shrugged off.
-            SyncOutcome.Error("Cloud sync didn't finish (${syncFailureReason(e)}). Changes are saved on this device and will be retried.")
+            SyncOutcome.Error(tr("Cloud sync didn't finish (%s). Changes are saved on this device and will be retried.", syncFailureReason(e)))
         }
     }
 
     private fun syncFailureReason(e: Exception): String = when (e) {
-        is java.io.IOException -> "network problem"
-        is kotlinx.serialization.SerializationException -> "unexpected reply from the cloud"
-        else -> "unexpected error"
+        is java.io.IOException -> tr("network problem")
+        is kotlinx.serialization.SerializationException -> tr("unexpected reply from the cloud")
+        else -> tr("unexpected error")
     }
 
     private fun syncIssueOf(push: PushReport): String? {
         val parts = buildList {
             if (push.rejected > 0) {
-                add("${push.rejected} change(s) in ${push.rejectedTables.joinToString()} were refused by the cloud (HTTP ${push.rejectedCode}); they stay on this device")
+                add(tr("%s change(s) in %s were refused by the cloud (HTTP %s); they stay on this device", push.rejected, push.rejectedTables.joinToString(), push.rejectedCode))
             }
             if (push.ignored > 0) {
-                add("${push.ignored} edit(s) were ignored because the cloud already holds a newer version")
+                add(tr("%s edit(s) were ignored because the cloud already holds a newer version", push.ignored))
             }
         }
         return parts.takeIf { it.isNotEmpty() }?.joinToString("; ")
@@ -530,15 +531,15 @@ class LedgerSyncRepository(
     }
 
     private suspend fun refreshAccessToken(refreshToken: String?): TokenRefresh {
-        if (refreshToken.isNullOrBlank()) return TokenRefresh.Failed(SyncOutcome.Error("Session expired; sign in again"))
+        if (refreshToken.isNullOrBlank()) return TokenRefresh.Failed(SyncOutcome.Error(tr("Session expired; sign in again")))
         val refreshed = remote.refreshSession(refreshToken)
         if (!refreshed.success || refreshed.accessToken.isNullOrBlank()) {
             // A dropped connection says nothing about the session; only the server's answer does.
             return TokenRefresh.Failed(
                 if (refreshed.networkError || refreshed.rateLimited) {
-                    SyncOutcome.Error("Couldn't refresh your session right now; will retry.")
+                    SyncOutcome.Error(tr("Couldn't refresh your session right now; will retry."))
                 } else {
-                    SyncOutcome.Error("Session expired; sign in again")
+                    SyncOutcome.Error(tr("Session expired; sign in again"))
                 },
             )
         }
@@ -1007,7 +1008,7 @@ class LedgerSyncRepository(
         val text = ImportParser.decodeTextBytes(rawBytes)
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
-            return DataImportOutcome(0, message = "Selected file is empty.")
+            return DataImportOutcome(0, message = tr("Selected file is empty."))
         }
 
         val now = System.currentTimeMillis()
@@ -1019,8 +1020,12 @@ class LedgerSyncRepository(
                     return DataImportOutcome(
                         importedTransactions = 0,
                         formatLabel = "JSON",
-                        message = "This backup has ${backup.transactions.size} transactions across " +
-                            "${backup.accounts.size} accounts, saved ${backup.exportedAt.take(10)}.",
+                        message = tr(
+                            "This backup has %d transactions across %d accounts, saved %s.",
+                            backup.transactions.size,
+                            backup.accounts.size,
+                            backup.exportedAt.take(10),
+                        ),
                         needsReplaceConfirmation = true,
                     )
                 }
@@ -1040,7 +1045,7 @@ class LedgerSyncRepository(
                 val activeAccounts = db.accountDao().getAllActive()
                 val fallbackAccountId = preferredAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
                     ?: activeAccounts.firstOrNull()?.id
-                    ?: return DataImportOutcome(0, formatLabel = parsed.formatLabel, message = "Create an account first before importing.")
+                    ?: return DataImportOutcome(0, formatLabel = parsed.formatLabel, message = tr("Create an account first before importing."))
 
                 val categories = db.categoryDao().getAllActive()
                 val rules = db.magicRuleDao().getAllActive()
@@ -1060,8 +1065,11 @@ class LedgerSyncRepository(
                     return DataImportOutcome(
                         0,
                         formatLabel = parsed.formatLabel,
-                        message = "Nothing imported: the file names ${unknownNames.size} accounts that are not " +
-                            "here, such as \"${unknownNames.first()}\". Add those accounts first or remove that column.",
+                        message = tr(
+                            "Nothing imported: the file names %d accounts that are not here, such as \"%s\". Add those accounts first or remove that column.",
+                            unknownNames.size,
+                            unknownNames.first(),
+                        ),
                     )
                 }
 
@@ -1174,30 +1182,35 @@ class LedgerSyncRepository(
                     }
                 }
                 val skipped = buildList {
-                    if (duplicates > 0) add("$duplicates already here")
-                    if (unmatchedTransfers > 0) add("$unmatchedTransfers transfers with no matching destination account")
-                    noRate.forEach { (code, count) -> add("$count in $code, which has no exchange rate here") }
+                    if (duplicates > 0) add(tr("%d already here", duplicates))
+                    if (unmatchedTransfers > 0) add(tr("%d transfers with no matching destination account", unmatchedTransfers))
+                    noRate.forEach { (code, count) -> add(tr("%d in %s, which has no exchange rate here", count, code)) }
                     if (parsed.unreadableDates > 0) {
-                        add("${parsed.unreadableDates} with an unreadable date such as \"${parsed.unreadableExample}\"")
+                        add(tr("%d with an unreadable date such as \"%s\"", parsed.unreadableDates, parsed.unreadableExample))
                     }
                 }
-                val dated = if (parsed.undated > 0) {
-                    ". ${parsed.undated} rows had no date and are dated today; importing the same file again skips them"
-                } else {
-                    ""
-                }
-                val added = if (created.isEmpty()) {
-                    ""
-                } else {
-                    ". Added ${countOf(created.size, "account")}: ${created.values.joinToString { it.name }}. " +
-                        "They start from zero, so check their balances"
-                }
+                // Each sentence is translated whole; they are joined the way the English always read.
+                val summary = buildList {
+                    add(tr("Imported %d transactions (%s)", imported, parsed.formatLabel))
+                    if (skipped.isNotEmpty()) add(tr("Skipped %s", skipped.joinToString(", ")))
+                    if (created.isNotEmpty()) {
+                        add(
+                            tr(
+                                "Added %s: %s. They start from zero, so check their balances",
+                                countOf(created.size, "account"),
+                                created.values.joinToString { it.name },
+                            ),
+                        )
+                    }
+                    if (parsed.undated > 0) {
+                        add(tr("%d rows had no date and are dated today; importing the same file again skips them", parsed.undated))
+                    }
+                    if (imported > 0) add(tr("Account balances were adjusted by these rows"))
+                }.joinToString(". ")
                 DataImportOutcome(
                     importedTransactions = imported,
                     formatLabel = parsed.formatLabel,
-                    message = "Imported $imported transactions (${parsed.formatLabel})" +
-                        (if (skipped.isEmpty()) "" else ". Skipped ${skipped.joinToString(", ")}") + added + dated +
-                        (if (imported > 0) ". Account balances were adjusted by these rows" else ""),
+                    message = summary,
                     importedIds = importedIds.toList(),
                     createdAccountIds = created.values.map { it.id },
                 )
@@ -1411,7 +1424,7 @@ class LedgerSyncRepository(
             importedAccounts = activeAccCount,
             importedOtherItems = otherCount,
             formatLabel = "JSON",
-            message = "Imported $activeTxCount transactions across $activeAccCount accounts (JSON backup)",
+            message = tr("Imported %d transactions across %d accounts (JSON backup)", activeTxCount, activeAccCount),
         )
     }
 

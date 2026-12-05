@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
@@ -90,7 +91,7 @@ fun InvestScreen(
     }
 
     val nowMs = remember(holdings) { System.currentTimeMillis() }
-    var showAddHolding by remember { mutableStateOf(false) }
+    var showAddHolding by rememberSaveable { mutableStateOf(false) }
     var selectedHolding by remember { mutableStateOf<HoldingEntity?>(null) }
 
     val total = summary.totalValueMinor
@@ -297,12 +298,12 @@ fun InvestScreen(
     }
 
     if (showAddHolding) {
-        var symbol by remember { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
-        var exchange by remember { mutableStateOf("") }
-        var qty by remember { mutableStateOf("") }
-        var avgCost by remember { mutableStateOf("") }
-        var currentPrice by remember { mutableStateOf("") }
+        var symbol by rememberSaveable { mutableStateOf("") }
+        var name by rememberSaveable { mutableStateOf("") }
+        var exchange by rememberSaveable { mutableStateOf("") }
+        var qty by rememberSaveable { mutableStateOf("") }
+        var avgCost by rememberSaveable { mutableStateOf("") }
+        var currentPrice by rememberSaveable { mutableStateOf("") }
         var assetClass by remember { mutableStateOf("STOCKS") }
         var currency by remember { mutableStateOf(baseCurrency) }
 

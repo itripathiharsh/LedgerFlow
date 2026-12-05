@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.tr
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.BorderStroke
@@ -194,7 +195,7 @@ fun HierarchicalCategoryPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var workingMultiIds by remember(selectedIds) { mutableStateOf(selectedIds.toList()) }
     var activeKindTab by remember(kindFilter) {
         mutableStateOf(kindFilter ?: "ALL")

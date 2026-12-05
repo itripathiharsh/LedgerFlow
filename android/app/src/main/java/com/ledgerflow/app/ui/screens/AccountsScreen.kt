@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
@@ -186,7 +187,7 @@ private fun DeleteAccountDialog(
     val hasSomething = current != null &&
         (current.transactionCount > 0 || current.plannedCount > 0 || current.account.balanceMinor != 0L)
     // Nothing is preselected: both choices change what the user sees.
-    var move by remember(account.id) { mutableStateOf<Boolean?>(null) }
+    var move by rememberSaveable(account.id) { mutableStateOf<Boolean?>(null) }
     var targetId by remember(account.id, others) { mutableStateOf(others.firstOrNull()?.id) }
     val ready = current != null && (!hasSomething || move == false || (move == true && targetId != null))
 
@@ -333,14 +334,14 @@ fun AccountsScreen(
         transactions.count { SupportedPaymentApps.isAutoDetected(it) }
     }
 
-    var showAddAccount by remember { mutableStateOf(false) }
-    var selectedDetailAccountId by remember { mutableStateOf<String?>(null) }
+    var showAddAccount by rememberSaveable { mutableStateOf(false) }
+    var selectedDetailAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var pendingRepayAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var pendingEditAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var pendingEditLimitAccount by remember { mutableStateOf<AccountEntity?>(null) }
-    var showSmartPaste by remember { mutableStateOf(false) }
-    var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var showSmartPaste by rememberSaveable { mutableStateOf(false) }
+    var showNotificationDisclosure by rememberSaveable { mutableStateOf(false) }
     val importBusy by vm.importInProgress.collectAsState()
 
     LaunchedEffect(openAddOnStart) {
@@ -1145,7 +1146,7 @@ fun AccountsScreen(
     }
 
     if (showSmartPaste) {
-        var pasteText by remember { mutableStateOf("") }
+        var pasteText by rememberSaveable { mutableStateOf("") }
 
         AlertDialog(
             onDismissRequest = { showSmartPaste = false },

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget picker texts follow the phone's language; everything the widgets draw follows the app's language (tr()). -->
+    <string name="widget_compact_name">LedgerFlow वित्त</string>
+    <string name="widget_compact_description">आज का खर्च, उपलब्ध बैलेंस, और एक टैप में खर्च, आवाज़, स्मार्ट पेस्ट और आय की कार्रवाइयाँ।</string>
+    <string name="widget_shopping_name">LedgerFlow खरीदारी सूची</string>
+    <string name="widget_shopping_description">प्रगति, अनुमानित कुल, सूची बदलने और जल्दी सामान जोड़ने वाली इंटरैक्टिव खरीदारी सूची।</string>
+    <string name="widget_mini_finance_name">LedgerFlow छोटा टाइल</string>
+    <string name="widget_mini_finance_description">छोटा 2\u00d72 बैलेंस और खर्च टाइल, तुरंत खर्च और आवाज़ से दर्ज करने के साथ।</string>
+    <string name="widget_quick_expense_name">LedgerFlow त्वरित खर्च</string>
+    <string name="widget_quick_expense_description">एक टैप में खर्च, आवाज़ से खर्च और आय दर्ज करने की सुंदर कैप्सूल पट्टी।</string>
+</resources>

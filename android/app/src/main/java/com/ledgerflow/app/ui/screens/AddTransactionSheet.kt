@@ -120,9 +120,9 @@ fun AddTransactionScreen(
         mutableStateOf<List<String>>(emptyList())
     }
     var activeParentId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showCreateCategoryDialog by remember { mutableStateOf(false) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
-    var createInitialParentId by remember { mutableStateOf<String?>(null) }
+    var showCreateCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showCategoryPicker by rememberSaveable { mutableStateOf(false) }
+    var createInitialParentId by rememberSaveable { mutableStateOf<String?>(null) }
     var createInitialKind by remember { mutableStateOf(initialType) }
     var merchant by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }

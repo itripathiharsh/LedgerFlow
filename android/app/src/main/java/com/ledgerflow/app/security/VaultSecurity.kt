@@ -70,7 +70,7 @@ data class VaultSessionState(
     val lastSyncIssue: String? = null,
     val onboardingCompleted: Boolean = false,
     val userName: String = "",
-    val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
+    val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, FLOW_DARK, PREMIUM_DARK (see ThemeModes)
     // Notifications are off until the user asks for them.
     val nudgesEnabled: Boolean = false,
     val nudgeDues: Boolean = true,

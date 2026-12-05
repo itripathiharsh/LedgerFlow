@@ -256,8 +256,8 @@ private fun PasswordDialog(
     onDone: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var first by remember { mutableStateOf("") }
-    var second by remember { mutableStateOf("") }
+    var first by rememberSaveable { mutableStateOf("") }
+    var second by rememberSaveable { mutableStateOf("") }
     val valid = first.length >= MIN_PASSWORD && first == second
     AlertDialog(
         onDismissRequest = onDismiss,

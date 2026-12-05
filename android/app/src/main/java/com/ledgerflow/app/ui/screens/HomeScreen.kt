@@ -575,7 +575,7 @@ private fun NetWorthCard(netWorth: String, assets: String, debt: String, footnot
         Brush.linearGradient(listOf(Color(0xFF064E3B), Color(0xFF047857)))
     }
     val ink = if (palette.isDark) palette.ink else Color.White
-    val soft = ink.copy(alpha = 0.78f)
+    val soft = ink.copy(alpha = 0.92f)
     Column(
         modifier = Modifier
             .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.domain.SpendingPriority
@@ -164,9 +165,9 @@ fun CategoryEditorBottomSheet(
     var description by remember(editingCategory) {
         mutableStateOf(editingCategory?.description.orEmpty())
     }
-    var showAdvanced by remember(editingCategory) { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable(editingCategory) { mutableStateOf(false) }
     var priority by remember(editingCategory) { mutableStateOf(editingCategory?.spendingPriority.orEmpty()) }
-    var showParentPicker by remember { mutableStateOf(false) }
+    var showParentPicker by rememberSaveable { mutableStateOf(false) }
 
     val selectedParent = parentId?.let { catMap[it] }
     val effectiveKind = selectedParent?.kind ?: kind
@@ -511,8 +512,8 @@ fun CategoryDeleteSafeguardSheet(
         mutableStateOf(fallbackReplacement?.id)
     }
 
-    var pickingMoveTarget by remember { mutableStateOf(false) }
-    var pickingReassignTarget by remember { mutableStateOf(false) }
+    var pickingMoveTarget by rememberSaveable { mutableStateOf(false) }
+    var pickingReassignTarget by rememberSaveable { mutableStateOf(false) }
 
     // Only this category goes unless its subcategories are deleted too, so only its own links are affected.
     val deletingSubtree = childStrategy == LedgerDatabase.ChildDeleteStrategy.DELETE_CHILDREN_SUBTREE

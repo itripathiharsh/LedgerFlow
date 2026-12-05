@@ -69,7 +69,7 @@ fun DatePickerModal(
                     state.selectedDateMillis?.let { onPicked(PickerDates.applyDate(initialEpochMs, it)) }
                     onDismiss()
                 },
-            ) { Text("OK") }
+            ) { Text(tr("OK")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     ) {
@@ -105,7 +105,7 @@ private fun TimePickerModal(
             TextButton(onClick = {
                 onPicked(PickerDates.applyTime(initialEpochMs, state.hour, state.minute))
                 onDismiss()
-            }) { Text("OK") }
+            }) { Text(tr("OK")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )

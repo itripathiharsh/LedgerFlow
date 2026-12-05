@@ -26,7 +26,7 @@ Keep this phone's data and back it up here	इस फ़ोन का डेट�
 Cancel	रद्द करें
 Record this payment?	यह भुगतान दर्ज करें?
 Add to review	जाँच के लिए जोड़ें
-Discard	हटाएँ
+Discard	छोड़ें
 Replace your data with this backup?	आपका डेटा इस बैकअप से बदल दें?
 %s\n\nEverything on this device is replaced by the backup, and synced data follows. A copy of what you have now is saved first; you can share it from Settings.	%s\n\nइस फ़ोन का सारा डेटा बैकअप से बदल जाएगा, और सिंक किया डेटा भी। पहले मौजूदा डेटा की एक कॉपी सहेजी जाएगी; उसे सेटिंग्स से साझा कर सकते हैं।
 Back up and restore	बैकअप लेकर वापस लाएँ
@@ -99,17 +99,17 @@ Icon	आइकन
 Accent Color	रंग
 Create Category	कैटेगरी बनाएँ
 Save Changes	बदलाव सहेजें
-Delete Category	कैटेगरी हटाएँ
+Delete Category	कैटेगरी मिटाएँ
 Choose Parent Category	मुख्य कैटेगरी चुनें
 Top-Level Category (Root)	सबसे ऊपरी कैटेगरी (मूल)
-Delete "%s"?	"%s" हटाएँ?
+Delete "%s"?	"%s" मिटाएँ?
 No subcategories or records depend on this category.	इस कैटेगरी पर कोई उप-कैटेगरी या रिकॉर्ड निर्भर नहीं है।
 Impacts %s.	असर: %s।
 Subcategories (%s)	उप-कैटेगरी (%s)
 Move subcategories to another parent	उप-कैटेगरी को दूसरी कैटेगरी में ले जाएँ
 Keeps child categories & hierarchy intact	उप-कैटेगरी और क्रम बने रहते हैं
 Destination Parent	नई मुख्य कैटेगरी
-Delete category & all subcategories	कैटेगरी और सारी उप-कैटेगरी हटाएँ
+Delete category & all subcategories	कैटेगरी और सारी उप-कैटेगरी मिटाएँ
 Archives the full nested branch	पूरी शाखा संग्रह में जाती है
 Transactions & Linked Items	लेन-देन और जुड़ी चीज़ें
 Reassign records & budgets to another category	रिकॉर्ड और बजट दूसरी कैटेगरी में डालें
@@ -118,7 +118,7 @@ Replacement Category	बदले में कैटेगरी
 Choose replacement	बदले में चुनें
 Preserve historical transaction labels	पुराने लेन-देन के नाम वैसे ही रखें
 Past records keep "%s" for accurate history	सही इतिहास के लिए पुराने रिकॉर्ड पर "%s" रहेगा
-Delete	हटाएँ
+Delete	मिटाएँ
 Move Subcategories To	उप-कैटेगरी यहाँ ले जाएँ
 Reassign Linked Items To	जुड़ी चीज़ें यहाँ डालें
 How essential is it?	यह कितना ज़रूरी है?
@@ -316,7 +316,7 @@ Credit limit updated for "%s"	"%s" की क्रेडिट सीमा अ
 Account "%s" updated	खाता "%s" अपडेट हुआ
 Subcategory "%s" created	उप-कैटेगरी "%s" बनी
 Category "%s" created	कैटेगरी "%s" बनी
-Deleted %s category	%s कैटेगरी हटाई
+Deleted %s category	%s कैटेगरी मिटाई
  • moved %s subcategories	 • %s उप-कैटेगरी ले जाईं
  • reassigned %s linked items	 • %s जुड़ी चीज़ें दूसरी में डालीं
 Removed 1 category	1 कैटेगरी हटाई
@@ -409,9 +409,9 @@ Export Ledger CSV	लेज़र CSV निर्यात करें
 Export Vault Backup	पूरा बैकअप निर्यात करें
 Export failed: %s	निर्यात विफल: %s
 Unable to write file	फ़ाइल लिखी नहीं जा सकी
-Deleted on this device. The cloud copy will be deleted at the next sync.	इस फ़ोन से हटाया। क्लाउड कॉपी अगले सिंक पर हटेगी।
-Deleted on this device and signed out. Your cloud copy was kept.	इस फ़ोन से हटाया और साइन आउट किया। क्लाउड कॉपी रखी गई।
-Deleted all data — started fresh (%s)	सारा डेटा हटाया — नई शुरुआत (%s)
+Deleted on this device. The cloud copy will be deleted at the next sync.	इस फ़ोन से मिटाया। क्लाउड कॉपी अगले सिंक पर मिटेगी।
+Deleted on this device and signed out. Your cloud copy was kept.	इस फ़ोन से मिटाया और साइन आउट किया। क्लाउड कॉपी रखी गई।
+Deleted all data — started fresh (%s)	सारा डेटा मिटाया — नई शुरुआत (%s)
 Cleared %s data sections	%s डेटा हिस्से साफ़ किए
 Synced (%s up, %s down)	सिंक हुआ (%s भेजे, %s मिले)
 Switched account. A copy of the previous data was saved on this device.	खाता बदला। पिछले डेटा की कॉपी इस फ़ोन पर सहेजी गई।
@@ -422,7 +422,7 @@ Internet required for cloud sign-in (local mode still works offline)	क्ल�
 Sign-in failed	साइन-इन विफल
 Internet required to register cloud account	क्लाउड खाता बनाने के लिए इंटरनेट चाहिए
 Sign-up failed	साइन-अप विफल
-Signed out of cloud sync (local Room data preserved)	क्लाउड सिंक से साइन आउट (फ़ोन का डेटा सुरक्षित)
+Signed out of cloud sync. Your data stays on this phone.	क्लाउड सिंक से साइन आउट हुए। आपका डेटा इसी फ़ोन पर रहेगा।
 PIN must be at least 4 digits	PIN कम से कम 4 अंकों का हो
 Biometric & PIN lock enabled	बायोमेट्रिक और PIN लॉक चालू
 App Lock disabled	ऐप लॉक बंद
@@ -444,7 +444,7 @@ Loan name	लोन का नाम
 Home loan	होम लोन
 Lender (optional)	देने वाला (वैकल्पिक)
 Amount still owed	बाकी लोन
-Counted as debt. Repayments reduce it.	कर्ज़ में गिना जाता है। भुगतान से घटता है।
+Counted as debt. Repayments reduce it.	उधार में गिना जाता है। भुगतान से घटता है।
 Account name	खाते का नाम
 Emergency fund	आपातकालीन फ़ंड
 Current balance	मौजूदा बैलेंस
@@ -454,12 +454,12 @@ A bank account that can go below zero, up to the agreed limit.	बैंक ख�
 Mutual funds	म्यूचुअल फ़ंड
 Broker or platform (optional)	ब्रोकर या प्लेटफ़ॉर्म (वैकल्पिक)
 Current value	मौजूदा मूल्य
-Part of net worth, but not money you can spend today.	कुल संपत्ति का हिस्सा, पर आज खर्च करने लायक पैसा नहीं।
+Part of net worth, but not money you can spend today.	निवल संपत्ति का हिस्सा, पर आज खर्च करने लायक पैसा नहीं।
 Policy name	पॉलिसी का नाम
 LIC endowment policy	LIC एंडोमेंट पॉलिसी
 Insurer (optional)	बीमा कंपनी (वैकल्पिक)
 Current policy value	पॉलिसी का मौजूदा मूल्य
-Part of net worth. Record premiums as a transfer into it, or as an expense.	कुल संपत्ति का हिस्सा। प्रीमियम को इसमें ट्रांसफ़र या खर्च के रूप में दर्ज करें।
+Part of net worth. Record premiums as a transfer into it, or as an expense.	निवल संपत्ति का हिस्सा। प्रीमियम को इसमें ट्रांसफ़र या खर्च के रूप में दर्ज करें।
 Main bank account	मुख्य बैंक खाता
 An everyday bank account.	रोज़ का बैंक खाता।
 Add account	खाता जोड़ें
@@ -483,11 +483,11 @@ Balance %s, %s, %s.	बैलेंस %s, %s, %s।
 Move everything to another account	सब कुछ दूसरे खाते में ले जाएँ
 The balance, records and bills carry over.	बैलेंस, रिकॉर्ड और बिल साथ जाते हैं।
 Remove it and keep the history	हटाएँ पर इतिहास रखें
-The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying.	बैलेंस कुल संपत्ति से निकल जाता है। रिकॉर्ड 'हटाया गया' निशान के साथ रहते हैं और बिल अपने-आप भुगतान बंद करते हैं।
+The balance leaves your net worth. Records stay, marked as removed, and its bills stop auto-paying.	बैलेंस निवल संपत्ति से निकल जाता है। रिकॉर्ड 'हटाया गया' निशान के साथ रहते हैं और बिल अपने-आप भुगतान बंद करते हैं।
 Remove	हटाएँ
-Net worth	कुल संपत्ति
+Net worth	निवल संपत्ति
 Assets	जमा पूँजी
-Debt	कर्ज़
+Debt	उधार
 No active accounts	कोई चालू खाता नहीं
 Tap Add account above to create a wallet, card, loan or bank account.	बटुआ, कार्ड, लोन या बैंक खाता बनाने के लिए ऊपर 'खाता जोड़ें' दबाएँ।
 Not in statistics	आँकड़ों में नहीं
@@ -514,7 +514,7 @@ Limit %s	सीमा %s
 Leaves this account out of Analytics, reports and spending summaries.	इस खाते को विश्लेषण, रिपोर्ट और खर्च सार से बाहर रखता है।
 Edit	बदलें
 Repay	चुकाएँ
-Delete account	खाता हटाएँ
+Delete account	खाता मिटाएँ
 Recent Activity (%s)	हाल की गतिविधि (%s)
 No transactions recorded on this account yet.	इस खाते में अभी कोई लेन-देन नहीं।
 Repay %s	%s चुकाएँ
@@ -595,13 +595,13 @@ Set a card limit below to see this as a share of your credit.	हिस्सा
 No limit set	सीमा तय नहीं
 Edit limit	सीमा बदलें
 Set limit	सीमा तय करें
-Debt payments against income	आय के मुकाबले कर्ज़ भुगतान
+Debt payments against income	आय के मुकाबले उधार भुगतान
 Needs 30 days of records.	30 दिन के रिकॉर्ड चाहिए।
 Record income to calculate this.	इसके लिए आय दर्ज करें।
 Healthy: 20% or less	अच्छा: 20% या कम
 Moderate: 21% to 36%	मध्यम: 21% से 36%
 High: above 36%	ज़्यादा: 36% से ऊपर
-Debt payments a month	महीने का कर्ज़ भुगतान
+Debt payments a month	महीने का उधार भुगतान
 Income a month	महीने की आय
 What you owe	आप पर बकाया
 No card balances, loans or instalments.	कोई कार्ड बकाया, लोन या किस्त नहीं।
@@ -610,14 +610,14 @@ How long your savings would last	बचत कितने दिन चले�
 Record spending to calculate this.	इसके लिए खर्च दर्ज करें।
 At your average spending	आपके औसत खर्च पर
 Cash and bank	नकद और बैंक
-Net worth with investments	निवेश सहित कुल संपत्ति
+Net worth with investments	निवेश सहित निवल संपत्ति
 Save CSV	CSV सहेजें
-Must, need, want and debt	अनिवार्य, ज़रूरत, शौक और कर्ज़
+Must, need, want and debt	अनिवार्य, ज़रूरत, शौक और उधार
 Record spending or repayments to see this mix.	यह मिश्रण देखने के लिए खर्च दर्ज करें।
 Must	अनिवार्य
 Need	ज़रूरत
 Want	शौक
-Savings and debt	बचत और कर्ज़
+Savings and debt	बचत और उधार
 Set Must, Need or Want on each category in Categories.	कैटेगरी में हर एक पर अनिवार्य, ज़रूरत या शौक तय करें।
 Daily average	रोज़ का औसत
 Weekdays	कामकाजी दिन
@@ -641,7 +641,7 @@ Share cash flow report	नकद प्रवाह रिपोर्ट शे
 Income and expense statement	आय-खर्च विवरण
 Expenses	खर्च
 Share income and expense statement	आय-खर्च विवरण शेयर करें
-Assets and net worth	जमा पूँजी और कुल संपत्ति
+Assets and net worth	जमा पूँजी और निवल संपत्ति
 Investments and insurance	निवेश और बीमा
 Share assets report	संपत्ति रिपोर्ट शेयर करें
 Start date	शुरू की तारीख
@@ -740,7 +740,7 @@ No account. Choose one	खाता नहीं। एक चुनें
 Record	दर्ज करें
 Skip	छोड़ें
 This scheduled item is removed. Payments already recorded stay.	यह तय प्रविष्टि हटेगी। दर्ज भुगतान रहेंगे।
-Delete planned bill	तय बिल हटाएँ
+Delete planned bill	तय बिल मिटाएँ
 %s already due	%s पहले से देय
 "%s" has %s up to today, %s each. Record them only if the money really moved. Skipping records nothing and moves to the next due date.	"%1$s" के %2$s आज तक के हैं, हर एक %3$s। पैसा सच में गया हो तभी दर्ज करें। 'छोड़ें' से कुछ दर्ज नहीं होता और अगली तारीख आती है।
 Record %s	%s दर्ज करें
@@ -815,7 +815,7 @@ Tap + New to create a top-level category or nested subcategory.	मुख्य 
 No categories or subcategories match "%s".	"%s" से मेल खाती कोई कैटेगरी नहीं।
 Add child under %s	%s के अंदर जोड़ें
 Edit %s	%s बदलें
-Delete %s categories?	%s कैटेगरी हटाएँ?
+Delete %s categories?	%s कैटेगरी मिटाएँ?
 Nested subcategories of the selected ones are removed too.	चुनी हुई की उप-कैटेगरी भी हटेंगी।
 1 item uses them.	1 चीज़ इनका उपयोग करती है।
 %s items use them.	%s चीज़ें इनका उपयोग करती हैं।
@@ -860,9 +860,9 @@ Amount in %s (optional)	रकम %s में (वैकल्पिक)
 Leave empty to show what the card owes	कार्ड का बकाया दिखाने के लिए खाली छोड़ें
 Note (optional)	नोट (वैकल्पिक)
 Save reminder	रिमाइंडर सहेजें
-Delete this reminder?	यह रिमाइंडर हटाएँ?
+Delete this reminder?	यह रिमाइंडर मिटाएँ?
 You will no longer be reminded.	आपको अब याद नहीं दिलाया जाएगा।
-Delete reminder	रिमाइंडर हटाएँ
+Delete reminder	रिमाइंडर मिटाएँ
 Search debts	उधार खोजें
 Split a bill with friends	दोस्तों के साथ बिल बाँटें
 Search person or note...	नाम या नोट खोजें...
@@ -883,7 +883,7 @@ To Pay	देना है
 Record Repayment	भुगतान दर्ज करें
 Ask to pay with UPI	UPI से भुगतान माँगें
 Pay with UPI	UPI से भुगतान करें
-Delete this debt?	यह उधार हटाएँ?
+Delete this debt?	यह उधार मिटाएँ?
 The debt is removed. Money movements already recorded stay in your records.	उधार हटेगा। पहले दर्ज हुए पैसों के लेन-देन रिकॉर्ड में रहेंगे।
 No UPI app was found on this phone	इस फ़ोन में कोई UPI ऐप नहीं मिला
 Manage Debt	उधार बदलें
@@ -938,7 +938,7 @@ Recent records	हाल के रिकॉर्ड
 Nothing recorded yet. Tap + to add your first entry.	अभी कुछ दर्ज नहीं। पहली प्रविष्टि के लिए + दबाएँ।
 To review	जाँच बाकी
 Confirm	पक्का करें
-Delete this payment?	यह भुगतान हटाएँ?
+Delete this payment?	यह भुगतान मिटाएँ?
 It is removed and any change to your account balance is undone.	यह हटेगा और बैलेंस में हुआ बदलाव वापस होगा।
 Open accounts	खाते खोलें
 Unnamed payment	बिना नाम का भुगतान
@@ -971,9 +971,9 @@ Defaults to buy price	खाली हो तो खरीद कीमत
 Update %s	%s अपडेट करें
 %s • Avg Buy: %s	%s • औसत खरीद: %s
 Current Unit Price (%s)	मौजूदा इकाई कीमत (%s)
-Delete %s?	%s हटाएँ?
+Delete %s?	%s मिटाएँ?
 The holding is removed from your portfolio.	यह निवेश आपकी सूची से हटेगा।
-Delete Holding	निवेश हटाएँ
+Delete Holding	निवेश मिटाएँ
 Save Price	कीमत सहेजें
 %s to %s	%s से %s
 Notifications stay off until you allow them	अनुमति देने तक नोटिफ़िकेशन बंद रहेंगे
@@ -1031,9 +1031,9 @@ Auto-Category Rules	ऑटो-कैटेगरी नियम
 Automatically assign categories when merchant or note text matches keywords.	दुकान या नोट के शब्द मिलने पर अपने-आप कैटेगरी लगाएँ।
 No rules saved yet.	अभी कोई नियम नहीं।
 Rule	नियम
-Delete this rule?	यह नियम हटाएँ?
+Delete this rule?	यह नियम मिटाएँ?
 New entries matching "%s" are no longer categorised automatically.	"%s" वाली नई प्रविष्टियाँ अब अपने-आप वर्गीकृत नहीं होंगी।
-Delete rule	नियम हटाएँ
+Delete rule	नियम मिटाएँ
 Keyword match (pipe-separated)	शब्द (| से अलग करें)
 Optional tag	लेबल (वैकल्पिक)
 Target Category	किस कैटेगरी में
@@ -1079,7 +1079,7 @@ Back up everything	सबका बैकअप लें
 A file you can restore from	ऐसी फ़ाइल जिससे वापस ला सकें
 Share last automatic backup	आख़िरी स्वचालित बैकअप शेयर करें
 Saved before a restore or an account switch	वापस लाने या खाता बदलने से पहले सहेजा
-Delete data	डेटा हटाएँ
+Delete data	डेटा मिटाएँ
 Choose what to remove	क्या हटाना है चुनें
 LedgerFlow %s (%s)	LedgerFlow %s (%s)
 About	ऐप के बारे में
@@ -1106,16 +1106,16 @@ Sign In	साइन इन
 Clear App Data	ऐप डेटा साफ़ करें
 Choose specific sections to delete, or select all	हटाने के हिस्से चुनें, या सब चुनें
 Select All (All App Data)	सब चुनें (पूरा डेटा)
-Wipes all 11 data sections cleanly & disconnects cloud sync	सभी 11 हिस्से मिटाता और क्लाउड सिंक अलग करता है
+Wipes all %d data sections cleanly & disconnects cloud sync	सभी %d हिस्से मिटाता और क्लाउड सिंक अलग करता है
 Reset kept account balances to zero	बचे खातों का बैलेंस शून्य करें
-Unchecked reverses cleared transaction amounts while preserving manual opening balances	न चुनने पर हटाए लेन-देन का असर वापस होता है, शुरुआती बैलेंस बना रहता है
-Delete Everything	सब हटाएँ
+Checked: every kept account goes to zero. Unchecked: only the cleared transactions are reversed and manual opening balances stay.	चुनने पर बचे सभी खाते शून्य हो जाते हैं। न चुनने पर केवल हटाए लेन-देन का असर वापस होता है और हाथ से डाले शुरुआती बैलेंस बने रहते हैं।
+Delete Everything	सब मिटाएँ
 Clear Selected (%s)	चुना हुआ हटाएँ (%s)
-Delete All Data & Start Fresh?	सारा डेटा हटाकर नई शुरुआत करें?
+Delete All Data & Start Fresh?	सारा डेटा मिटाकर नई शुरुआत करें?
 Clear Selected Data?	चुना हुआ डेटा हटाएँ?
-This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (%s).	इससे सभी 11 डेटा हिस्से साफ़ होंगे और यह फ़ोन साइन आउट होगा; लेज़र शून्य बैलेंस (%s) से शुरू होगा।
-The following sections will be permanently removed from this device	ये हिस्से इस फ़ोन से हमेशा के लिए हटेंगे
- and from your cloud copy	 और क्लाउड कॉपी से भी
+This clears all %d data sections and signs this device out, so your ledger starts at zero balance (%s). No safety copy is kept.	इससे सभी %d डेटा हिस्से साफ़ होंगे और यह फ़ोन साइन आउट होगा; लेज़र शून्य बैलेंस (%s) से शुरू होगा। कोई सुरक्षा कॉपी नहीं रखी जाती।
+The following sections will be permanently removed from this device:\n\n%s	ये हिस्से इस फ़ोन से हमेशा के लिए हटेंगे:\n\n%s
+The following sections will be permanently removed from this device and from your cloud copy:\n\n%s	ये हिस्से इस फ़ोन और आपकी क्लाउड कॉपी से हमेशा के लिए हटेंगे:\n\n%s
 Also delete my cloud copy	क्लाउड कॉपी भी हटाएँ
 Nothing comes back when you sign in again.	दोबारा साइन इन करने पर कुछ वापस नहीं आएगा।
 Signing in again will restore it.	दोबारा साइन इन करने पर वापस आ जाएगा।
@@ -1126,7 +1126,7 @@ Track items with structured quantities, units, and estimated total prices, then 
 Create Checklist	सूची बनाएँ
 Logged	दर्ज हुआ
 %s/%s done	%s/%s पूरे
-Delete checklist	सूची हटाएँ
+Delete checklist	सूची मिटाएँ
 Clear checklist	सूची खाली करें
 Add item	सामान जोड़ें
 Estimated total	अनुमानित कुल
@@ -1248,9 +1248,9 @@ Recorded expenses, income, transfers & search history	दर्ज खर्च,
 Pending Review Payments	जाँच बाकी भुगतान
 Auto-detected & Smart-Pasted payments awaiting review	पकड़े या पेस्ट किए भुगतान जो जाँच के इंतज़ार में हैं
 Accounts & Wallets	खाते और बटुए
-Deletes custom accounts and resets Cash Wallet to zero	अपने बनाए खाते हटते हैं, नकद बटुआ शून्य होता है
+Deletes custom accounts and resets Cash Wallet to zero	अपने बनाए खाते मिटते हैं, नकद बटुआ शून्य होता है
 Custom Categories & Edits	अपनी कैटेगरी और बदलाव
-Deletes user-created categories and restores default tree	बनाई कैटेगरी हटती हैं, मूल सूची लौटती है
+Deletes user-created categories and restores default tree	बनाई कैटेगरी मिटती हैं, मूल सूची लौटती है
 Monthly and periodic category limits	मासिक और अवधि वाली कैटेगरी सीमाएँ
 Planned & Recurring Bills	तय और दोहराने वाले बिल
 Scheduled bill templates & auto-pay reminders	तय बिल और ऑटो-पे रिमाइंडर
@@ -1381,9 +1381,9 @@ Keep at least one account. Add another before removing this one	कम से �
 Repayment recorded. Only %s was still owed, so that is what was applied	भुगतान दर्ज हुआ। केवल %s बाकी था, इसलिए उतना ही लगाया गया
 That account was removed. Choose another account to record the repayment	वह खाता हटा दिया गया है। भुगतान दर्ज करने के लिए कोई दूसरा खाता चुनें
 That account was removed. Choose another account to take the contribution from	वह खाता हटा दिया गया है। योगदान काटने के लिए कोई दूसरा खाता चुनें
-Delete cloud account	क्लाउड खाता हटाएँ
+Delete cloud account	क्लाउड खाता मिटाएँ
 Removes your account and cloud copy; this phone keeps its data	आपका खाता और क्लाउड कॉपी हट जाएगी; इस फ़ोन का डेटा बना रहेगा
-Delete your cloud account?	क्या आपका क्लाउड खाता हटाना है?
+Delete your cloud account?	क्या आपका क्लाउड खाता मिटाना है?
 Your account and every record in the cloud will be deleted for good. Other phones signed in to it will stop syncing. The data on this phone stays.	आपका खाता और क्लाउड का हर रिकॉर्ड हमेशा के लिए हट जाएगा। इसमें साइन इन अन्य फ़ोन सिंक करना बंद कर देंगे। इस फ़ोन का डेटा बना रहेगा।
 Internet required to delete your cloud account	क्लाउड खाता हटाने के लिए इंटरनेट ज़रूरी है
 Cloud account deleted. The data on this phone is untouched.	क्लाउड खाता हट गया। इस फ़ोन का डेटा सुरक्षित है।
@@ -1505,7 +1505,7 @@ Approximate: exchange rates are %s days old (%s).	अनुमानित: व�
 Converted at %s exchange rates.	%s विनिमय दरों पर बदला गया।
 %s uses a fixed built-in rate.	%s के लिए तय बिल्ट-इन दर इस्तेमाल होती है।
 %s will become %s after merging.	मिलाने के बाद %s का बैलेंस %s हो जाएगा।
-This is a debt. Merging it into %s lowers that account's balance by the amount owed.	यह कर्ज़ है। इसे %s में मिलाने से उस खाते का बैलेंस बकाया रकम जितना घट जाएगा।
+This is a debt. Merging it into %s lowers that account's balance by the amount owed.	यह उधार है। इसे %s में मिलाने से उस खाते का बैलेंस बकाया रकम जितना घट जाएगा।
 Amounts are converted to %s at today's rate.	रकम आज की दर पर %s में बदली जाएगी।
 The moved records follow %s's statistics setting.	ले जाए गए रिकॉर्ड %s की आँकड़ों वाली सेटिंग का पालन करेंगे।
 In credit %s	जमा में %s
@@ -1540,7 +1540,7 @@ Rule on or off	नियम चालू या बंद
 Keywords (separate with | or a comma)	शब्द (| या कॉमा से अलग करें)
 Whole words only: "car" matches Car Wash, not Carrefour	सिर्फ़ पूरे शब्द: "car" से Car Wash मिलेगा, Carrefour नहीं
 Other currency	दूसरी मुद्रा
-Delete this record?	यह रिकॉर्ड हटाएँ?
+Delete this record?	यह रिकॉर्ड मिटाएँ?
 optional	वैकल्पिक
 Labels (comma-separated)	लेबल (कॉमा से अलग)
 Original category (no longer in your list)	मूल कैटेगरी (अब आपकी सूची में नहीं)
@@ -1551,8 +1551,8 @@ Tap the + button to create a top-level category or nested subcategory.	मुख
 Expense and income categories are both selected. Delete them separately to move their records.	खर्च और आय दोनों कैटेगरी चुनी हैं। रिकॉर्ड दूसरी कैटेगरी में ले जाने के लिए इन्हें अलग-अलग हटाएँ।
 Past records keep their old labels. Budgets for them are removed, and rules, bills and shopping lists are detached.	पुराने रिकॉर्ड पर पुराने नाम रहेंगे। इनके बजट हट जाएँगे, और नियम, बिल व शॉपिंग सूचियाँ इनसे अलग हो जाएँगी।
 Default, cannot be deleted	डिफ़ॉल्ट, हटाई नहीं जा सकती
-Deleted 1 category	1 कैटेगरी हटाई गई
-Deleted %s categories	%s कैटेगरी हटाई गईं
+Deleted 1 category	1 कैटेगरी मिटाई गई
+Deleted %s categories	%s कैटेगरी मिटाई गईं
 Category name is required	कैटेगरी का नाम ज़रूरी है
 Category no longer exists	कैटेगरी अब मौजूद नहीं है
 Selected parent category was not found	चुनी हुई मुख्य कैटेगरी नहीं मिली
@@ -1582,12 +1582,12 @@ The total cannot be less than what is already repaid	कुल राशि च�
 More than the remaining balance	बची हुई राशि से ज़्यादा
 The money entry for this debt will be removed and the account balance restored	इस उधार की रकम की एंट्री हटा दी जाएगी और खाते का बैलेंस वापस हो जाएगा
 Could not share the payment request	भुगतान का अनुरोध साझा नहीं हो सका
-Its records stay out of income, spending and category figures in Analytics and reports. Its balance still counts in net worth, and budgets still include it. You can change this at any time.	इसके रिकॉर्ड एनालिटिक्स और रिपोर्ट की आय, खर्च और श्रेणी के आँकड़ों में नहीं गिने जाते। इसका बैलेंस कुल संपत्ति में गिना जाता है और बजट में भी शामिल रहता है। आप इसे कभी भी बदल सकते हैं।
+Its records stay out of income, spending and category figures in Analytics and reports. Its balance still counts in net worth, and budgets still include it. You can change this at any time.	इसके रिकॉर्ड एनालिटिक्स और रिपोर्ट की आय, खर्च और श्रेणी के आँकड़ों में नहीं गिने जाते। इसका बैलेंस निवल संपत्ति में गिना जाता है और बजट में भी शामिल रहता है। आप इसे कभी भी बदल सकते हैं।
  • %s left out of income and spending	 • %s आय और खर्च से बाहर
 Owed	बकाया
 Report saved	रिपोर्ट सहेज ली गई
 same days of the earlier period	पिछली अवधि के उतने ही दिन
-Money moved into savings, loans or investments counts as savings and debt. A card payment counts once it is more than the card spending in the same period.	बचत, लोन या निवेश में भेजा गया पैसा बचत और कर्ज़ में गिना जाता है। कार्ड का भुगतान तब गिना जाता है जब वह उसी अवधि के कार्ड खर्च से अधिक हो।
+Money moved into savings, loans or investments counts as savings and debt. A card payment counts once it is more than the card spending in the same period.	बचत, लोन या निवेश में भेजा गया पैसा बचत और उधार में गिना जाता है। कार्ड का भुगतान तब गिना जाता है जब वह उसी अवधि के कार्ड खर्च से अधिक हो।
 Forecast from scheduled bills	निर्धारित बिलों के आधार पर अनुमान
 Added to your existing %s	आपके मौजूदा %s में जोड़ा गया
 %s updated	%s अपडेट हुआ
@@ -1632,3 +1632,91 @@ New accounts will be added: %s. They start from zero, so check their balances.	�
 %d rows have no date and will be dated today.	%d पंक्तियों में तारीख नहीं है और उन पर आज की तारीख लगेगी।
 %d rows have a date that cannot be read and will be skipped.	%d पंक्तियों की तारीख पढ़ी नहीं जा सकती और वे छोड़ दी जाएँगी।
 Account balances change by these rows. Rows already here are skipped, and you can undo the import afterwards from Settings.	इन पंक्तियों से खातों के बैलेंस बदलेंगे। जो पंक्तियाँ पहले से यहाँ हैं वे छोड़ दी जाती हैं, और आप बाद में सेटिंग्स से इम्पोर्ट वापस ले सकते हैं।
+Incorrect PIN. 1 try left before a delay.	गलत PIN। रुकावट से पहले 1 कोशिश बाकी।
+Too many wrong PINs. Try again in 1 second.	बहुत बार गलत PIN। 1 सेकंड बाद कोशिश करें।
+1 entry found	1 प्रविष्टि मिली
+Import 1 entry	1 प्रविष्टि आयात करें
+Last week • %s with spending	पिछला हफ़्ता • %s दिन खर्च हुआ
+OK	ठीक है
+never	कभी नहीं
+Switch to %s?	%s पर बदलें?
+Totals, budgets and reports will be shown in %s. Your existing records, accounts, budgets and goals keep the currency they were saved in and are converted when added up. Shopping list prices are converted now.	कुल, बजट और रिपोर्ट %s में दिखेंगे। आपके मौजूदा रिकॉर्ड, खाते, बजट और लक्ष्य अपनी बचत वाली मुद्रा में ही रहते हैं और जोड़ते समय बदले जाते हैं। खरीदारी सूची की कीमतें अभी बदल दी जाती हैं।
+Switch currency	मुद्रा बदलें
+Sign out of cloud sync?	क्लाउड सिंक से साइन आउट करें?
+Changes not yet uploaded: %s. They stay on this phone, but nothing syncs until you sign in again.	अभी अपलोड न हुए बदलाव: %s। वे इस फ़ोन पर रहेंगे, पर दोबारा साइन इन करने तक कुछ सिंक नहीं होगा।
+Please wait…	कृपया रुकें…
+Back up first	पहले बैकअप लें
+Type DELETE to confirm	पुष्टि के लिए DELETE लिखें
+After 5 minutes	5 मिनट बाद
+Offline — changes saved on this device	ऑफ़लाइन — बदलाव इस फ़ोन पर सुरक्षित हैं
+Not signed in — changes stay on this device	साइन इन नहीं है — बदलाव इस फ़ोन पर रहेंगे
+Cloud pull failed (HTTP %s)	क्लाउड से लाना विफल (HTTP %s)
+Cloud push failed (HTTP %s)	क्लाउड पर भेजना विफल (HTTP %s)
+Some changes could not be uploaded	कुछ बदलाव अपलोड नहीं हो सके
+Cloud sync didn't finish (%s). Changes are saved on this device and will be retried.	क्लाउड सिंक पूरा नहीं हुआ (%s)। बदलाव इस फ़ोन पर सुरक्षित हैं और दोबारा कोशिश होगी।
+network problem	नेटवर्क की समस्या
+unexpected reply from the cloud	क्लाउड से अप्रत्याशित जवाब
+unexpected error	अप्रत्याशित त्रुटि
+%s change(s) in %s were refused by the cloud (HTTP %s); they stay on this device	%s बदलाव (%s में) क्लाउड ने ठुकराए (HTTP %s); वे इस फ़ोन पर रहेंगे
+%s edit(s) were ignored because the cloud already holds a newer version	%s बदलाव अनदेखे किए गए क्योंकि क्लाउड में नया संस्करण पहले से है
+Session expired; sign in again	सत्र समाप्त हो गया; दोबारा साइन इन करें
+Couldn't refresh your session right now; will retry.	अभी सत्र नया नहीं हो सका; दोबारा कोशिश होगी।
+Selected file is empty.	चुनी गई फ़ाइल खाली है।
+This backup has %d transactions across %d accounts, saved %s.	इस बैकअप में %d लेन-देन और %d खाते हैं, %s को सहेजा गया।
+Create an account first before importing.	आयात से पहले एक खाता बनाएँ।
+Nothing imported: the file names %d accounts that are not here, such as "%s". Add those accounts first or remove that column.	कुछ आयात नहीं हुआ: फ़ाइल में %d ऐसे खाते हैं जो यहाँ नहीं हैं, जैसे "%s"। पहले वे खाते जोड़ें या वह कॉलम हटा दें।
+%d already here	%d पहले से यहाँ हैं
+%d transfers with no matching destination account	%d ट्रांसफ़र जिनका गंतव्य खाता नहीं मिला
+%d in %s, which has no exchange rate here	%d प्रविष्टियाँ %s में, जिसकी विनिमय दर यहाँ नहीं है
+%d with an unreadable date such as "%s"	%d की तारीख़ पढ़ी नहीं जा सकी, जैसे "%s"
+Imported %d transactions (%s)	%d लेन-देन आयात हुए (%s)
+Skipped %s	छोड़े गए: %s
+Added %s: %s. They start from zero, so check their balances	जोड़े गए %s: %s। ये शून्य से शुरू होते हैं, इसलिए इनके बैलेंस जाँचें
+%d rows had no date and are dated today; importing the same file again skips them	%d पंक्तियों में तारीख़ नहीं थी और उन्हें आज की तारीख़ दी गई; वही फ़ाइल दोबारा आयात करने पर वे छोड़ दी जाएँगी
+Account balances were adjusted by these rows	इन पंक्तियों से खातों के बैलेंस समायोजित हुए
+Imported %d transactions across %d accounts (JSON backup)	%d लेन-देन आयात हुए, %d खातों में (JSON बैकअप)
+PDF files cannot be imported directly. Export your transactions as CSV or JSON from the other app.	PDF फ़ाइलें सीधे आयात नहीं हो सकतीं। दूसरे ऐप से अपने लेन-देन CSV या JSON में निर्यात करें।
+Excel (.xlsx) or ZIP files cannot be read directly. Save or export as CSV or JSON instead.	Excel (.xlsx) या ZIP फ़ाइलें सीधे नहीं पढ़ी जा सकतीं। इसके बजाय CSV या JSON में सहेजें या निर्यात करें।
+Legacy .xls files cannot be read directly. Export as CSV or JSON instead.	पुरानी .xls फ़ाइलें सीधे नहीं पढ़ी जा सकतीं। इसके बजाय CSV या JSON में निर्यात करें।
+Unsupported binary file format. Choose a CSV, TSV, or JSON transaction export.	असमर्थित बाइनरी फ़ाइल प्रारूप। CSV, TSV या JSON में निर्यात किया लेन-देन चुनें।
+File does not contain enough rows to import.	फ़ाइल में आयात के लिए पर्याप्त पंक्तियाँ नहीं हैं।
+Invalid JSON file format.	JSON फ़ाइल का प्रारूप अमान्य है।
+No transaction list found inside JSON file.	JSON फ़ाइल में लेन-देन की सूची नहीं मिली।
+No update manifest URL configured	अपडेट की जानकारी का URL तय नहीं है
+Unable to reach update server	अपडेट सर्वर तक पहुँच नहीं हो सकी
+Update manifest URL must use HTTPS	अपडेट जानकारी का URL HTTPS होना चाहिए
+Blocked insecure update redirect	असुरक्षित अपडेट रीडायरेक्ट रोका गया
+Update check returned HTTP %s	अपडेट जाँच से HTTP %s मिला
+Update check returned no data	अपडेट जाँच से कोई डेटा नहीं मिला
+Update manifest is too large	अपडेट जानकारी बहुत बड़ी है
+Blocked non-HTTPS update URL.	गैर-HTTPS अपडेट URL रोका गया।
+Update blocked: missing valid SHA-256 digest.	अपडेट रोका गया: मान्य SHA-256 डाइजेस्ट नहीं है।
+You are offline. Reconnect to download this update.	आप ऑफ़लाइन हैं। यह अपडेट डाउनलोड करने के लिए इंटरनेट जोड़ें।
+Insufficient storage space to download and install update.	अपडेट डाउनलोड और इंस्टॉल करने के लिए जगह कम है।
+Blocked insecure APK redirect	असुरक्षित APK रीडायरेक्ट रोका गया
+Download failed (HTTP %s)	डाउनलोड विफल (HTTP %s)
+Empty APK response body	APK का जवाब खाली है
+Update APK exceeds 150 MB safety limit	अपडेट APK 150 MB की सुरक्षा सीमा से बड़ा है
+Downloaded APK exceeded safety size limit	डाउनलोड किया APK सुरक्षा आकार सीमा से बड़ा निकला
+Download interrupted	डाउनलोड बीच में रुक गया
+Downloaded file size mismatch. Update aborted.	डाउनलोड की फ़ाइल का आकार मेल नहीं खाया। अपडेट रोका गया।
+SHA-256 verification failed. File may be corrupted.	SHA-256 जाँच विफल। फ़ाइल ख़राब हो सकती है।
+Unable to start APK installer	APK इंस्टॉलर शुरू नहीं हो सका
+Update installation cancelled	अपडेट इंस्टॉल रद्द हुआ
+Update installation failed (status %s)	अपडेट इंस्टॉल विफल (स्थिति %s)
+Missing release version name	रिलीज़ के संस्करण का नाम नहीं है
+Update download URL must use HTTPS	अपडेट डाउनलोड URL HTTPS होना चाहिए
+Release manifest missing valid SHA-256 checksum	रिलीज़ जानकारी में मान्य SHA-256 चेकसम नहीं है
+Manifest signing certificate digest is malformed	जानकारी के हस्ताक्षर प्रमाणपत्र का डाइजेस्ट गलत है
+This update was not signed with LedgerFlow's official release key, so it was not used.	यह अपडेट LedgerFlow की आधिकारिक रिलीज़ कुंजी से हस्ताक्षरित नहीं था, इसलिए इस्तेमाल नहीं हुआ।
+Downloaded APK carries no readable signing certificate	डाउनलोड किए APK में पढ़ने लायक हस्ताक्षर प्रमाणपत्र नहीं है
+APK signature does not match installed app signing key	APK का हस्ताक्षर इंस्टॉल किए ऐप की कुंजी से मेल नहीं खाता
+APK signature does not match manifest certificate digest	APK का हस्ताक्षर जानकारी के प्रमाणपत्र डाइजेस्ट से मेल नहीं खाता
+Supabase key missing in config	कॉन्फ़िग में Supabase कुंजी नहीं है
+Too many attempts. Wait a minute and try again.	बहुत ज़्यादा कोशिशें। एक मिनट रुककर दोबारा कोशिश करें।
+Account created; check email verification if enabled	खाता बन गया; ईमेल सत्यापन चालू हो तो अपना ईमेल देखें
+Can't reach the server. Check your connection.	सर्वर तक नहीं पहुँच सके। अपना कनेक्शन जाँचें।
+Something went wrong talking to the server.	सर्वर से बात करते समय कुछ गड़बड़ हुई।
+Balances hidden	बैलेंस छिपे हैं
+change	बदलाव
+changes	बदलाव

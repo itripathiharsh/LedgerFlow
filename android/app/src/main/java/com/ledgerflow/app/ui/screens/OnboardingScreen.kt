@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,7 +59,6 @@ import com.ledgerflow.app.ui.components.CleanCard
 import com.ledgerflow.app.ui.theme.OnEmerald
 import com.ledgerflow.app.ui.theme.AlabasterBg
 import com.ledgerflow.app.ui.theme.BorderSubtle
-import com.ledgerflow.app.ui.theme.EmeraldDark
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ledgerflow.app.i18n.tr
@@ -86,7 +87,9 @@ fun OnboardingScreen(
     var selectedCurrency by rememberSaveable { mutableStateOf<String?>(null) }
 
     val currencies = com.ledgerflow.app.domain.FxConverter.pickerCurrencies()
-    val validEmail = email.trim().let { it.contains("@") && it.contains(".") && !it.contains(" ") }
+    val validEmail = com.ledgerflow.app.domain.isValidEmail(email)
+    val emailError = !validEmail && (email.isNotBlank() || password.isNotEmpty())
+    val passwordError = (password.isNotEmpty() && password.length < 6) || (email.isNotBlank() && password.isEmpty())
     // An account is optional: leave both fields empty, or fill both in properly.
     val skipsAccount = email.isBlank() && password.isEmpty()
     val canContinue = name.trim().isNotEmpty() && selectedCurrency != null &&
@@ -98,6 +101,8 @@ fun OnboardingScreen(
             .background(AlabasterBg)
             .statusBarsPadding()
             .navigationBarsPadding()
+            // Edge-to-edge: without this the email and password fields can sit under the keyboard.
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -176,6 +181,8 @@ fun OnboardingScreen(
                 onValueChange = { email = it },
                 label = { Text(tr("Email (optional)")) },
                 singleLine = true,
+                isError = emailError,
+                supportingText = if (emailError) ({ Text(tr("Enter a valid email address")) }) else null,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next,
@@ -189,6 +196,8 @@ fun OnboardingScreen(
                 onValueChange = { password = it },
                 label = { Text(tr("Password (min 6 characters)")) },
                 singleLine = true,
+                isError = passwordError,
+                supportingText = if (passwordError) ({ Text(tr("Password must be at least 6 characters")) }) else null,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
@@ -282,7 +291,7 @@ fun OnboardingScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
         ) {

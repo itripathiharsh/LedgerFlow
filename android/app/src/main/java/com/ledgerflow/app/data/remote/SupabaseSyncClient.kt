@@ -1,5 +1,6 @@
 package com.ledgerflow.app.data.remote
 
+import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -289,7 +290,7 @@ class SupabaseSyncClient(
 
     private fun authPost(url: String, payload: String): AuthResult {
         if (publishableKey.isBlank()) {
-            return AuthResult(success = false, message = "Supabase key missing in config")
+            return AuthResult(success = false, message = tr("Supabase key missing in config"))
         }
         val req = Request.Builder()
             .url(url)
@@ -303,7 +304,7 @@ class SupabaseSyncClient(
                 val parsed = runCatching { json.decodeFromString(SupabaseAuthResponse.serializer(), raw) }.getOrNull()
                 if (!res.isSuccessful) {
                     if (res.code == 429) {
-                        return AuthResult(success = false, rateLimited = true, message = "Too many attempts. Wait a minute and try again.")
+                        return AuthResult(success = false, rateLimited = true, message = tr("Too many attempts. Wait a minute and try again."))
                     }
                     val err = parsed?.error_description ?: parsed?.msg ?: "Auth HTTP ${res.code}"
                     return AuthResult(success = false, message = err)
@@ -316,7 +317,7 @@ class SupabaseSyncClient(
                         success = true,
                         userId = user?.id,
                         email = user?.email,
-                        message = "Account created; check email verification if enabled",
+                        message = tr("Account created; check email verification if enabled"),
                     )
                 } else {
                     AuthResult(
@@ -330,9 +331,9 @@ class SupabaseSyncClient(
             }
         } catch (e: java.io.IOException) {
             // Raw exception text ("Unable to resolve host ...") means nothing to the user.
-            AuthResult(success = false, networkError = true, message = "Can't reach the server. Check your connection.")
+            AuthResult(success = false, networkError = true, message = tr("Can't reach the server. Check your connection."))
         } catch (e: Exception) {
-            AuthResult(success = false, networkError = true, message = "Something went wrong talking to the server.")
+            AuthResult(success = false, networkError = true, message = tr("Something went wrong talking to the server."))
         }
     }
 

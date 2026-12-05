@@ -167,10 +167,10 @@ fun AppLockScreen(
                         when (val result = vault.attemptPin(pin)) {
                             PinAttempt.Success -> onUnlocked()
                             is PinAttempt.Wrong -> message =
-                                tr("Incorrect PIN. %s tries left before a delay.", result.attemptsBeforeDelay)
+                                com.ledgerflow.app.domain.pinTriesLeftText(result.attemptsBeforeDelay)
                             is PinAttempt.LockedOut -> {
                                 val seconds = ((result.untilEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
-                                message = tr("Too many wrong PINs. Try again in %s seconds.", seconds)
+                                message = com.ledgerflow.app.domain.lockoutWaitText(seconds)
                             }
                         }
                         pin = ""
@@ -266,10 +266,10 @@ fun ConfirmItsYouDialog(
                     when (val result = verifyPin(pin)) {
                         PinAttempt.Success -> onConfirmed()
                         is PinAttempt.Wrong -> message =
-                            tr("Incorrect PIN. %s tries left before a delay.", result.attemptsBeforeDelay)
+                            com.ledgerflow.app.domain.pinTriesLeftText(result.attemptsBeforeDelay)
                         is PinAttempt.LockedOut -> {
                             val seconds = ((result.untilEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
-                            message = tr("Too many wrong PINs. Try again in %s seconds.", seconds)
+                            message = com.ledgerflow.app.domain.lockoutWaitText(seconds)
                         }
                     }
                     pin = ""

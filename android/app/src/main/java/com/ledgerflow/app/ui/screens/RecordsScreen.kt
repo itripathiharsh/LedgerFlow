@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
@@ -118,7 +119,7 @@ fun RecordsScreen(
 
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
-    var showRulesDialog by remember { mutableStateOf(false) }
+    var showRulesDialog by rememberSaveable { mutableStateOf(false) }
 
     val inflow = remember(transactions, baseCurrency) {
         transactions.filter { it.txType == "INCOME" && CashFlow.counts(it) }.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, baseCurrency)) }
@@ -427,10 +428,10 @@ fun RecordsScreen(
     }
 
     if (showRulesDialog) {
-        var newPattern by remember { mutableStateOf("") }
-        var newLabel by remember { mutableStateOf("") }
-        var selectedCatId by remember { mutableStateOf<String?>(null) }
-        var showRuleCatPicker by remember { mutableStateOf(false) }
+        var newPattern by rememberSaveable { mutableStateOf("") }
+        var newLabel by rememberSaveable { mutableStateOf("") }
+        var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
+        var showRuleCatPicker by rememberSaveable { mutableStateOf(false) }
         val patternProblem = MagicRuleEngine.patternProblem(newPattern)
 
         AlertDialog(

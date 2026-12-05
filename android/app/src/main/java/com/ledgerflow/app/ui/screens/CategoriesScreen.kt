@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.components.ScreenHeader
 import com.ledgerflow.app.ui.components.Spacing
@@ -113,15 +114,15 @@ fun CategoriesScreen(
     val scope = rememberCoroutineScope()
 
     var kindFilter by remember { mutableStateOf("EXPENSE") }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectMode by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by rememberSaveable { mutableStateOf(false) }
 
-    var showEditor by remember { mutableStateOf(false) }
+    var showEditor by rememberSaveable { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
-    var editorInitialParentId by remember { mutableStateOf<String?>(null) }
+    var editorInitialParentId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorInitialKind by remember { mutableStateOf("EXPENSE") }
     var pendingDeleteImpact by remember { mutableStateOf<LedgerDatabase.CategoryDeletionImpact?>(null) }
 
@@ -631,9 +632,9 @@ private fun BatchCategoryDeleteDialog(
     val replacements = remember(categories, current, kinds) {
         categories.filter { it.id !in current?.deletedIds.orEmpty() && (kinds.isEmpty() || it.kind in kinds) }
     }
-    var reassign by remember(selectedIds) { mutableStateOf(true) }
-    var targetId by remember(selectedIds) { mutableStateOf<String?>(null) }
-    var showPicker by remember { mutableStateOf(false) }
+    var reassign by rememberSaveable(selectedIds) { mutableStateOf(true) }
+    var targetId by rememberSaveable(selectedIds) { mutableStateOf<String?>(null) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
     val linked = current?.linkedCount ?: 0
 
     AlertDialog(

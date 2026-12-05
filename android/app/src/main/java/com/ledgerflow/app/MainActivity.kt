@@ -68,7 +68,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -86,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,16 +163,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                AndroidColor.TRANSPARENT,
-                AndroidColor.TRANSPARENT,
-            ),
-            navigationBarStyle = SystemBarStyle.light(
-                AndroidColor.TRANSPARENT,
-                AndroidColor.TRANSPARENT,
-            ),
-        )
+        // The window and system bars start in the app's own theme, not the phone's, so a phone in light mode
+        // with the app on Premium Black does not flash white (and the reverse) before the first frame.
+        val phoneIsDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        applyThemeChrome(resolveLedgerPalette(vm.vault.read().themeMode, phoneIsDark))
 
         // The phone's language may have changed since the app process started.
         I18n.apply(this, vm.vault.read().appLanguage)
@@ -181,28 +179,9 @@ class MainActivity : FragmentActivity() {
         setContent {
             val vault by vm.vaultState.collectAsState()
             val palette = resolveLedgerPalette(vault.themeMode)
-            val isDark = palette.isDark
 
-            SideEffect {
-                enableEdgeToEdge(
-                    statusBarStyle = if (isDark) {
-                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                        )
-                    },
-                    navigationBarStyle = if (isDark) {
-                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                        )
-                    },
-                )
-            }
+            // Only when the theme actually changes, not on every recomposition of the root.
+            LaunchedEffect(palette) { applyThemeChrome(palette) }
 
             LedgerFlowTheme(palette = palette) {
                 val isLocked by vm.isLocked.collectAsState()
@@ -440,6 +419,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyThemeChrome(palette: com.ledgerflow.app.ui.theme.LedgerPalette) {
+        val bars = if (palette.isDark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(palette.background.toArgb()))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -613,7 +602,13 @@ private fun LedgerFlowMainShell(
 
     LaunchedEffect(statusMsg) {
         statusMsg?.let { msg ->
-            snackbarHost.showSnackbar(msg)
+            val duration = snackbarDurationFor(msg)
+            // A long message stays until dismissed, so it can be read (or heard) in full.
+            snackbarHost.showSnackbar(
+                message = msg,
+                actionLabel = if (duration == SnackbarDuration.Indefinite) tr("OK") else null,
+                duration = duration,
+            )
             vm.clearMessage()
         }
     }
@@ -636,25 +631,6 @@ private fun LedgerFlowMainShell(
             }
             onConsumeWidgetNavigation()
         }
-    }
-
-    if (showAddModal) {
-        BackHandler(onBack = { showAddModal = false })
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AlabasterBg)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            AddTransactionScreen(
-                vm = vm,
-                initialType = addInitialType,
-                onDismiss = { showAddModal = false },
-            )
-        }
-        return
     }
 
     BackHandler(enabled = drawerState.isOpen) {
@@ -1015,6 +991,29 @@ private fun LedgerFlowMainShell(
         }
     }
 
+    // The Add screen is drawn over the shell rather than instead of it, so the screen underneath keeps its
+    // scroll position, search text and open rows, and a snackbar raised while adding is not held back.
+    if (showAddModal) {
+        BackHandler(onBack = { showAddModal = false })
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(AlabasterBg)
+                // Swallows touches so nothing underneath can be tapped through the overlay.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            AddTransactionScreen(
+                vm = vm,
+                initialType = addInitialType,
+                onDismiss = { showAddModal = false },
+            )
+            SnackbarHost(snackbarHost, modifier = Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
     if (showSmartPasteImport) {
         var pasteText by rememberSaveable { mutableStateOf("") }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1072,6 +1071,13 @@ private fun LedgerFlowMainShell(
     }
 }
 
+/** Short confirmations vanish quickly; results with detail (import, restore, errors) wait to be dismissed. */
+internal fun snackbarDurationFor(message: String): SnackbarDuration = when {
+    message.length <= 45 -> SnackbarDuration.Short
+    message.length <= 110 -> SnackbarDuration.Long
+    else -> SnackbarDuration.Indefinite
+}
+
 @Composable
 private fun DrawerNavEntry(
     label: String,
@@ -1089,7 +1095,8 @@ private fun DrawerNavEntry(
             )
         },
         icon = {
-            Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(20.dp))
+            // The label beside it already names the entry; a description too makes TalkBack read it twice.
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
         },
         selected = selected,
         onClick = onClick,

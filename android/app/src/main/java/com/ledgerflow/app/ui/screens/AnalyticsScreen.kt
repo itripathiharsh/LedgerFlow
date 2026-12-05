@@ -131,7 +131,7 @@ fun AnalyticsScreen(
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     var pickingEnd by rememberSaveable { mutableStateOf(false) }
     var editingLimitCard by remember { mutableStateOf<CardUtilizationRow?>(null) }
-    var pendingCsvToSave by remember { mutableStateOf<String?>(null) }
+    var pendingCsvToSave by rememberSaveable { mutableStateOf<String?>(null) }
 
     val saveReportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -368,7 +368,7 @@ fun AnalyticsScreen(
 /** The period filter: every figure and chart follows it except the two spending-calendar cards, which keep their own month and 12-week views. */
 @Composable
 private fun PeriodMenu(selected: AnalyticsRangePreset, onSelect: (AnalyticsRangePreset) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 6.dp)) {
             Text(tr(selected.label), fontSize = 13.sp, color = SlateInk)

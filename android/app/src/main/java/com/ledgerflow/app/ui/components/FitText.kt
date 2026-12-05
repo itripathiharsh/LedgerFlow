@@ -27,24 +27,28 @@ fun FitText(
     color: Color,
     modifier: Modifier = Modifier,
     fontWeight: FontWeight = FontWeight.Bold,
-    minFontSize: TextUnit = 9.sp,
+    minFontSize: TextUnit = 11.sp,
 ) {
     var size by remember(text, fontSize) { mutableStateOf(fontSize) }
     var fits by remember(text, fontSize) { mutableStateOf(false) }
+    // Past the smallest readable size the figure goes onto a second line rather than being cut off.
+    var wrap by remember(text, fontSize) { mutableStateOf(false) }
     Text(
         text = text,
         style = style,
         fontSize = size,
         fontWeight = fontWeight,
         color = color,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = if (wrap) 2 else 1,
+        softWrap = wrap,
         overflow = TextOverflow.Clip,
         // Nothing is drawn while still searching for a size, so it does not visibly jump.
         modifier = modifier.drawWithContent { if (fits) drawContent() },
         onTextLayout = { layout ->
             if (layout.didOverflowWidth && size.value > minFontSize.value) {
                 size = (size.value * 0.9f).coerceAtLeast(minFontSize.value).sp
+            } else if (layout.didOverflowWidth && !wrap) {
+                wrap = true
             } else {
                 fits = true
             }

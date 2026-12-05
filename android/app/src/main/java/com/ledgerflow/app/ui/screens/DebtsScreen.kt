@@ -116,10 +116,10 @@ fun DebtsScreen(
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Closed
-    var searchVisible by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    var showEditorSheet by remember { mutableStateOf(false) }
+    var showEditorSheet by rememberSaveable { mutableStateOf(false) }
     var editingDebt by remember { mutableStateOf<DebtEntity?>(null) }
     var repaymentTarget by remember { mutableStateOf<DebtEntity?>(null) }
     var splitting by rememberSaveable { mutableStateOf(false) }
@@ -645,7 +645,7 @@ private fun DebtEditorBottomSheet(
     var selectedAccountId by remember(existing) {
         mutableStateOf(existing?.accountId?.takeIf { id -> accounts.any { it.id == id } })
     }
-    var createInitialTx by remember(existing) { mutableStateOf(false) }
+    var createInitialTx by rememberSaveable(existing) { mutableStateOf(false) }
     var dueMode by remember(existing) {
         mutableStateOf(
             when {
@@ -654,8 +654,8 @@ private fun DebtEditorBottomSheet(
             }
         )
     }
-    var customDue by remember(existing) { mutableStateOf<Long?>(null) }
-    var showDuePicker by remember { mutableStateOf(false) }
+    var customDue by rememberSaveable(existing) { mutableStateOf<Long?>(null) }
+    var showDuePicker by rememberSaveable { mutableStateOf(false) }
     // The first tap saves and closes the sheet; a second tap before it closes must not save again.
     var saving by remember { mutableStateOf(false) }
     var note by remember(existing) { mutableStateOf(existing?.note ?: "") }
@@ -922,7 +922,7 @@ private fun DebtRepaymentBottomSheet(
         mutableStateOf(debt.accountId?.takeIf { id -> accounts.any { it.id == id } })
     }
     var recordLedgerTx by remember(debt.id) { mutableStateOf(selectedAccountId != null) }
-    var confirmed by remember(debt.id) { mutableStateOf(false) }
+    var confirmed by rememberSaveable(debt.id) { mutableStateOf(false) }
     val parsedAmount = MoneyFormatter.parseDecimalToMinor(amountText, debt.currency) ?: 0L
     val tooMuch = parsedAmount > debt.remainingAmountMinor
 
