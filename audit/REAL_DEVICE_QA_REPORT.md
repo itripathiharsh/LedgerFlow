@@ -33,6 +33,8 @@ Status: partial. Only the cases marked PASS below were actually executed. Everyt
 | 8 | Search: normal term, no-match term, special characters | PASS | "Expense" shows only that record; "zzqq" shows "No matching records"; `%25` and quote characters match nothing, punctuation-only shows all (by design); no crash. `10-search-special.png` |
 | 9 | Edit transaction (expense 500 -> 300) | PASS | Records: spending -₹300, net +₹700; Home net worth ₹10,700.00 |
 | 10 | Pending payment does not move balance | PASS | see UPI section |
+| 11 | Light mode and dark mode (Records screen) | PASS | Both render with readable text and no clipping; phone set back to dark afterwards. `14-light-mode.png`, `15-dark-mode.png` |
+| 12 | Delete transaction, transfers, currencies, card repayment, analytics percentages, budgets, rotation, network loss, Android 12+ splash | NOT TESTED | still to do |
 
 ## Bugs / observations
 | ID | Severity | Observation |
@@ -72,7 +74,21 @@ After the checks above, Records showed **Pending (1)**: payee "Mr KSHITIJ TRIPAT
 | Not confirmed | No confirmation action was taken; waiting for your approval |
 It is not known whether this ₹20 is related to your ₹2 test. The outgoing ₹2 to your brother still has NO entry.
 
-What was established about the cause of the missing ₹2 entry (not yet proven):
+### Root-cause investigation: why the outgoing ₹2 was not detected
+You confirmed: the ₹2 was an outgoing payment made by you; the ₹20 was an incoming payment, which LedgerFlow detected. The ₹20 entry is valid and is left pending.
+
+| Stage | Finding | Evidence |
+|---|---|---|
+| Notification delivery | **Most likely cause.** Android's notification history shows Google Pay posted only "You earned a reward! / Tap to reveal" at 10:10 PM. No "paid" notification from Google Pay is listed. | Read on the phone (screenshot not kept: it also showed unrelated private notifications) |
+| Listener / filtering | Not the cause. Listener bound, Detect payments on, Google Pay is on the supported list, and the incoming ₹20 from the same app and listener was captured. Capture code has no direction-specific filter (`PayAndTrackCapture.kt`). | log "already bound"; `Settings` screenshot; code read |
+| Parsing / classification | Not the cause. New `PaymentDirectionTest` (3 tests, pass): incoming ("X paid you ₹20.00", "sent you", "received from") parse as income; outgoing ("You paid ₹2 to X", "₹2 paid to X", "Paid ₹2.00 to X", "You sent ₹2.00 to X", "Payment to X ₹2.00", "₹2 sent to X") parse as expense with the right amount; the reward text is ignored. Existing tests already cover "Paid ₹…" and "You paid ₹…". | `PaymentDirectionTest` |
+| Reward notification | Correctly ignored (no amount, no payment wording) | test above |
+
+Confidence and limits: the notification history lists only dismissed notifications, and it also does not list the ₹20 notification that WAS captured, so the absence of an outgoing notification there is strong but not conclusive evidence. The wording of a real outgoing notification could not be seen, because none was found. The test payloads are representative inputs I wrote, not captured text.
+
+No code defect was found in detection, so there is no code fix. Options that need your decision: (a) use Smart Paste / Share-to-Track for outgoing payments, (b) add your bank's UPI app (`com.infrasofttech.centralbankupi`, Central Bank UPI) to the supported list, but only if that app actually posts payment notifications, which is unknown, (c) leave outgoing Google Pay payments as a documented limitation.
+
+Earlier notes on the cause (superseded by the table above):
 - Google Pay (`com.google.android.apps.nbu.paisa.user`) is on the app's supported list and was the app that ran at payment time. Central Bank UPI (`com.infrasofttech.centralbankupi`) is also installed and is NOT on the supported list; it is unknown which app made the payment.
 - Google Pay's only active notifications are an "offers_rewards" one and its group summary. No payment-success notification is visible. Android hides the contents (private lock-screen setting), so the text could not be read.
 - The log buffer had already rolled over, so the moment of the payment was not captured. The app does not log what it receives.
