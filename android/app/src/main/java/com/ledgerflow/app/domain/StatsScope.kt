@@ -5,8 +5,9 @@ import com.ledgerflow.app.data.local.PlannedPaymentEntity
 import com.ledgerflow.app.data.local.TransactionEntity
 
 /**
- * What statistics look at once accounts the user excluded are taken out. Balances, records and
- * budgets are unaffected: this is only for analytics, reports and spending summaries.
+ * What statistics look at once accounts the user excluded are taken out. Balances, records, budgets and
+ * net worth ([NetWorth]) are unaffected: this only removes the account's records from income,
+ * spending, category, bill and card figures in analytics, reports and spending summaries.
  */
 object StatsScope {
     /** Marks a transfer that crosses into or out of an excluded account. */

@@ -1582,3 +1582,20 @@ The total cannot be less than what is already repaid	कुल राशि च�
 More than the remaining balance	बची हुई राशि से ज़्यादा
 The money entry for this debt will be removed and the account balance restored	इस उधार की रकम की एंट्री हटा दी जाएगी और खाते का बैलेंस वापस हो जाएगा
 Could not share the payment request	भुगतान का अनुरोध साझा नहीं हो सका
+Its records stay out of income, spending and category figures in Analytics and reports. Its balance still counts in net worth, and budgets still include it. You can change this at any time.	इसके रिकॉर्ड एनालिटिक्स और रिपोर्ट की आय, खर्च और श्रेणी के आँकड़ों में नहीं गिने जाते। इसका बैलेंस कुल संपत्ति में गिना जाता है और बजट में भी शामिल रहता है। आप इसे कभी भी बदल सकते हैं।
+ • %s left out of income and spending	 • %s आय और खर्च से बाहर
+Owed	बकाया
+Report saved	रिपोर्ट सहेज ली गई
+same days of the earlier period	पिछली अवधि के उतने ही दिन
+Money moved into savings, loans or investments counts as savings and debt. A card payment counts once it is more than the card spending in the same period.	बचत, लोन या निवेश में भेजा गया पैसा बचत और कर्ज़ में गिना जाता है। कार्ड का भुगतान तब गिना जाता है जब वह उसी अवधि के कार्ड खर्च से अधिक हो।
+Forecast from scheduled bills	निर्धारित बिलों के आधार पर अनुमान
+Added to your existing %s	आपके मौजूदा %s में जोड़ा गया
+%s updated	%s अपडेट हुआ
+Price updated today	भाव आज अपडेट हुआ
+Price updated %s days ago	भाव %s दिन पहले अपडेट हुआ
+Prices are the ones you entered, not live quotes.	भाव वही हैं जो आपने दर्ज किए, लाइव भाव नहीं।
+Avg Buy: %s	औसत खरीद: %s
+Enter the symbol or asset code.	सिंबल या एसेट कोड दर्ज करें।
+Enter a quantity above zero.	शून्य से अधिक मात्रा दर्ज करें।
+Enter a price above zero.	शून्य से अधिक भाव दर्ज करें।
+Prices are stored to the nearest 0.01. For a very low price, enter the quantity and price for a bundle (for example 1,000 units).	भाव 0.01 तक ही सहेजे जाते हैं। बहुत कम भाव के लिए एक बंडल (जैसे 1,000 यूनिट) की मात्रा और भाव दर्ज करें।

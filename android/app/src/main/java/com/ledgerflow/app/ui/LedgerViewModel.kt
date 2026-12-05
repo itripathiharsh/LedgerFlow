@@ -5,6 +5,7 @@ import com.ledgerflow.app.data.local.ReminderEntity
 import com.ledgerflow.app.domain.AppUpdatePolicy
 import com.ledgerflow.app.domain.CategorySuggester
 import com.ledgerflow.app.domain.DueDates
+import com.ledgerflow.app.domain.HoldingMath
 import com.ledgerflow.app.domain.DueItem
 import com.ledgerflow.app.domain.FriendShare
 import com.ledgerflow.app.domain.UpiLink
@@ -1436,7 +1437,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 } ?: error("Cannot open destination file")
             }.onSuccess {
                 withContext(Dispatchers.Main) {
-                    _statusMessage.value = tr("Report saved to Downloads / Drive")
+                    _statusMessage.value = tr("Report saved")
                 }
             }.onFailure { err ->
                 withContext(Dispatchers.Main) {
@@ -1574,6 +1575,28 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            // Buying more of a holding already tracked adds to it at a quantity-weighted average cost,
+            // instead of listing the same symbol twice.
+            val sameSymbol = holdings.value.firstOrNull {
+                it.symbol.equals(symbol.trim(), ignoreCase = true) &&
+                    it.currency.equals(currency, ignoreCase = true) && it.assetClass == assetClass
+            }
+            if (sameSymbol != null) {
+                db.holdingDao().upsert(
+                    sameSymbol.copy(
+                        quantity = sameSymbol.quantity + quantity,
+                        avgCostMinor = HoldingMath.mergedAverageCost(
+                            sameSymbol.quantity, sameSymbol.avgCostMinor, quantity, avgCostMinor.coerceAtLeast(1L),
+                        ),
+                        currentPriceMinor = currentPriceMinor,
+                        updatedAtEpochMs = now,
+                        pendingSync = true,
+                    )
+                )
+                SyncWorker.enqueueWhenOnline(app)
+                _statusMessage.value = tr("Added to your existing %s", sameSymbol.symbol)
+                return@launch
+            }
             db.holdingDao().upsert(
                 HoldingEntity(
                     id = UUID.randomUUID().toString(),
@@ -1613,6 +1636,39 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             )
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("%s price updated", existing.symbol)
+        }
+    }
+
+    /** Corrects a holding: name, class, exchange, quantity, average cost and price can all be changed. */
+    fun updateHolding(
+        holdingId: String,
+        name: String,
+        assetClass: String,
+        exchange: String,
+        quantity: Double,
+        avgCostMinor: Long,
+        currentPriceMinor: Long,
+    ) {
+        if (!quantity.isFinite() || quantity <= 0.0 || quantity > 1_000_000_000.0 || currentPriceMinor <= 0L || avgCostMinor <= 0L) {
+            _statusMessage.value = tr("Enter valid asset symbol, quantity, and price")
+            return
+        }
+        viewModelScope.launch {
+            val existing = holdings.value.firstOrNull { it.id == holdingId } ?: return@launch
+            db.holdingDao().upsert(
+                existing.copy(
+                    name = name.trim().ifBlank { existing.symbol },
+                    assetClass = assetClass,
+                    exchange = exchange.trim().uppercase(),
+                    quantity = quantity,
+                    avgCostMinor = avgCostMinor,
+                    currentPriceMinor = currentPriceMinor,
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                    pendingSync = true,
+                )
+            )
+            SyncWorker.enqueueWhenOnline(app)
+            _statusMessage.value = tr("%s updated", existing.symbol)
         }
     }
 

@@ -83,7 +83,7 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
 
     item(key = "balance_categories") {
         val rows = bundle.categoryNetBalances
-        ChartCard(title = tr("Money in and out by category"), caption = tr(bundle.range.label)) {
+        ChartCard(title = tr("Money in and out by category"), caption = bundle.range.label) {
             if (rows.isEmpty()) {
                 EmptyNote(tr("No categorised activity in this period."))
             } else {
@@ -104,7 +104,7 @@ fun LazyListScope.balanceSection(bundle: AnalyticsBundle, money: Money) {
     item(key = "balance_forecast") {
         val forecast = bundle.balanceForecast
         ChartCard(
-            title = tr("Forecast"),
+            title = tr("Forecast from scheduled bills"),
             headline = money.of(forecast.projectedEndBalanceMinor),
             // Coloured by the sign of the figure shown, so a negative projection never looks healthy.
             headlineColor = if (forecast.projectedEndBalanceMinor < 0L) RoseOutflow else SlateInk,

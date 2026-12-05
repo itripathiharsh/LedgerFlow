@@ -919,9 +919,7 @@ object AnalyticsCalculator {
         baseCurrency: String,
         monthStartEpochMs: Long,
     ): DashboardMetrics {
-        val netWorthMinor = accounts
-            .filter { it.deletedAtEpochMs == null }
-            .sumOf { FxConverter.convertMinor(it.balanceMinor, it.currency, baseCurrency) }
+        val netWorthMinor = NetWorth.minor(accounts, baseCurrency)
 
         val monthTx = transactions.filter { CashFlow.counts(it) && it.occurredAtEpochMs >= monthStartEpochMs }
         var inflow = 0L

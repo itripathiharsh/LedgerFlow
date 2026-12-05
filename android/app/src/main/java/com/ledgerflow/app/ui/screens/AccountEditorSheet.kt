@@ -261,7 +261,7 @@ fun AccountEditorSheet(
                 checked = excluded,
                 onCheckedChange = { excluded = it },
                 title = tr("Exclude from statistics and analytics"),
-                subtitle = tr("Its balance and records stay out of Analytics, reports and spending summaries. You can change this at any time."),
+                subtitle = tr("Its records stay out of income, spending and category figures in Analytics and reports. Its balance still counts in net worth, and budgets still include it. You can change this at any time."),
             )
 
             PrimaryButton(

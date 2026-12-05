@@ -120,6 +120,8 @@ data class PeriodComparisonReport(
     val inflowDeltaPct: Float?,
     val outflowDeltaPct: Float?,
     val topExpenseMovers: List<PeriodMoverRow>,
+    /** True when the earlier period is cut to the same number of days as the (still running) current one. */
+    val previousIsSameDays: Boolean = false,
 )
 
 data class SpendingNatureSummary(
@@ -299,14 +301,43 @@ object CategoryHierarchy {
 
 object AnalyticsEngine {
 
+    internal fun dayStart(ms: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    internal fun dayEnd(ms: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
+
+    /** The part of [range] that has happened: a custom end in the future adds no days to any average. */
+    internal fun elapsedEnd(range: AnalyticsDateRange, nowMs: Long): Long =
+        minOf(range.endEpochMs, dayEnd(nowMs)).coerceAtLeast(range.startEpochMs)
+
     fun buildDateRange(
         preset: AnalyticsRangePreset,
         nowMs: Long = System.currentTimeMillis(),
         customStartMs: Long? = null,
         customEndMs: Long? = null,
     ): AnalyticsDateRange {
+        // A custom range typed backwards is put the right way round before the day bounds are taken, so
+        // both boundary days stay inside it.
+        var customFrom = customStartMs
+        var customTo = customEndMs
+        if (preset == AnalyticsRangePreset.CUSTOM && customFrom != null && customTo != null && customFrom > customTo) {
+            val swap = customFrom
+            customFrom = customTo
+            customTo = swap
+        }
         val endCal = Calendar.getInstance().apply {
-            timeInMillis = if (preset == AnalyticsRangePreset.CUSTOM && customEndMs != null) customEndMs else nowMs
+            timeInMillis = if (preset == AnalyticsRangePreset.CUSTOM && customTo != null) customTo else nowMs
             set(Calendar.HOUR_OF_DAY, 23)
             set(Calendar.MINUTE, 59)
             set(Calendar.SECOND, 59)
@@ -336,8 +367,8 @@ object AnalyticsEngine {
                 startCal.add(Calendar.MONTH, -11)
             }
             AnalyticsRangePreset.CUSTOM -> {
-                if (customStartMs != null) {
-                    startCal.timeInMillis = customStartMs
+                if (customFrom != null) {
+                    startCal.timeInMillis = customFrom
                     startCal.set(Calendar.HOUR_OF_DAY, 0)
                     startCal.set(Calendar.MINUTE, 0)
                     startCal.set(Calendar.SECOND, 0)
@@ -347,8 +378,10 @@ object AnalyticsEngine {
                 }
             }
         }
-        val finalStart = minOf(startCal.timeInMillis, endCal.timeInMillis)
-        val finalEnd = maxOf(startCal.timeInMillis, endCal.timeInMillis)
+        // Only a start with no end of its own can still lie after the end: the range then becomes that
+        // single day instead of a window that has lost both of its boundary days.
+        val finalStart = minOf(startCal.timeInMillis, dayStart(endCal.timeInMillis))
+        val finalEnd = endCal.timeInMillis
         val fmt = SimpleDateFormat("MMM d", Locale.US)
         val fmtYear = SimpleDateFormat("MMM d, yy", Locale.US)
         val spanDays = ((finalEnd - finalStart) / 86_400_000L) + 1L
@@ -374,8 +407,14 @@ object AnalyticsEngine {
         baseCurrency: String,
         range: AnalyticsDateRange,
         nowMs: Long = System.currentTimeMillis(),
+        // Net worth counts every account, even one left out of statistics (see [NetWorth]). Only flows
+        // (income, spending, categories, bills, cards) follow [accounts]/[transactions], which are already
+        // reduced by [StatsScope]. The defaults keep callers without exclusions unchanged.
+        ledgerAccounts: List<AccountEntity> = accounts,
+        ledgerTransactions: List<TransactionEntity> = transactions,
     ): AnalyticsBundle {
         val activeAccounts = accounts.filter { it.deletedAtEpochMs == null }
+        val activeLedgerAccounts = ledgerAccounts.filter { it.deletedAtEpochMs == null }
         val activeCategories = categories.filter { it.deletedAtEpochMs == null }
         val catMap = activeCategories.associateBy { it.id }
         val activeTxs = transactions.filter { it.deletedAtEpochMs == null }
@@ -401,14 +440,16 @@ object AnalyticsEngine {
             0
         }
 
-        val spanDays = (((range.endEpochMs - range.startEpochMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
+        // Days that have happened: a custom end in the future must not dilute the daily average.
+        val spanDays = (((elapsedEnd(range, nowMs) - range.startEpochMs) / 86_400_000L) + 1L).coerceAtLeast(1L)
 
-        val accountSummary = AnalyticsCalculator.computeAccountSummary(activeAccounts, baseCurrency)
+        val accountSummary = AnalyticsCalculator.computeAccountSummary(activeLedgerAccounts, baseCurrency)
         // History follows the accounts that are counted today; records of removed ones do not move it.
-        val countedIds = activeAccounts.mapTo(HashSet()) { it.id }
-        val trendTxs = activeTxs.filter { it.accountId in countedIds || it.transferAccountId in countedIds }
-        val balanceTrend = computeBalanceTrend(activeAccounts, trendTxs, baseCurrency, range, nowMs)
-        val accountBalances = computeBalanceByAccounts(activeAccounts, baseCurrency, accountSummary)
+        val countedIds = activeLedgerAccounts.mapTo(HashSet()) { it.id }
+        val trendTxs = ledgerTransactions
+            .filter { it.deletedAtEpochMs == null && (it.accountId in countedIds || it.transferAccountId in countedIds) }
+        val balanceTrend = computeBalanceTrend(activeLedgerAccounts, trendTxs, baseCurrency, range, nowMs)
+        val accountBalances = computeBalanceByAccounts(activeLedgerAccounts, baseCurrency, accountSummary)
         val categoryNetBalances = computeCategoryNetBalances(periodTxs, catMap, baseCurrency)
         val forecastHorizonDays = spanDays.toInt().coerceIn(30, 120)
         val balanceForecast = computeForecastAndTimeline(
@@ -419,8 +460,8 @@ object AnalyticsEngine {
             horizonDays = forecastHorizonDays,
             nowMs = nowMs,
         )
-        val cashFlowBuckets = computeCashFlowBuckets(periodTxs, baseCurrency, range)
-        val periodComparison = computePeriodComparison(flowTxs, catMap, baseCurrency, range)
+        val cashFlowBuckets = computeCashFlowBuckets(periodTxs, baseCurrency, range.copy(endEpochMs = elapsedEnd(range, nowMs)))
+        val periodComparison = computePeriodComparison(flowTxs, catMap, baseCurrency, range, nowMs)
 
         val spendingByParent = computeSpendingBreakdown(periodTxs, catMap, baseCurrency, rollUpToParent = true)
         val spendingBySub = computeSpendingBreakdown(periodTxs, catMap, baseCurrency, rollUpToParent = false)
@@ -435,7 +476,7 @@ object AnalyticsEngine {
             baseCurrency = baseCurrency,
         )
         val health = computeFinancialHealth(
-            activeAccounts = activeAccounts,
+            activeAccounts = activeLedgerAccounts,
             holdings = holdings,
             periodTxs = periodTxs,
             activePlanned = activePlanned,
@@ -493,21 +534,15 @@ object AnalyticsEngine {
             else startMs + ((spanMs.toDouble() * idx.toDouble()) / (bucketCount - 1).coerceAtLeast(1)).roundToLong()
         }
 
+        val accById = activeAccounts.associateBy { it.id }
         val points = timestamps.map { t ->
-            // Reconstruct point-in-time balance: current net worth minus net inflow/outflow occurring strictly after t
-            val deltaAfter = activeTxs
+            // Point-in-time balance: current net worth minus what moved the stored balances after t. Stored
+            // balances already include records dated ahead (they are applied when saved), so those are taken
+            // back out of every earlier point too; the point at "now" is the figure Home shows.
+            val deltaAfter = if (t >= nowMs) 0L else activeTxs
                 .asSequence()
-                .filter { it.occurredAtEpochMs > t && it.occurredAtEpochMs <= nowMs }
-                .sumOf { tx ->
-                    val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
-                    // A transfer with an account outside the total changes it by one side only.
-                    val out = tx.accountId in counted
-                    when (tx.txType) {
-                        "INCOME" -> if (out) mag else 0L
-                        "EXPENSE" -> if (out) -mag else 0L
-                        else -> (if (tx.transferAccountId in counted) mag else 0L) - (if (out) mag else 0L)
-                    }
-                }
+                .filter { it.occurredAtEpochMs > t }
+                .sumOf { tx -> balanceDeltaBase(tx, accById, counted, baseCurrency) }
             TrendPoint(
                 label = dayFmt.format(Date(t)),
                 epochMs = t,
@@ -530,6 +565,44 @@ object AnalyticsEngine {
             changeMinor = change,
             changePercent = changePct,
         )
+    }
+
+    /**
+     * How [tx] changed account [account]'s stored balance, in the account's own currency. The amounts that
+     * were applied when the record was saved are used, not today's exchange rate; a payment still waiting
+     * for review has moved nothing.
+     */
+    internal fun deltaOnAccount(tx: TransactionEntity, account: AccountEntity): Long {
+        if (tx.isCapturedAwaitingReview() && tx.appliedMinor == null) return 0L
+        val stored = tx.linkType != StatsScope.LINK_OUT_OF_SCOPE
+        val magnitude = abs(tx.amountMinor)
+        var delta = 0L
+        if (tx.accountId == account.id) {
+            delta += tx.appliedMinor?.takeIf { stored }
+                ?: FxConverter.convertMinor(if (tx.txType == "INCOME") magnitude else -magnitude, tx.currency, account.currency)
+        }
+        if (tx.txType == "TRANSFER" && tx.transferAccountId == account.id) {
+            delta += tx.appliedTransferMinor?.takeIf { stored }
+                ?: FxConverter.convertMinor(magnitude, tx.currency, account.currency)
+        }
+        return delta
+    }
+
+    /** The change [tx] made to the total of the counted accounts, in [baseCurrency]. */
+    private fun balanceDeltaBase(
+        tx: TransactionEntity,
+        accounts: Map<String, AccountEntity>,
+        counted: Set<String>,
+        baseCurrency: String,
+    ): Long {
+        var total = 0L
+        val ids = if (tx.txType == "TRANSFER" && tx.transferAccountId != null) listOf(tx.accountId, tx.transferAccountId) else listOf(tx.accountId)
+        for (id in ids.distinct()) {
+            if (id !in counted) continue
+            val acc = accounts[id] ?: continue
+            total += FxConverter.convertMinor(deltaOnAccount(tx, acc), acc.currency, baseCurrency)
+        }
+        return total
     }
 
     /** The later of the requested start and the first day that has an account or a record. */
@@ -574,18 +647,10 @@ object AnalyticsEngine {
         }
 
         val points = timestamps.map { t ->
-            val deltaAfter = activeTxs
+            val deltaAfter = if (t >= nowMs) 0L else activeTxs
                 .asSequence()
-                .filter { it.occurredAtEpochMs > t && it.occurredAtEpochMs <= nowMs }
-                .sumOf { tx ->
-                    val magInAccCurrency = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, account.currency))
-                    when {
-                        tx.accountId == account.id && tx.txType == "INCOME" -> magInAccCurrency
-                        tx.accountId == account.id && (tx.txType == "EXPENSE" || tx.txType == "TRANSFER") -> -magInAccCurrency
-                        tx.txType == "TRANSFER" && tx.transferAccountId == account.id -> magInAccCurrency
-                        else -> 0L
-                    }
-                }
+                .filter { it.occurredAtEpochMs > t }
+                .sumOf { tx -> deltaOnAccount(tx, account) }
             TrendPoint(
                 label = fmt.format(Date(t)),
                 epochMs = t,
@@ -737,7 +802,7 @@ object AnalyticsEngine {
                         accountName = p.accountId?.let { accNames[it] },
                     )
                 )
-                while (due < todayStart && steps < 24) {
+                while (due < todayStart && steps < MAX_BILL_STEPS) {
                     val next = AnalyticsCalculator.advanceDueDate(due, p.cadence, AnalyticsCalculator.anchorDayOf(p))
                     if (next <= due) break
                     due = next
@@ -745,7 +810,7 @@ object AnalyticsEngine {
                 }
             }
             var horizonSteps = 0
-            while (due <= horizonMs && horizonSteps < 24) {
+            while (due <= horizonMs && horizonSteps < MAX_BILL_STEPS) {
                 events.add(
                     RawEvent(
                         id = "${p.id}_$horizonSteps",
@@ -828,6 +893,7 @@ object AnalyticsEngine {
     ): List<CashFlowBucket> {
         val spanDays = ((range.endEpochMs - range.startEpochMs) / 86_400_000L) + 1L
         val useMonthly = spanDays > 92L
+        val end = Calendar.getInstance().apply { timeInMillis = range.endEpochMs }
         val monthFmt = SimpleDateFormat("MMM yy", Locale.US)
         val weekFmt = SimpleDateFormat("MMM d", Locale.US)
 
@@ -841,14 +907,26 @@ object AnalyticsEngine {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        var guard = 0
-        while (cursor.timeInMillis <= range.endEpochMs && guard < 26) {
+        // A long range switches to quarters, then years, so no month of it is dropped from the chart.
+        val monthsSpanned = ((end.get(Calendar.YEAR) - cursor.get(Calendar.YEAR)) * 12 +
+            (end.get(Calendar.MONTH) - cursor.get(Calendar.MONTH))) + 1
+        val monthStep = when {
+            !useMonthly -> 0
+            monthsSpanned <= 26 -> 1
+            monthsSpanned <= 78 -> 3
+            else -> 12
+        }
+        val yearFmt = SimpleDateFormat("yyyy", Locale.US)
+        while (cursor.timeInMillis <= range.endEpochMs) {
             val s = cursor.timeInMillis
-            val label = if (useMonthly) monthFmt.format(Date(s)) else weekFmt.format(Date(s))
-            if (useMonthly) cursor.add(Calendar.MONTH, 1) else cursor.add(Calendar.DAY_OF_YEAR, 7)
+            val label = when {
+                monthStep == 12 -> yearFmt.format(Date(s))
+                useMonthly -> monthFmt.format(Date(s))
+                else -> weekFmt.format(Date(s))
+            }
+            if (useMonthly) cursor.add(Calendar.MONTH, monthStep) else cursor.add(Calendar.DAY_OF_YEAR, 7)
             val e = minOf(cursor.timeInMillis - 1L, range.endEpochMs)
             slots.add(BucketSlot(label, s, e))
-            guard++
         }
         for (tx in periodTxs) {
             val slot = slots.firstOrNull { tx.occurredAtEpochMs in it.startMs..it.endMs } ?: continue
@@ -873,10 +951,9 @@ object AnalyticsEngine {
         catMap: Map<String, CategoryEntity>,
         baseCurrency: String,
         range: AnalyticsDateRange,
+        nowMs: Long,
     ): PeriodComparisonReport {
-        val durationMs = (range.endEpochMs - range.startEpochMs + 1L).coerceAtLeast(86_400_000L)
-        val prevEnd = range.startEpochMs - 1L
-        val prevStart = prevEnd - durationMs + 1L
+        val (prevStart, prevEnd, partial) = previousWindow(range, nowMs)
 
         val currTxs = activeTxs.filter { it.occurredAtEpochMs in range.startEpochMs..range.endEpochMs }
         val prevTxs = activeTxs.filter { it.occurredAtEpochMs in prevStart..prevEnd }
@@ -941,7 +1018,46 @@ object AnalyticsEngine {
             inflowDeltaPct = infPct,
             outflowDeltaPct = outPct,
             topExpenseMovers = movers,
+            previousIsSameDays = partial,
         )
+    }
+
+    private val monthPresets = setOf(
+        AnalyticsRangePreset.MONTH_1, AnalyticsRangePreset.MONTHS_3,
+        AnalyticsRangePreset.MONTHS_6, AnalyticsRangePreset.YEAR_1,
+    )
+
+    /**
+     * The period [range] is compared with, as (start, end, sameDays). A calendar-month range that is still
+     * running (This month on the 5th) is compared with the same days of the months before it, never with the
+     * trailing days that happen to precede it, which would straddle a month boundary and compare a partial
+     * month with the end of another. Other ranges are compared with the equally long window before them;
+     * days of a custom range that lie in the future are not counted.
+     */
+    internal fun previousWindow(range: AnalyticsDateRange, nowMs: Long): Triple<Long, Long, Boolean> {
+        val dayMs = 86_400_000L
+        val elapsedEnd = elapsedEnd(range, nowMs)
+        if (range.preset in monthPresets) {
+            val startCal = Calendar.getInstance().apply { timeInMillis = range.startEpochMs }
+            val endCal = Calendar.getInstance().apply { timeInMillis = range.endEpochMs }
+            val months = (endCal.get(Calendar.YEAR) - startCal.get(Calendar.YEAR)) * 12 +
+                (endCal.get(Calendar.MONTH) - startCal.get(Calendar.MONTH)) + 1
+            val prevStartCal = Calendar.getInstance().apply {
+                timeInMillis = range.startEpochMs
+                add(Calendar.MONTH, -months)
+            }
+            val fullPrevEnd = range.startEpochMs - 1L
+            val elapsedDays = ((dayStart(elapsedEnd) - dayStart(range.startEpochMs)) / dayMs).toInt() + 1
+            val sameDaysEnd = Calendar.getInstance().apply {
+                timeInMillis = prevStartCal.timeInMillis
+                add(Calendar.DAY_OF_YEAR, elapsedDays - 1)
+            }.timeInMillis
+            val prevEnd = minOf(fullPrevEnd, dayEnd(sameDaysEnd))
+            return Triple(prevStartCal.timeInMillis, prevEnd, prevEnd < fullPrevEnd)
+        }
+        val durationMs = (elapsedEnd - range.startEpochMs + 1L).coerceAtLeast(dayMs)
+        val prevEnd = range.startEpochMs - 1L
+        return Triple(prevEnd - durationMs + 1L, prevEnd, false)
     }
 
     private fun computeSpendingBreakdown(
@@ -1127,6 +1243,21 @@ object AnalyticsEngine {
         )
     }
 
+    /** How many times a year a bill with [cadence] falls due (every cadence [AnalyticsCalculator.advanceDueDate] knows). */
+    internal fun timesPerYear(cadence: String): Long = when (cadence.uppercase(Locale.US)) {
+        "DAILY" -> 365L
+        "WEEKLY" -> 52L
+        "QUARTERLY" -> 4L
+        "YEARLY" -> 1L
+        else -> 12L
+    }
+
+    internal fun monthlyEquivalent(amountMinor: Long, cadence: String): Long =
+        ((amountMinor.toDouble() * timesPerYear(cadence)) / 12.0).roundToLong()
+
+    /** Safety stop only: a daily bill needs ~120 steps for the longest horizon and years of overdue days. */
+    private const val MAX_BILL_STEPS = 4_000
+
     private const val DAY_MS = 86_400_000L
     private const val MIN_AVERAGE_DAYS = 30
     private const val USUAL_AVERAGE_DAYS = 90
@@ -1226,7 +1357,8 @@ object AnalyticsEngine {
                             title = acc.name,
                             subtitle = if (acc.lastFour.isNotBlank()) "Credit Card ••${acc.lastFour}" else "Credit Card",
                             balanceOrAmountMinor = usedBase,
-                            monthlyEquivalentMinor = usedBase,
+                            // What is owed is not a monthly cost; no payment schedule is known for a card.
+                            monthlyEquivalentMinor = 0L,
                             isAccountDebt = true,
                         )
                     )
@@ -1285,11 +1417,7 @@ object AnalyticsEngine {
             val isDebtBill = isDebtCategory(p.categoryId, catMap) || debtWords.containsMatchIn(p.title)
             if (isDebtBill) {
                 val baseAmt = abs(FxConverter.convertMinor(p.amountMinor, p.currency, baseCurrency))
-                val monthlyEq = when (p.cadence.uppercase(Locale.US)) {
-                    "WEEKLY" -> ((baseAmt * 52.0) / 12.0).roundToLong()
-                    "YEARLY" -> (baseAmt / 12.0).roundToLong()
-                    else -> baseAmt
-                }
+                val monthlyEq = monthlyEquivalent(baseAmt, p.cadence)
                 scheduledMonthlyDebt += monthlyEq
                 recurringRows.add(
                     RecurringDebtRow(
@@ -1390,11 +1518,7 @@ object AnalyticsEngine {
             val topCatId = CategoryHierarchy.resolveTopLevelCategory(p.categoryId, catMap)?.id
             if (topCatId == SeedData.CAT_SUBS) {
                 val baseAmt = abs(FxConverter.convertMinor(p.amountMinor, p.currency, baseCurrency))
-                annualSubs += when (p.cadence.uppercase(Locale.US)) {
-                    "WEEKLY" -> baseAmt * 52L
-                    "YEARLY" -> baseAmt
-                    else -> baseAmt * 12L
-                }
+                annualSubs += baseAmt * timesPerYear(p.cadence)
             }
         }
         if (annualSubs == 0L) {
@@ -1424,10 +1548,24 @@ object AnalyticsEngine {
 object ReportExporter {
     private fun csvCell(v: String): String = CsvSafety.cell(v)
 
-    private fun fmtDecimal(minor: Long, currency: String): String {
-        val decimals = if (currency.equals("JPY", ignoreCase = true)) 0 else 2
-        val div = if (decimals == 0) 1.0 else 100.0
-        return if (decimals == 0) minor.toString() else String.format(Locale.US, "%.2f", minor / div)
+    private fun fmtDecimal(minor: Long, currency: String): String =
+        java.math.BigDecimal.valueOf(minor, MoneyFormatter.decimalPlaces(currency)).toPlainString()
+
+    /** Excel reads a UTF-8 file as ANSI unless it starts with a byte order mark, which mangles non-ASCII text. */
+    fun withByteOrderMark(csv: String): String = if (csv.startsWith("\uFEFF")) csv else "\uFEFF" + csv
+
+    /**
+     * The records the income and expense statement lists: exactly the ones its totals are made of, so the
+     * Amount column adds up to the header. Lending, repayments, goal money, payments awaiting review,
+     * records dated after today and transfers are not income or spending.
+     */
+    fun statementRows(
+        transactions: List<TransactionEntity>,
+        range: AnalyticsDateRange,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<TransactionEntity> = transactions.filter {
+        CashFlow.counts(it, nowMs) && (it.txType == "INCOME" || it.txType == "EXPENSE") &&
+            it.occurredAtEpochMs in range.startEpochMs..range.endEpochMs
     }
 
     fun buildCashFlowReportCsv(bundle: AnalyticsBundle, currency: String): String {
@@ -1455,6 +1593,7 @@ object ReportExporter {
         categories: List<CategoryEntity>,
         accounts: List<AccountEntity>,
         currency: String,
+        nowMs: Long = System.currentTimeMillis(),
     ): String {
         val catMap = categories.associateBy { it.id }
         val accMap = accounts.associateBy { it.id }
@@ -1467,11 +1606,7 @@ object ReportExporter {
         sb.append("Expense Total,${fmtDecimal(bundle.periodOutflowMinor, currency)}\n")
         sb.append("Net Surplus,${fmtDecimal(bundle.periodNetMinor, currency)}\n\n")
         sb.append("Date,Type,Merchant,Category,Account,Amount ($currency),Original Currency,Labels,Note\n")
-        val filtered = transactions
-            .filter {
-                it.deletedAtEpochMs == null && it.linkType != StatsScope.LINK_OUT_OF_SCOPE &&
-                    it.occurredAtEpochMs in bundle.range.startEpochMs..bundle.range.endEpochMs
-            }
+        val filtered = statementRows(transactions, bundle.range, nowMs)
             .sortedByDescending { it.occurredAtEpochMs }
         for (tx in filtered) {
             val baseAmt = FxConverter.convertMinor(tx.amountMinor, tx.currency, currency)
@@ -1497,23 +1632,26 @@ object ReportExporter {
         bundle: AnalyticsBundle,
         holdings: List<HoldingEntity>,
         currency: String,
+        asOfEpochMs: Long = System.currentTimeMillis(),
     ): String {
         val sb = StringBuilder()
         sb.append("Report,LedgerFlow Financial Assets & Net Worth Statement\n")
+        sb.append("As of,").append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(asOfEpochMs))).append('\n')
+        sb.append("Period,").append(csvCell(bundle.range.label)).append('\n')
         sb.append("Currency,$currency\n")
         sb.append("Liquid Cash & Bank Assets,${fmtDecimal(bundle.financialHealth.liquidAssetsMinor, currency)}\n")
-        sb.append("Investments Portfolio,${fmtDecimal(bundle.financialHealth.investmentValueMinor, currency)}\n")
+        sb.append("Investments & Insurance (holdings and long-term accounts),${fmtDecimal(bundle.financialHealth.investmentValueMinor, currency)}\n")
         sb.append("Total Gross Assets,${fmtDecimal(bundle.financialHealth.totalGrossAssetsMinor, currency)}\n")
         sb.append("Total Liabilities (Cards & Loans),${fmtDecimal(bundle.financialHealth.totalLiabilitiesMinor, currency)}\n")
-        sb.append("Net Worth (accounts),${fmtDecimal(bundle.financialHealth.netWorthMinor, currency)}\n")
+        sb.append("Net Worth (all accounts),${fmtDecimal(bundle.financialHealth.netWorthMinor, currency)}\n")
         sb.append("Net Worth with investments,${fmtDecimal(bundle.financialHealth.netWorthWithInvestmentsMinor, currency)}\n\n")
-        sb.append("Section,Item Name,Type / Class,Currency,Native Balance,Value ($currency)\n")
+        sb.append("Section,Item Name,Type / Class,Currency,Native Balance,Value ($currency),Price Updated\n")
         for (acc in bundle.accountBalances) {
             sb.append("Account,").append(csvCell(acc.name)).append(',')
                 .append(csvCell(acc.typeLabel)).append(',')
                 .append(csvCell(acc.currency)).append(',')
                 .append(fmtDecimal(acc.nativeBalanceMinor, acc.currency)).append(',')
-                .append(fmtDecimal(acc.baseBalanceMinor, currency)).append('\n')
+                .append(fmtDecimal(acc.baseBalanceMinor, currency)).append(",\n")
         }
         for (h in holdings.filter { it.deletedAtEpochMs == null && it.quantity > 0.0 }) {
             val valNative = AnalyticsCalculator.safeMultiplyMinor(h.quantity, h.currentPriceMinor)
@@ -1522,7 +1660,8 @@ object ReportExporter {
                 .append(csvCell(h.assetClass)).append(',')
                 .append(csvCell(h.currency)).append(',')
                 .append(fmtDecimal(valNative, h.currency)).append(',')
-                .append(fmtDecimal(valBase, currency)).append('\n')
+                .append(fmtDecimal(valBase, currency)).append(',')
+                .append(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(h.updatedAtEpochMs))).append('\n')
         }
         return sb.toString()
     }
