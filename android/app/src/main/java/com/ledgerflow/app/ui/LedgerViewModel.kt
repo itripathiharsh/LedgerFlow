@@ -531,7 +531,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
-            db.processDueAutoPayPlannedPayments()
+            runAutoPay()
             repo.refreshFxRatesIfOnline()
         }
 
@@ -602,11 +602,29 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         return (day / max).coerceIn(0f, 1f)
     }
 
+    /** Days left in the month counting today, which is still there to spend in (audit B3). */
+    fun daysLeftInMonthInclToday(): Int {
+        val cal = Calendar.getInstance()
+        return (cal.getActualMaximum(Calendar.DAY_OF_MONTH) - cal.get(Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
+    }
+
     fun daysRemainingInMonth(): Int {
         val cal = Calendar.getInstance()
         val max = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val day = cal.get(Calendar.DAY_OF_MONTH)
         return (max - day).coerceAtLeast(1)
+    }
+
+    /** Posts auto-pay bills that came due, queues them for sync, and says so when one had to stop (audit S2, P4). */
+    private suspend fun runAutoPay() {
+        val run = db.runDueAutoPay()
+        if (run.posted > 0 || run.switchedOffTitles.isNotEmpty()) SyncWorker.enqueueWhenOnline(app)
+        if (run.switchedOffTitles.isNotEmpty()) {
+            _statusMessage.value = tr(
+                "Auto-pay was turned off for %s because it has no account. Choose one on the Planned tab",
+                run.switchedOffTitles.joinToString(", "),
+            )
+        }
     }
 
     fun clearMessage() {
@@ -927,6 +945,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            // One budget per scope: a second one would show the same spending twice (audit B5).
+            if (budgets.value.any { it.deletedAtEpochMs == null && it.categoryId == categoryId }) {
+                _statusMessage.value = tr("A budget for this category already exists. Edit it instead")
+                return@launch
+            }
             db.budgetDao().upsert(
                 BudgetEntity(
                     id = UUID.randomUUID().toString(),
@@ -942,6 +965,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             )
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Budget \"%s\" added", cleanName)
+        }
+    }
+
+    /** Changes the name and monthly limit of a budget (audit B5); its scope stays as it was. */
+    fun updateBudget(budgetId: String, name: String, limitMinor: Long) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank() || limitMinor <= 0L) {
+            _statusMessage.value = tr("Enter a valid budget name and positive limit")
+            return
+        }
+        viewModelScope.launch {
+            val existing = budgets.value.firstOrNull { it.id == budgetId && it.deletedAtEpochMs == null } ?: return@launch
+            val now = System.currentTimeMillis()
+            db.budgetDao().upsert(
+                existing.copy(name = cleanName, limitMinor = limitMinor, updatedAtEpochMs = maxOf(now, existing.updatedAtEpochMs + 1L), pendingSync = true)
+            )
+            SyncWorker.enqueueWhenOnline(app)
+            _statusMessage.value = tr("Budget updated")
         }
     }
 
@@ -970,14 +1011,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val normType = if (txType.trim().equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val dueAt = nextDueAtEpochMs ?: LedgerDatabase.advanceDueDateEpochMs(now, normCadence)
+            // A bill falls due on a day, not at the minute it happened to be created (audit P3).
+            val dueAt = PlannedSchedule.startOfDay(nextDueAtEpochMs ?: LedgerDatabase.advanceDueDateEpochMs(now, normCadence))
             val resolvedAccountId = accountId
                 ?.takeIf { id -> accounts.value.any { it.id == id && it.deletedAtEpochMs == null } }
                 ?: accounts.value.firstOrNull { !AccountTypeCatalog.isLiability(it.accountType) }?.id
                 ?: accounts.value.firstOrNull()?.id
+            val effectiveAutoPay = autoPay && resolvedAccountId != null
             val plannedId = UUID.randomUUID().toString()
             val anchor = AnalyticsCalculator.dayOfMonth(dueAt)
-            val alreadyMissed = autoPay && PlannedSchedule.missed(
+            val alreadyMissed = effectiveAutoPay && PlannedSchedule.missed(
                 PlannedPaymentEntity(
                     id = plannedId, title = cleanTitle, amountMinor = abs(amountMinor), cadence = normCadence,
                     nextDueAtEpochMs = dueAt, anchorDay = anchor, createdAtEpochMs = now, updatedAtEpochMs = now,
@@ -996,16 +1039,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     cadence = normCadence,
                     nextDueAtEpochMs = dueAt,
                     anchorDay = anchor,
-                    autoPay = autoPay && !alreadyMissed,
+                    autoPay = effectiveAutoPay && !alreadyMissed,
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                     pendingSync = true,
                 ),
-                postDueAutoPayNowMs = if (!alreadyMissed && autoPay && dueAt <= now) now else null,
+                postDueAutoPayNowMs = if (!alreadyMissed && effectiveAutoPay && PlannedSchedule.isDue(dueAt, now)) now else null,
             )
             if (alreadyMissed) askAboutDuePayments(plannedId, enable = true)
             SyncWorker.enqueueWhenOnline(app)
-            _statusMessage.value = if (normType == "INCOME") tr("Scheduled income added") else tr("Planned payment added")
+            _statusMessage.value = when {
+                autoPay && !effectiveAutoPay -> tr("Saved without auto-pay: it needs an account")
+                normType == "INCOME" -> tr("Scheduled income added")
+                else -> tr("Planned payment added")
+            }
         }
     }
 
@@ -1902,10 +1949,19 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     // A deduction is a ledger record, and ledger records are what sync carries.
                     if (deductFromAccount) SyncWorker.enqueueWhenOnline(app)
                     val updated = db.savingsGoalDao().getById(goalId)
-                    _statusMessage.value = if (updated?.status == "REACHED") {
-                        tr("Goal reached!")
+                    val source = if (deductFromAccount) {
+                        (accountId ?: updated?.linkedAccountId)?.let { db.accountDao().getById(it) }
                     } else {
-                        tr("Contribution added to goal")
+                        null
+                    }
+                    // Nothing stops a contribution that takes a bank account below zero, so say it happened (audit G2).
+                    val overdrawn = source != null && !AccountTypeCatalog.isLiability(source.accountType) && source.balanceMinor < 0L
+                    _statusMessage.value = when {
+                        overdrawn -> tr("Contribution added. %s is now below zero", source!!.name)
+                        updated?.status == "REACHED" && updated.savedAmountMinor > updated.targetAmountMinor ->
+                            tr("Goal reached! You have saved more than the target")
+                        updated?.status == "REACHED" -> tr("Goal reached!")
+                        else -> tr("Contribution added to goal")
                     }
                 }
                 // Nothing was changed: no money moved, so nothing is claimed.
@@ -1934,8 +1990,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteSavingsGoal(goalId: String) {
         viewModelScope.launch {
-            if (!db.softDeleteSavingsGoalAtomic(goalId)) return@launch
-            _statusMessage.value = tr("Goal deleted")
+            val released = db.softDeleteSavingsGoalAtomic(goalId) ?: return@launch
+            if (released > 0) SyncWorker.enqueueWhenOnline(app)
+            _statusMessage.value = if (released > 0) {
+                tr("Goal deleted. Its %s contributions are now ordinary expenses", released)
+            } else {
+                tr("Goal deleted")
+            }
         }
     }
 
@@ -2988,7 +3049,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             _isLocked.value = true
         }
         viewModelScope.launch {
-            db.processDueAutoPayPlannedPayments()
+            runAutoPay()
         }
         resumePendingInstallIfPermitted()
         maybeCheckForUpdatesSilently()

@@ -134,15 +134,43 @@ suspend fun LedgerDatabase.softDeleteDebtAtomic(
     true
 }
 
-/** Soft-deletes a savings goal (the money it moved stays in the ledger). Returns false if it was not active. */
+/**
+ * Soft-deletes a savings goal. The money it moved stays in the ledger, but those contributions are
+ * released from the goal and become ordinary expenses: left linked to a goal that no longer exists they
+ * would count as neither spending nor savings, for ever (audit G1). Returns how many were released, or
+ * null if the goal was not active.
+ */
 suspend fun LedgerDatabase.softDeleteSavingsGoalAtomic(
     goalId: String,
     nowMs: Long = System.currentTimeMillis(),
-): Boolean = withTransaction {
+): Int? = withTransaction {
     val current = savingsGoalDao().getById(goalId)?.takeIf { it.deletedAtEpochMs == null }
-        ?: return@withTransaction false
+        ?: return@withTransaction null
+    val released = releaseGoalContributionsLocked(setOf(goalId), nowMs)
     savingsGoalDao().upsert(current.copy(deletedAtEpochMs = nowMs, updatedAtEpochMs = nowMs, pendingSync = true))
-    true
+    released
+}
+
+private suspend fun LedgerDatabase.releaseGoalContributionsLocked(goalIds: Set<String>, nowMs: Long): Int {
+    val contributions = transactionDao().getLinked().filter {
+        it.linkType == TransactionEntity.LINK_GOAL && it.linkId in goalIds
+    }
+    contributions.forEach {
+        transactionDao().upsert(it.copy(linkType = "", linkId = "", updatedAtEpochMs = maxOf(nowMs, it.updatedAtEpochMs + 1L), pendingSync = true))
+    }
+    return contributions.size
+}
+
+/**
+ * Repairs goals deleted before contributions were released on delete (audit G1). Only goals this phone
+ * knows to be deleted are touched: a contribution whose goal does not exist here belongs to a goal on
+ * another phone and is left alone.
+ */
+suspend fun LedgerDatabase.releaseContributionsOfDeletedGoals(nowMs: Long = System.currentTimeMillis()): Int = withTransaction {
+    val linkedIds = transactionDao().getLinked().filter { it.linkType == TransactionEntity.LINK_GOAL }.map { it.linkId }.toSet()
+    if (linkedIds.isEmpty()) return@withTransaction 0
+    val deleted = savingsGoalDao().getByIds(linkedIds.toList()).filter { it.deletedAtEpochMs != null }.map { it.id }.toSet()
+    if (deleted.isEmpty()) 0 else releaseGoalContributionsLocked(deleted, nowMs)
 }
 
 /** Saves an entry and the recurring bill made from it together, so a crash cannot keep only one. */

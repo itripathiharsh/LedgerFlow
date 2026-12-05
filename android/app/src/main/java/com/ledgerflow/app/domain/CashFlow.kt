@@ -14,13 +14,16 @@ object CashFlow {
         tx: TransactionEntity,
         nowMs: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): Boolean =
+    ): Boolean = countsUntil(tx, endOfDay(nowMs, timeZone))
+
+    /** Same as [counts] with the end of today already worked out, for loops over many rows (audit B4). */
+    fun countsUntil(tx: TransactionEntity, endOfDayMs: Long): Boolean =
         tx.deletedAtEpochMs == null &&
             tx.linkType.isBlank() &&
             !(tx.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW && (tx.accountId.isBlank() || (tx.isCapturedAwaitingReview() && tx.appliedMinor == null))) &&
-            tx.occurredAtEpochMs <= endOfDay(nowMs, timeZone)
+            tx.occurredAtEpochMs <= endOfDayMs
 
-    private fun endOfDay(nowMs: Long, timeZone: TimeZone): Long =
+    fun endOfDay(nowMs: Long = System.currentTimeMillis(), timeZone: TimeZone = TimeZone.getDefault()): Long =
         Calendar.getInstance(timeZone).apply {
             timeInMillis = nowMs
             set(Calendar.HOUR_OF_DAY, 23)

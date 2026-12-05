@@ -292,7 +292,8 @@ object ForecastEngine {
         val categoryMap = categories.associateBy { it.id }
         val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
-        val scoped = StatsScope.transactions(transactions, accounts)
+        // Budgets count every account (see StatsScope); so does this forecast, or the two would disagree (audit B6).
+        val scoped = transactions
             .filter { CashFlow.counts(it, nowMs) && it.txType == "EXPENSE" }
         val scopedFirst = scoped.minOfOrNull { dateOf(it.occurredAtEpochMs) }
         val scopedDays = scopedFirst?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0

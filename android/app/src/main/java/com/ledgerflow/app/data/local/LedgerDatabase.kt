@@ -1050,13 +1050,20 @@ abstract class LedgerDatabase : RoomDatabase() {
      * Executes any overdue or due-now Auto-Pay planned items once per due occurrence inside an atomic
      * SQLite transaction. Uses deterministic per-occurrence IDs so concurrent calls cannot double-post.
      */
-    suspend fun processDueAutoPayPlannedPayments(nowMs: Long = System.currentTimeMillis()): Int {
+    suspend fun processDueAutoPayPlannedPayments(nowMs: Long = System.currentTimeMillis()): Int =
+        runDueAutoPay(nowMs).posted
+
+    /** What one auto-pay pass did: how many records it posted, and which bills it had to stop auto-paying. */
+    data class AutoPayRun(val posted: Int, val switchedOffTitles: List<String>)
+
+    suspend fun runDueAutoPay(nowMs: Long = System.currentTimeMillis()): AutoPayRun {
         return withTransaction {
             val activePlanned = plannedPaymentDao().getAllActive()
             var postedCount = 0
+            val switchedOff = mutableListOf<String>()
             for (item in activePlanned) {
                 if (item.deletedAtEpochMs != null || !item.autoPay || item.amountMinor <= 0L) continue
-                if (item.nextDueAtEpochMs > nowMs) continue
+                if (!PlannedSchedule.isDue(item.nextDueAtEpochMs, nowMs)) continue
                 val account = ownAccountOfPlanned(item)
                 if (account == null) {
                     // Never charge a different account than the one chosen: wait for the user. Automatic
@@ -1065,6 +1072,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     plannedPaymentDao().upsert(
                         item.copy(autoPay = false, updatedAtEpochMs = item.updatedAtEpochMs + 1L, pendingSync = true)
                     )
+                    switchedOff += item.title
                     continue
                 }
                 val due = PlannedSchedule.due(item, nowMs)
@@ -1083,7 +1091,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     )
                 )
             }
-            postedCount
+            AutoPayRun(postedCount, switchedOff)
         }
     }
 

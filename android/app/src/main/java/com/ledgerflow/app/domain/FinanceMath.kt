@@ -967,13 +967,16 @@ object AnalyticsCalculator {
         categories: List<CategoryEntity> = emptyList(),
     ): List<BudgetProgress> {
         val catMap = categories.associateBy { it.id }
+        // The end of today is worked out once, and the cheap month bound is tested first (audit B4).
+        val endOfToday = CashFlow.endOfDay(System.currentTimeMillis())
         val monthExpenses = transactions.filter {
-            CashFlow.counts(it) && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs
+            it.occurredAtEpochMs >= monthStartEpochMs && it.txType == "EXPENSE" && CashFlow.countsUntil(it, endOfToday)
         }
         return budgets.filter { it.deletedAtEpochMs == null }.map { budget ->
+            var largest = 0L
             val spent = monthExpenses.sumOf { tx ->
                 val txMag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, budget.currency))
-                if (budget.categoryId == null) {
+                val part = if (budget.categoryId == null) {
                     txMag
                 } else {
                     val assigned = with(CategoryHierarchy) { tx.allAssignedCategoryIds() }
@@ -983,17 +986,21 @@ object AnalyticsCalculator {
                         if (matches) share else 0L
                     }
                 }
+                if (part > largest) largest = part
+                part
             }
             val limit = budget.limitMinor.coerceAtLeast(1L)
             val ratio = (spent.toFloat() / limit.toFloat()).coerceAtLeast(0f)
             val convertedSpent = FxConverter.convertMinor(spent, budget.currency, baseCurrency)
             val convertedRemaining = FxConverter.convertMinor(budget.limitMinor - spent, budget.currency, baseCurrency)
+            // One big payment (rent, an EMI) says nothing about pace: judge such a budget on its limit alone (audit U1).
+            val lumpy = spent > 0L && largest * 2 >= spent
             BudgetProgress(
                 budget = budget,
                 spentMinor = convertedSpent,
                 remainingMinor = convertedRemaining,
                 ratio = ratio,
-                onTrack = ratio <= 1.0f && ratio <= dayOfMonthFraction + 0.10f,
+                onTrack = ratio <= 1.0f && (lumpy || ratio <= dayOfMonthFraction + 0.10f),
             )
         }
     }
@@ -1014,9 +1021,10 @@ object AnalyticsCalculator {
         val catMap = categories.associateBy { it.id }
         val hasOverall = activeBudgets.any { it.categoryId == null }
         val budgetedCatIds = activeBudgets.mapNotNull { it.categoryId }.toSet()
+        val endOfToday = CashFlow.endOfDay(System.currentTimeMillis())
         return transactions
             .asSequence()
-            .filter { CashFlow.counts(it) && it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStartEpochMs }
+            .filter { it.occurredAtEpochMs >= monthStartEpochMs && it.txType == "EXPENSE" && CashFlow.countsUntil(it, endOfToday) }
             .sumOf { tx ->
                 val mag = abs(FxConverter.convertMinor(tx.amountMinor, tx.currency, baseCurrency))
                 if (hasOverall) {
@@ -1032,19 +1040,48 @@ object AnalyticsCalculator {
             }
     }
 
+    /**
+     * The monthly total the user has budgeted. An overall budget is the cap and wins over category budgets
+     * (audit B2). Without one, a category budget nested inside another budgeted category is already part
+     * of its parent's limit, so only the outermost budgets are added up (audit B1), the same way spending
+     * counts a row once. Two budgets on one scope count once, with the larger limit.
+     */
     fun computeTotalBudgetLimit(
         budgets: List<BudgetEntity>,
         baseCurrency: String,
+        categories: List<CategoryEntity> = emptyList(),
     ): Long {
         val active = budgets.filter { it.deletedAtEpochMs == null }
         if (active.isEmpty()) return 0L
-        val overallSum = active
-            .filter { it.categoryId == null }
-            .sumOf { FxConverter.convertMinor(it.limitMinor.coerceAtLeast(0L), it.currency, baseCurrency) }
-        val categorySum = active
-            .filter { it.categoryId != null }
-            .sumOf { FxConverter.convertMinor(it.limitMinor.coerceAtLeast(0L), it.currency, baseCurrency) }
-        return if (overallSum > 0L) maxOf(overallSum, categorySum) else categorySum
+        fun limitOf(b: BudgetEntity) = FxConverter.convertMinor(b.limitMinor.coerceAtLeast(0L), b.currency, baseCurrency)
+        val overall = active.filter { it.categoryId == null }.maxOfOrNull { limitOf(it) } ?: 0L
+        if (overall > 0L) return overall
+        val byCategory = active.filter { it.categoryId != null }
+            .groupBy { it.categoryId!! }
+            .mapValues { (_, list) -> list.maxOf { limitOf(it) } }
+        val catMap = categories.associateBy { it.id }
+        return byCategory.entries.filter { (id, _) ->
+            byCategory.keys.none { other -> other != id && CategoryHierarchy.isDescendantOrSelf(id, other, catMap) }
+        }.sumOf { it.value }
+    }
+
+    /** What the single-category budgets add up to, for the hint shown when it exceeds the overall cap. */
+    fun computeCategoryBudgetSum(
+        budgets: List<BudgetEntity>,
+        baseCurrency: String,
+        categories: List<CategoryEntity> = emptyList(),
+    ): Long = computeTotalBudgetLimit(budgets.filter { it.categoryId != null }, baseCurrency, categories)
+
+    data class SafeToSpend(val netRemainingMinor: Long, val freeAfterBillsMinor: Long, val perDayMinor: Long)
+
+    /**
+     * What is really free: the budgets' remainder less the bills still due this month, shared over the
+     * days left including today (audit B3). Never negative.
+     */
+    fun computeSafeToSpend(limitMinor: Long, spentMinor: Long, upcomingBillsMinor: Long, daysLeftInclToday: Int): SafeToSpend {
+        val net = limitMinor - spentMinor
+        val free = (net - upcomingBillsMinor.coerceAtLeast(0L)).coerceAtLeast(0L)
+        return SafeToSpend(net, free, free / daysLeftInclToday.coerceAtLeast(1))
     }
 
     fun computePortfolio(holdings: List<HoldingEntity>, baseCurrency: String): PortfolioSummary {
@@ -1381,19 +1418,25 @@ object AnalyticsCalculator {
             if (!p.txType.equals("EXPENSE", ignoreCase = true)) continue
             if (p.nextDueAtEpochMs > monthEndEpochMs) continue
             val perOccurrence = abs(FxConverter.convertMinor(p.amountMinor, p.currency, baseCurrency))
-            if (p.nextDueAtEpochMs < monthStartEpochMs) {
-                // Overdue unpaid bill counts once against current month obligation.
+            var due = p.nextDueAtEpochMs
+            var guard = 0
+            if (due < monthStartEpochMs) {
+                // The overdue backlog counts once; occurrences that fall inside this month count on top (audit P5).
                 total += perOccurrence
-            } else {
-                var due = p.nextDueAtEpochMs
-                var guard = 0
-                while (due <= monthEndEpochMs && guard < 32) {
-                    total += perOccurrence
+                while (due < monthStartEpochMs && guard < 1000) {
                     val next = advanceDueDate(due, p.cadence, anchorDayOf(p))
                     if (next <= due) break
                     due = next
                     guard++
                 }
+                guard = 0
+            }
+            while (due in monthStartEpochMs..monthEndEpochMs && guard < 32) {
+                total += perOccurrence
+                val next = advanceDueDate(due, p.cadence, anchorDayOf(p))
+                if (next <= due) break
+                due = next
+                guard++
             }
         }
         return total
