@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.I18n
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -126,7 +127,7 @@ fun StatementImportScreen(vm: LedgerViewModel) {
 
     val accounts by vm.accounts.collectAsState()
     val transactions by vm.allTransactions.collectAsState()
-    var pickedAccount by remember(parsed) { mutableStateOf<String?>(null) }
+    var pickedAccount by rememberSaveable(parsed) { mutableStateOf<String?>(null) }
     val account = accounts.firstOrNull { it.id == pickedAccount }
     var flipped by remember(parsed) { mutableStateOf(setOf<Int>()) }
     // Judged on the direction as shown, so flipping a row refreshes the "already recorded" hint.
@@ -160,7 +161,7 @@ fun StatementImportScreen(vm: LedgerViewModel) {
             item {
                 ScreenHeader(
                     title = tr("Bank statement"),
-                    subtitle = tr("%d entries found", parsed.rows.size),
+                    subtitle = com.ledgerflow.app.domain.entriesFoundText(parsed.rows.size),
                     onNavigate = { vm.cancelStatement() },
                     navigationIcon = Icons.AutoMirrored.Outlined.ArrowBack,
                     navigationLabel = tr("Back"),
@@ -276,7 +277,7 @@ fun StatementImportScreen(vm: LedgerViewModel) {
             }
         }
         PrimaryButton(
-            text = if (account == null) tr("Choose an account") else tr("Import %d entries", chosen.size),
+            text = if (account == null) tr("Choose an account") else com.ledgerflow.app.domain.importEntriesText(chosen.size),
             enabled = account != null && chosen.isNotEmpty() && !current.saving,
             onClick = {
                 val rows = chosen.map { index ->

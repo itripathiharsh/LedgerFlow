@@ -470,6 +470,7 @@ object LedgerWidgetCoordinator {
         views.setInt(R.id.widget_root, "setBackgroundResource", tokens.backgroundRes)
         views.setTextColor(R.id.widget_brand_label, tokens.accentColor)
         views.setViewVisibility(R.id.widget_lock_icon, if (snapshot.isMasked) View.VISIBLE else View.GONE)
+        views.setContentDescription(R.id.widget_lock_icon, tr("Balances hidden"))
         views.setInt(R.id.widget_lock_icon, "setColorFilter", tokens.mutedColor)
 
         views.setInt(R.id.widget_currency_pill, "setBackgroundResource", tokens.chipRes)

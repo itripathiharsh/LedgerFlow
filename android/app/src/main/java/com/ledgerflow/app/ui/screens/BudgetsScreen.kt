@@ -1,5 +1,6 @@
 package com.ledgerflow.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.ui.theme.LedgerThemeColors
@@ -210,10 +211,10 @@ fun BudgetsScreen(
     LaunchedEffect(initialTab) {
         selectedTab = initialTab.coerceIn(0, 2)
     }
-    var showNewBudget by remember { mutableStateOf(false) }
+    var showNewBudget by rememberSaveable { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
-    var showNewPlanned by remember { mutableStateOf(false) }
-    var showGoalEditor by remember { mutableStateOf(false) }
+    var showNewPlanned by rememberSaveable { mutableStateOf(false) }
+    var showGoalEditor by rememberSaveable { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var addFundsTarget by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var goalStatusFilter by remember { mutableStateOf("ACTIVE") }
@@ -937,10 +938,10 @@ fun BudgetsScreen(
     }
 
     if (showNewBudget) {
-        var name by remember { mutableStateOf("") }
-        var amount by remember { mutableStateOf("") }
-        var selectedCatId by remember { mutableStateOf<String?>(null) }
-        var showBudgetCatPicker by remember { mutableStateOf(false) }
+        var name by rememberSaveable { mutableStateOf("") }
+        var amount by rememberSaveable { mutableStateOf("") }
+        var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
+        var showBudgetCatPicker by rememberSaveable { mutableStateOf(false) }
         val parsedLimit = MoneyFormatter.parseDecimalToMinor(amount, baseCurrency) ?: 0L
         // The preview counts exactly as the budget will once it exists.
         val existingCatSpent = remember(transactions, selectedCatId, baseCurrency, monthStart, catMap) {
@@ -1032,15 +1033,15 @@ fun BudgetsScreen(
     }
 
     if (showNewPlanned) {
-        var title by remember { mutableStateOf("") }
-        var amount by remember { mutableStateOf("") }
+        var title by rememberSaveable { mutableStateOf("") }
+        var amount by rememberSaveable { mutableStateOf("") }
         var txType by remember { mutableStateOf("EXPENSE") }
         var cadence by remember { mutableStateOf("MONTHLY") }
         var startMode by remember { mutableStateOf("CYCLE") } // TODAY, PLUS_7D, CYCLE, CUSTOM
-        var customStart by remember { mutableStateOf<Long?>(null) }
-        var showStartPicker by remember { mutableStateOf(false) }
-        var autoPay by remember { mutableStateOf(false) }
-        var showPlannedCatPicker by remember { mutableStateOf(false) }
+        var customStart by rememberSaveable { mutableStateOf<Long?>(null) }
+        var showStartPicker by rememberSaveable { mutableStateOf(false) }
+        var autoPay by rememberSaveable { mutableStateOf(false) }
+        var showPlannedCatPicker by rememberSaveable { mutableStateOf(false) }
         var selectedAccountId by remember(accounts) {
             mutableStateOf(
                 accounts.firstOrNull { !AccountTypeCatalog.isLiability(it.accountType) }?.id
@@ -1305,8 +1306,8 @@ private fun GoalEditorBottomSheet(
     var deadlineMode by remember(existing) {
         mutableStateOf(if (existing?.targetDateEpochMs != null) "KEEP" else "NONE")
     }
-    var customDeadline by remember(existing) { mutableStateOf<Long?>(null) }
-    var showDeadlinePicker by remember { mutableStateOf(false) }
+    var customDeadline by rememberSaveable(existing) { mutableStateOf<Long?>(null) }
+    var showDeadlinePicker by rememberSaveable { mutableStateOf(false) }
     val parsedTarget = MoneyFormatter.parseDecimalToMinor(targetText, baseCurrency) ?: 0L
     val parsedSaved = MoneyFormatter.parseDecimalToMinor(savedText, baseCurrency) ?: 0L
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
@@ -1498,7 +1499,7 @@ private fun AddGoalFundsBottomSheet(
     onConfirm: (amountMinor: Long, accountId: String?, deductFromAccount: Boolean) -> Unit,
 ) {
     val remaining = (goal.targetAmountMinor - goal.savedAmountMinor).coerceAtLeast(0L)
-    var amountText by remember(goal) { mutableStateOf("") }
+    var amountText by rememberSaveable(goal) { mutableStateOf("") }
     var selectedAccountId by remember(goal, accounts) {
         mutableStateOf(goal.linkedAccountId?.takeIf { id -> accounts.any { it.id == id } })
     }

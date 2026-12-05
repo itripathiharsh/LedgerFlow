@@ -43,13 +43,13 @@ class UpdateInstallStatusReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 VaultStore(context).update { it.copy(pendingUpdateRelaunch = false, pendingUpdateVersionName = null) }
-                UpdateEventBus.emit(UpdateInstallEvent.Failed("Update installation cancelled"))
+                UpdateEventBus.emit(UpdateInstallEvent.Failed(tr("Update installation cancelled")))
             }
             else -> {
                 VaultStore(context).update { it.copy(pendingUpdateRelaunch = false, pendingUpdateVersionName = null) }
                 UpdateEventBus.emit(
                     UpdateInstallEvent.Failed(
-                        message.ifBlank { "Update installation failed (status $status)" }
+                        message.ifBlank { tr("Update installation failed (status %s)", status) }
                     )
                 )
             }

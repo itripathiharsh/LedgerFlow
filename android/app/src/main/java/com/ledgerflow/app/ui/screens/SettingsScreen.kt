@@ -83,6 +83,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,7 +138,24 @@ private val themeOptions = listOf(
     Triple(ThemeModes.PREMIUM_DARK, "Premium Black", "True black for OLED screens"),
 )
 
-private val autoLockOptions = listOf(0 to "Immediately", 10 to "After 10 seconds", 60 to "After 1 minute")
+/** Wiping everything needs the word typed, so it cannot happen on two stray taps. */
+internal const val DELETE_EVERYTHING_WORD = "DELETE"
+
+internal fun isDeleteEverythingConfirmed(typed: String): Boolean =
+    typed.trim().equals(DELETE_EVERYTHING_WORD, ignoreCase = true)
+
+private val autoLockOptions = listOf(
+    0 to "Immediately",
+    10 to "After 10 seconds",
+    60 to "After 1 minute",
+    300 to "After 5 minutes",
+)
+
+/** Keeps the chosen clear-data sections across a recreate (the enum names are stored). */
+private fun clearDataSectionsSaver() = androidx.compose.runtime.saveable.Saver<Set<ClearDataSection>, List<String>>(
+    save = { set -> set.map { it.name } },
+    restore = { names -> names.mapNotNull { n -> ClearDataSection.entries.firstOrNull { it.name == n } }.toSet() },
+)
 
 private fun Context.open(intent: Intent, onFailure: () -> Unit) {
     runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { onFailure() }
@@ -174,10 +194,13 @@ fun SettingsScreen(
         onLaunchFailed = { vm.showMessage(it) },
     )
 
-    var showProfileDialog by remember { mutableStateOf(false) }
-    var showCurrencyDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
+    // Dialogs and the clear-data sheet survive a rotation, a language switch and process death.
+    var showProfileDialog by rememberSaveable { mutableStateOf(false) }
+    var showCurrencyDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingCurrency by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     if (showLanguageDialog) {
         val activity = context as? android.app.Activity
         ChoiceDialog(
@@ -192,18 +215,21 @@ fun SettingsScreen(
             onDismiss = { showLanguageDialog = false },
         )
     }
-    var showAutoLockDialog by remember { mutableStateOf(false) }
-    var showPinDialog by remember { mutableStateOf(false) }
+    var showAutoLockDialog by rememberSaveable { mutableStateOf(false) }
+    var showPinDialog by rememberSaveable { mutableStateOf(false) }
     // Turning the lock off (or replacing the PIN) asks for the current PIN or screen lock first.
-    var confirmBeforeLockOff by remember { mutableStateOf(false) }
-    var showAuthDialog by remember { mutableStateOf(false) }
-    var showClearDataSheet by remember { mutableStateOf(false) }
-    var selectedClearSections by remember { mutableStateOf<Set<ClearDataSection>>(emptySet()) }
-    var zeroKeptAccountBalances by remember { mutableStateOf(false) }
-    var deleteFromCloud by remember { mutableStateOf(true) }
-    var showResetConfirm by remember { mutableStateOf(false) }
-    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
-    var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var confirmBeforeLockOff by rememberSaveable { mutableStateOf(false) }
+    var showAuthDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearDataSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedClearSections by rememberSaveable(stateSaver = clearDataSectionsSaver()) {
+        mutableStateOf<Set<ClearDataSection>>(emptySet())
+    }
+    var zeroKeptAccountBalances by rememberSaveable { mutableStateOf(false) }
+    var deleteFromCloud by rememberSaveable { mutableStateOf(true) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+    var deleteConfirmWord by rememberSaveable { mutableStateOf("") }
+    var showDeleteAccountConfirm by rememberSaveable { mutableStateOf(false) }
+    var showNotificationDisclosure by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val supportsOsListener = remember(context) { PayAndTrackCapture.isOsListenerAvailable(context) }
@@ -263,7 +289,7 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 if (signedIn) {
-                    val lastSync = if (vault.lastSyncEpochMs > 0L) fmt.format(Date(vault.lastSyncEpochMs)) else "never"
+                    val lastSync = if (vault.lastSyncEpochMs > 0L) fmt.format(Date(vault.lastSyncEpochMs)) else tr("never")
                     ActionRow(
                         icon = Icons.Outlined.CloudSync,
                         title = if (syncBusy) tr("Syncing…") else tr("Sync now"),
@@ -281,7 +307,8 @@ fun SettingsScreen(
                         icon = Icons.AutoMirrored.Outlined.Logout,
                         title = tr("Sign out"),
                         subtitle = vault.userEmail,
-                        onClick = { vm.signOutSupabase() },
+                        // Changes still waiting to upload stay on the phone, but sync stops: ask first.
+                        onClick = { if (pending > 0) showSignOutConfirm = true else vm.signOutSupabase() },
                     )
                     RowDivider()
                     ActionRow(
@@ -470,7 +497,11 @@ fun SettingsScreen(
                     icon = Icons.Outlined.History,
                     title = tr("Share safety copy"),
                     subtitle = tr("Saved before a restore, an account switch or a delete"),
-                    onClick = { vm.shareSavedBackup { context.startActivity(it) } },
+                    onClick = {
+                        vm.shareSavedBackup { intent ->
+                            context.open(intent) { vm.showMessage(tr("No app found to share the file")) }
+                        }
+                    },
                 )
                 RowDivider()
                 ActionRow(
@@ -536,7 +567,7 @@ fun SettingsScreen(
     }
 
     if (showProfileDialog) {
-        var nameInput by remember(vault.userName) { mutableStateOf(vault.userName) }
+        var nameInput by rememberSaveable(vault.userName) { mutableStateOf(vault.userName) }
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
             title = { Text(tr("Edit Profile Name")) },
@@ -583,8 +614,9 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = active,
                                 onClick = {
-                                    if (!active) vm.setBaseCurrency(code)
                                     showCurrencyDialog = false
+                                    // A different currency changes how everything is totalled, so say what it does first.
+                                    if (!active) pendingCurrency = code
                                 },
                                 label = {
                                     val sym = MoneyFormatter.currencySymbol(code).trim()
@@ -605,6 +637,56 @@ fun SettingsScreen(
         )
     }
 
+    pendingCurrency?.let { code ->
+        AlertDialog(
+            onDismissRequest = { pendingCurrency = null },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Switch to %s?", code), color = SlateInk) },
+            text = {
+                Text(
+                    tr("Totals, budgets and reports will be shown in %s. Your existing records, accounts, budgets and goals keep the currency they were saved in and are converted when added up. Shopping list prices are converted now.", code),
+                    fontSize = 13.sp,
+                    color = MutedSlate,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.setBaseCurrency(code)
+                        pendingCurrency = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                ) { Text(tr("Switch currency")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingCurrency = null }) { Text(tr("Cancel")) } },
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = SurfaceCard,
+            title = { Text(tr("Sign out of cloud sync?"), color = SlateInk) },
+            text = {
+                Text(
+                    tr("Changes not yet uploaded: %s. They stay on this phone, but nothing syncs until you sign in again.", pending),
+                    fontSize = 13.sp,
+                    color = MutedSlate,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        vm.signOutSupabase()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseOutflow),
+                ) { Text(tr("Sign out"), color = OnRose) }
+            },
+            dismissButton = { TextButton(onClick = { showSignOutConfirm = false }) { Text(tr("Cancel")) } },
+        )
+    }
+
     if (confirmBeforeLockOff) {
         val lockActivity = context as? androidx.fragment.app.FragmentActivity
         if (lockActivity != null) {
@@ -622,6 +704,7 @@ fun SettingsScreen(
     }
 
     if (showPinDialog) {
+        // Plain remember on purpose: a PIN must not be written into the saved-instance-state bundle.
         var pin by remember { mutableStateOf("") }
         var pinAgain by remember { mutableStateOf("") }
         val pinsMatch = pin.length >= 4 && pin == pinAgain
@@ -669,38 +752,58 @@ fun SettingsScreen(
     }
 
     if (showAuthDialog) {
-        var email by remember(vault.userEmail) { mutableStateOf(vault.userEmail.orEmpty()) }
+        var email by rememberSaveable(vault.userEmail) { mutableStateOf(vault.userEmail.orEmpty()) }
+        // Plain remember on purpose: a password must not be written into the saved-instance-state bundle.
         var password by remember { mutableStateOf("") }
-        var createAccount by remember { mutableStateOf(false) }
+        var createAccount by rememberSaveable { mutableStateOf(false) }
+        var authError by remember { mutableStateOf<String?>(null) }
+        var authBusy by remember { mutableStateOf(false) }
+        // A sign-in that finished while the screen was being rebuilt leaves nothing to show.
+        LaunchedEffect(signedIn) { if (signedIn) showAuthDialog = false }
 
         AlertDialog(
-            onDismissRequest = { showAuthDialog = false },
+            onDismissRequest = { if (!authBusy) showAuthDialog = false },
             title = { Text(if (createAccount) tr("Create Cloud Sync Account") else tr("Sign In to Cloud Sync")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(tr("Email")) }, singleLine = true)
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it; authError = null },
+                        label = { Text(tr("Email")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    )
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = { password = it; authError = null },
                         label = { Text(tr("Password (min 6 chars)")) },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
                     )
-                    TextButton(onClick = { createAccount = !createAccount }) {
+                    authError?.let { Text(it, fontSize = 12.sp, color = RoseOutflow) }
+                    TextButton(onClick = { createAccount = !createAccount; authError = null }) {
                         Text(if (createAccount) tr("Already have an account? Sign In") else tr("New here? Create account"))
                     }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !authBusy,
                     onClick = {
-                        if (createAccount) vm.signUpSupabase(email, password) else vm.signInSupabase(email, password)
-                        showAuthDialog = false
+                        authBusy = true
+                        authError = null
+                        // The form stays open until the attempt is over, so a typo does not cost the typing.
+                        val done: (String?) -> Unit = { error ->
+                            authBusy = false
+                            if (error == null) showAuthDialog = false else authError = error
+                        }
+                        if (createAccount) vm.signUpSupabase(email, password, done) else vm.signInSupabase(email, password, done)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                ) { Text(if (createAccount) tr("Sign Up") else tr("Sign In")) }
+                ) { Text(if (authBusy) tr("Please wait…") else if (createAccount) tr("Sign Up") else tr("Sign In")) }
             },
-            dismissButton = { TextButton(onClick = { showAuthDialog = false }) { Text(tr("Cancel")) } },
+            dismissButton = { TextButton(enabled = !authBusy, onClick = { showAuthDialog = false }) { Text(tr("Cancel")) } },
         )
     }
 
@@ -783,8 +886,9 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            selectedClearSections = if (allSelected) emptySet() else allSections.toSet()
+                        // One control per row for TalkBack: the row toggles, the checkbox only shows the state.
+                        .toggleable(value = allSelected, role = Role.Checkbox) { checked ->
+                            selectedClearSections = if (checked) allSections.toSet() else emptySet()
                         },
                 ) {
                     Row(
@@ -795,9 +899,7 @@ fun SettingsScreen(
                     ) {
                         Checkbox(
                             checked = allSelected,
-                            onCheckedChange = { checked ->
-                                selectedClearSections = if (checked) allSections.toSet() else emptySet()
-                            },
+                            onCheckedChange = null,
                             colors = CheckboxDefaults.colors(
                                 checkedColor = RoseOutflow,
                                 uncheckedColor = MutedSlate,
@@ -813,8 +915,8 @@ fun SettingsScreen(
                                 color = SlateInk,
                             )
                             Text(
-                                text = tr("Wipes all 11 data sections cleanly & disconnects cloud sync"),
-                                fontSize = 11.sp,
+                                text = tr("Wipes all %d data sections cleanly & disconnects cloud sync", allSections.size),
+                                fontSize = 12.sp,
                                 color = MutedSlate,
                             )
                         }
@@ -842,11 +944,11 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selectedClearSections = if (checked) {
-                                        selectedClearSections - section
-                                    } else {
+                                .toggleable(value = checked, role = Role.Checkbox) { isChecked ->
+                                    selectedClearSections = if (isChecked) {
                                         ClearDataSection.withRequired(selectedClearSections + section)
+                                    } else {
+                                        selectedClearSections - section
                                     }
                                 },
                         ) {
@@ -858,13 +960,7 @@ fun SettingsScreen(
                             ) {
                                 Checkbox(
                                     checked = checked,
-                                    onCheckedChange = { isChecked ->
-                                        selectedClearSections = if (isChecked) {
-                                            ClearDataSection.withRequired(selectedClearSections + section)
-                                        } else {
-                                            selectedClearSections - section
-                                        }
-                                    },
+                                    onCheckedChange = null,
                                     colors = CheckboxDefaults.colors(
                                         checkedColor = RoseOutflow,
                                         uncheckedColor = MutedSlate,
@@ -881,9 +977,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         text = tr(section.subtitle),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = MutedSlate,
-                                        maxLines = 2,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -909,7 +1005,7 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .padding(start = 18.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { zeroKeptAccountBalances = !zeroKeptAccountBalances },
+                                    .toggleable(value = zeroKeptAccountBalances, role = Role.Checkbox) { zeroKeptAccountBalances = it },
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -919,7 +1015,7 @@ fun SettingsScreen(
                                 ) {
                                     Checkbox(
                                         checked = zeroKeptAccountBalances,
-                                        onCheckedChange = { zeroKeptAccountBalances = it },
+                                        onCheckedChange = null,
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = EmeraldPrimary,
                                             uncheckedColor = MutedSlate,
@@ -935,8 +1031,8 @@ fun SettingsScreen(
                                             color = SlateInk,
                                         )
                                         Text(
-                                            text = tr("Unchecked reverses cleared transaction amounts while preserving manual opening balances"),
-                                            fontSize = 10.sp,
+                                            text = tr("Checked: every kept account goes to zero. Unchecked: only the cleared transactions are reversed and manual opening balances stay."),
+                                            fontSize = 12.sp,
                                             color = MutedSlate,
                                         )
                                     }
@@ -952,15 +1048,18 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         onClick = { showClearDataSheet = false },
-                        modifier = Modifier.weight(1f).height(46.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(tr("Cancel"), color = SlateInk, fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         enabled = selectedClearSections.isNotEmpty(),
-                        onClick = { showResetConfirm = true },
-                        modifier = Modifier.weight(1f).height(46.dp),
+                        onClick = {
+                            deleteConfirmWord = ""
+                            showResetConfirm = true
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RoseOutflow,
@@ -972,7 +1071,7 @@ fun SettingsScreen(
                         Text(
                             text = if (allSelected) tr("Delete Everything") else tr("Clear Selected (%s)", selectedClearSections.size),
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                         )
                     }
                 }
@@ -1022,21 +1121,37 @@ fun SettingsScreen(
             },
             text = {
                 val linked = !vault.userId.isNullOrBlank() || !vault.lastCloudUserId.isNullOrBlank()
-                val summary = if (allSelected) {
-                    tr("This clears all 11 data sections and signs this device out, so your ledger starts at zero balance (%s).", MoneyFormatter.formatMinor(0L, vault.baseCurrency))
-                } else {
-                    tr("The following sections will be permanently removed from this device") +
-                        (if (linked) tr(" and from your cloud copy") else "") + ":\n\n" +
-                        selectedClearSections.joinToString("\n") { "• ${tr(it.title)}" }
+                val sectionList = selectedClearSections.joinToString("\n") { "• ${tr(it.title)}" }
+                val summary = when {
+                    allSelected -> tr(
+                        "This clears all %d data sections and signs this device out, so your ledger starts at zero balance (%s). No safety copy is kept.",
+                        ClearDataSection.entries.size,
+                        MoneyFormatter.formatMinor(0L, vault.baseCurrency),
+                    )
+                    linked -> tr("The following sections will be permanently removed from this device and from your cloud copy:\n\n%s", sectionList)
+                    else -> tr("The following sections will be permanently removed from this device:\n\n%s", sectionList)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(summary, fontSize = 13.sp, color = MutedSlate)
+                    if (allSelected) {
+                        // Everything goes and no safety copy is kept, so the way to keep one is to export it first.
+                        OutlinedButton(onClick = { export(asCsv = false) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr("Back up first"), color = SlateInk)
+                        }
+                        OutlinedTextField(
+                            value = deleteConfirmWord,
+                            onValueChange = { deleteConfirmWord = it },
+                            label = { Text(tr("Type DELETE to confirm")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (allSelected && linked) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { deleteFromCloud = !deleteFromCloud },
+                            modifier = Modifier.fillMaxWidth().toggleable(value = deleteFromCloud, role = Role.Checkbox) { deleteFromCloud = it },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = deleteFromCloud, onCheckedChange = { deleteFromCloud = it })
+                            Checkbox(checked = deleteFromCloud, onCheckedChange = null)
                             Column {
                                 Text(tr("Also delete my cloud copy"), fontSize = 13.sp, color = SlateInk, fontWeight = FontWeight.SemiBold)
                                 Text(
@@ -1051,6 +1166,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !allSelected || isDeleteEverythingConfirmed(deleteConfirmWord),
                     onClick = {
                         vm.clearSelectedData(
                             sections = selectedClearSections,

@@ -1,5 +1,6 @@
 package com.ledgerflow.app.domain
 
+import com.ledgerflow.app.i18n.tr
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.net.URI
@@ -97,13 +98,13 @@ object AppUpdatePolicy {
             return EligibilityResult.UpToDate("Already on latest version ($installedVersionCode)")
         }
         if (manifest.versionName.isBlank()) {
-            return EligibilityResult.Rejected("Missing release version name")
+            return EligibilityResult.Rejected(tr("Missing release version name"))
         }
         if (!isAllowedUpdateUrl(manifest.apkUrl, allowCleartextLocal)) {
-            return EligibilityResult.Rejected("Update download URL must use HTTPS")
+            return EligibilityResult.Rejected(tr("Update download URL must use HTTPS"))
         }
         if (!isValidSha256Hex(manifest.sha256)) {
-            return EligibilityResult.Rejected("Release manifest missing valid SHA-256 checksum")
+            return EligibilityResult.Rejected(tr("Release manifest missing valid SHA-256 checksum"))
         }
         val trusted = trustedCertSet(installedCertDigests, pinnedExpectedCertHex)
         // A build signed with another key (a self-built APK, say) could never install the official update:
@@ -116,10 +117,10 @@ object AppUpdatePolicy {
         val normalizedManifestCert = normalizeHex(manifest.signingCertSha256)
         if (normalizedManifestCert.isNotEmpty()) {
             if (!isValidSha256Hex(normalizedManifestCert)) {
-                return EligibilityResult.Rejected("Manifest signing certificate digest is malformed")
+                return EligibilityResult.Rejected(tr("Manifest signing certificate digest is malformed"))
             }
             if (trusted.isNotEmpty() && normalizedManifestCert !in trusted) {
-                return EligibilityResult.Rejected("This update was not signed with LedgerFlow's official release key, so it was not used.")
+                return EligibilityResult.Rejected(tr("This update was not signed with LedgerFlow's official release key, so it was not used."))
             }
         }
         if (!ignoreDismissed && !isRequired(manifest, installedVersionCode) && manifest.versionCode <= dismissedVersionCode) {
@@ -179,7 +180,7 @@ object AppUpdatePolicy {
         }
         val cleanArchiveCerts = archiveCertDigests.map(::normalizeHex).filter(::isValidSha256Hex).toSet()
         if (cleanArchiveCerts.isEmpty()) {
-            return ArchiveTrustResult.Rejected("Downloaded APK carries no readable signing certificate")
+            return ArchiveTrustResult.Rejected(tr("Downloaded APK carries no readable signing certificate"))
         }
         val trustedInstalled = trustedCertSet(installedCertDigests, pinnedExpectedCertHex)
         if (trustedInstalled.isEmpty()) {
@@ -192,11 +193,11 @@ object AppUpdatePolicy {
             )
         }
         if (!cleanArchiveCerts.all { it in trustedInstalled }) {
-            return ArchiveTrustResult.Rejected("APK signature does not match installed app signing key")
+            return ArchiveTrustResult.Rejected(tr("APK signature does not match installed app signing key"))
         }
         val manifestCert = normalizeHex(manifest.signingCertSha256)
         if (manifestCert.isNotEmpty() && manifestCert !in cleanArchiveCerts) {
-            return ArchiveTrustResult.Rejected("APK signature does not match manifest certificate digest")
+            return ArchiveTrustResult.Rejected(tr("APK signature does not match manifest certificate digest"))
         }
         return ArchiveTrustResult.Trusted
     }

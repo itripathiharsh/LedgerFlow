@@ -2,6 +2,7 @@ package com.ledgerflow.app.ui
 
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.data.local.ReminderEntity
+import com.ledgerflow.app.domain.isValidEmail
 import com.ledgerflow.app.domain.AppUpdatePolicy
 import com.ledgerflow.app.domain.CategorySuggester
 import com.ledgerflow.app.domain.DueDates
@@ -722,7 +723,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val wantsAccount = cleanEmail.isNotEmpty() || password.isNotEmpty()
-        if (wantsAccount && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(cleanEmail)) {
+        if (wantsAccount && !com.ledgerflow.app.domain.isValidEmail(cleanEmail)) {
             _statusMessage.value = tr("Enter a valid email address")
             return
         }
@@ -3159,47 +3160,40 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onShareIntent(Intent.createChooser(intent, tr("Share saved backup")))
     }
 
-    fun signInSupabase(email: String, password: String) {
-        if (email.isBlank() || password.length < 6) {
-            _statusMessage.value = tr("Enter email and 6+ character password")
-            return
-        }
-        viewModelScope.launch {
-            if (!isOnline.value) {
-                _statusMessage.value = tr("Internet required for cloud sign-in (local mode still works offline)")
-                return@launch
-            }
-            _syncInProgress.value = true
-            val res = remote.signIn(email.trim(), password)
-            _syncInProgress.value = false
-            if (res.success && !res.accessToken.isNullOrBlank()) {
-                _vaultState.value = vault.update {
-                    it.copy(
-                        userId = res.userId,
-                        userEmail = res.email ?: email.trim(),
-                        accessToken = res.accessToken,
-                        refreshToken = res.refreshToken,
-                    )
-                }
-                syncNow()
-            } else {
-                _statusMessage.value = res.message ?: tr("Sign-in failed")
-            }
-        }
+    /**
+     * Signs in to cloud sync. With [onResult] the outcome goes back to the caller (null on success, otherwise the
+     * reason) so a sign-in form can stay open and show it; without, a failure is shown as a message.
+     */
+    fun signInSupabase(email: String, password: String, onResult: ((String?) -> Unit)? = null) {
+        authenticate(email, password, signUp = false, onResult = onResult)
     }
 
-    fun signUpSupabase(email: String, password: String) {
-        if (email.isBlank() || password.length < 6) {
-            _statusMessage.value = tr("Enter email and 6+ character password")
+    fun signUpSupabase(email: String, password: String, onResult: ((String?) -> Unit)? = null) {
+        authenticate(email, password, signUp = true, onResult = onResult)
+    }
+
+    private fun authenticate(email: String, password: String, signUp: Boolean, onResult: ((String?) -> Unit)?) {
+        fun fail(reason: String) {
+            if (onResult != null) onResult(reason) else _statusMessage.value = reason
+        }
+        if (!isValidEmail(email)) {
+            fail(tr("Enter a valid email address"))
+            return
+        }
+        if (password.length < 6) {
+            fail(tr("Password must be at least 6 characters"))
             return
         }
         viewModelScope.launch {
             if (!isOnline.value) {
-                _statusMessage.value = tr("Internet required to register cloud account")
+                fail(
+                    if (signUp) tr("Internet required to register cloud account")
+                    else tr("Internet required for cloud sign-in (local mode still works offline)"),
+                )
                 return@launch
             }
             _syncInProgress.value = true
-            val res = remote.signUp(email.trim(), password)
+            val res = if (signUp) remote.signUp(email.trim(), password) else remote.signIn(email.trim(), password)
             _syncInProgress.value = false
             if (res.success && !res.accessToken.isNullOrBlank()) {
                 _vaultState.value = vault.update {
@@ -3210,9 +3204,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         refreshToken = res.refreshToken,
                     )
                 }
+                onResult?.invoke(null)
                 syncNow()
             } else {
-                _statusMessage.value = res.message ?: tr("Sign-up failed")
+                fail(res.message ?: if (signUp) tr("Sign-up failed") else tr("Sign-in failed"))
             }
         }
     }
@@ -3222,7 +3217,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _vaultState.value = vault.clearAuth()
         // Also end the session on the server, so a copied refresh token stops working. Best effort.
         if (!token.isNullOrBlank()) viewModelScope.launch { repo.endServerSession(token) }
-        _statusMessage.value = tr("Signed out of cloud sync (local Room data preserved)")
+        _statusMessage.value = tr("Signed out of cloud sync. Your data stays on this phone.")
     }
 
     /** Deletes the cloud account and every cloud row; the data on this phone stays. */

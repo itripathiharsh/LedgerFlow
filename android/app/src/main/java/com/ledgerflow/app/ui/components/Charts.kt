@@ -303,7 +303,7 @@ fun SpendHeatmapCard(
                     text = if (mode == 0) {
                         tr("%s • %s with spending", monthlyData.monthLabel, countOf(activeDays, "day"))
                     } else {
-                        tr("Last %s weeks • %s with spending", rollingData.weekCount, countOf(activeDays, "day"))
+                        com.ledgerflow.app.domain.lastWeeksSpendingText(rollingData.weekCount, activeDays)
                     },
                     fontSize = 12.sp,
                     color = MutedSlate,

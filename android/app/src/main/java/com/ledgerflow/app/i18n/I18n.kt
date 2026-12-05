@@ -64,7 +64,12 @@ object I18n {
             String.format(Locale.US, pattern, *args)
         } catch (_: IllegalFormatException) {
             // A faulty translation must never break a screen.
-            String.format(Locale.US, english, *args)
+            // Even the English pattern can be unusable (a stray "%"), and then the raw text is shown.
+            try {
+                String.format(Locale.US, english, *args)
+            } catch (_: IllegalFormatException) {
+                english
+            }
         }
     }
 }

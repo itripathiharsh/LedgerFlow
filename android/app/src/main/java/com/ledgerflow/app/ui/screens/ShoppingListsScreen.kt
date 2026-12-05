@@ -145,15 +145,15 @@ fun ShoppingListsScreen(
     val catMap = remember(allCategoriesLookup) { allCategoriesLookup.associateBy { it.id } }
 
     var activeListId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNewListSheet by remember { mutableStateOf(false) }
-    var showAddItemSheet by remember { mutableStateOf(false) }
+    var showNewListSheet by rememberSaveable { mutableStateOf(false) }
+    var showAddItemSheet by rememberSaveable { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
-    var convertScopeCheckedOnly by remember { mutableStateOf(true) }
-    var showConvertSheet by remember { mutableStateOf(false) }
-    var checkedExpanded by remember { mutableStateOf(true) }
+    var convertScopeCheckedOnly by rememberSaveable { mutableStateOf(true) }
+    var showConvertSheet by rememberSaveable { mutableStateOf(false) }
+    var checkedExpanded by rememberSaveable { mutableStateOf(true) }
     var listPendingDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
-    var showClearChecklistConfirm by remember { mutableStateOf(false) }
-    var showClearDoneConfirm by remember { mutableStateOf(false) }
+    var showClearChecklistConfirm by rememberSaveable { mutableStateOf(false) }
+    var showClearDoneConfirm by rememberSaveable { mutableStateOf(false) }
 
     val activeList = remember(lists, activeListId) {
         lists.firstOrNull { it.id == activeListId }
@@ -956,14 +956,14 @@ private fun NewShoppingListBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val expenseCats = remember(categories) { categories.filter { it.kind == "EXPENSE" } }
-    var title by remember { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
     // The user's own pick (or "none") survives category refreshes; the default only applies until then.
     var pickedCategory by remember { mutableStateOf<Pair<Boolean, String?>>(false to null) }
     val selectedCategoryId = if (pickedCategory.first) pickedCategory.second else {
         expenseCats.firstOrNull { it.name.contains("Groceries", ignoreCase = true) }?.id
             ?: expenseCats.firstOrNull()?.id
     }
-    var showCatPicker by remember { mutableStateOf(false) }
+    var showCatPicker by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1076,7 +1076,7 @@ private fun ShoppingItemEditorBottomSheet(
         val seed = initialParsed?.third.orEmpty()
         mutableStateOf(if (editingItem != null && editingItem.estimatedPriceMinor > 0L) seed else "")
     }
-    var showUnitSheet by remember { mutableStateOf(false) }
+    var showUnitSheet by rememberSaveable { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
     val (parsedQty, qtyError) = remember(qtyText) { ShoppingUnitCatalog.validateQuantityInput(qtyText) }
@@ -1411,17 +1411,17 @@ private fun ConvertShoppingExpenseBottomSheet(
     val payableAccounts = remember(accounts) {
         accounts.filter { !AccountTypeCatalog.isLiability(it.accountType) }.ifEmpty { accounts }
     }
-    var pickedAccountId by remember(list.id) { mutableStateOf<String?>(null) }
+    var pickedAccountId by rememberSaveable(list.id) { mutableStateOf<String?>(null) }
     // Default pay-from: first everyday account in the checklist currency, else the first one.
     val selectedAccountId = accounts.firstOrNull { it.id == pickedAccountId }?.id
         ?: payableAccounts.firstOrNull { it.currency.equals(baseCurrency, ignoreCase = true) }?.id
         ?: payableAccounts.firstOrNull()?.id
     // The list default may point at a category deleted since; never pre-select (or save to) a removed one.
-    var pickedCategoryId by remember(list.id) { mutableStateOf<String?>(null) }
+    var pickedCategoryId by rememberSaveable(list.id) { mutableStateOf<String?>(null) }
     val selectedCategoryId = pickedCategoryId?.takeIf { id -> expenseCats.any { it.id == id } }
         ?: list.defaultCategoryId?.takeIf { id -> expenseCats.any { it.id == id } }
         ?: expenseCats.firstOrNull()?.id
-    var showCatPicker by remember { mutableStateOf(false) }
+    var showCatPicker by rememberSaveable { mutableStateOf(false) }
     var duplicateDetected by remember { mutableStateOf(false) }
 
     val parsedTotal = MoneyFormatter.parseDecimalToMinor(totalText, baseCurrency) ?: 0L

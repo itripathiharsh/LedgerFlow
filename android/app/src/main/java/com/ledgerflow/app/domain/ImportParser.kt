@@ -1,5 +1,6 @@
 package com.ledgerflow.app.domain
 
+import com.ledgerflow.app.i18n.tr
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -80,14 +81,14 @@ object ImportParser {
     private val maxSafeAmountMinor = Long.MAX_VALUE / 2L
 
     fun detectBinaryFormatMessage(bytes: ByteArray): String? {
-        if (bytes.isEmpty()) return "Selected file is empty."
+        if (bytes.isEmpty()) return tr("Selected file is empty.")
         if (bytes.size >= 4 &&
             bytes[0] == 0x25.toByte() &&
             bytes[1] == 0x50.toByte() &&
             bytes[2] == 0x44.toByte() &&
             bytes[3] == 0x46.toByte()
         ) {
-            return "PDF files cannot be imported directly. Export your transactions as CSV or JSON from the other app."
+            return tr("PDF files cannot be imported directly. Export your transactions as CSV or JSON from the other app.")
         }
         if (bytes.size >= 4 &&
             bytes[0] == 0x50.toByte() &&
@@ -95,7 +96,7 @@ object ImportParser {
             bytes[2] == 0x03.toByte() &&
             bytes[3] == 0x04.toByte()
         ) {
-            return "Excel (.xlsx) or ZIP files cannot be read directly. Save or export as CSV or JSON instead."
+            return tr("Excel (.xlsx) or ZIP files cannot be read directly. Save or export as CSV or JSON instead.")
         }
         if (bytes.size >= 4 &&
             bytes[0] == 0xD0.toByte() &&
@@ -103,7 +104,7 @@ object ImportParser {
             bytes[2] == 0x11.toByte() &&
             bytes[3] == 0xE0.toByte()
         ) {
-            return "Legacy .xls files cannot be read directly. Export as CSV or JSON instead."
+            return tr("Legacy .xls files cannot be read directly. Export as CSV or JSON instead.")
         }
         val hasUtf16Bom = bytes.size >= 2 && (
             (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
@@ -119,7 +120,7 @@ object ImportParser {
                 }
             }
             if (controlCount * 100 / sampleLen > 15) {
-                return "Unsupported binary file format. Choose a CSV, TSV, or JSON transaction export."
+                return tr("Unsupported binary file format. Choose a CSV, TSV, or JSON transaction export.")
             }
         }
         return null
@@ -145,7 +146,7 @@ object ImportParser {
     ): ParsedImportResult {
         val cleanCur = normalizeCurrencyCode(defaultCurrency) ?: "USD"
         val trimmed = text.removePrefix("\uFEFF").trim()
-        if (trimmed.isEmpty()) return ParsedImportResult.Error("Selected file is empty.")
+        if (trimmed.isEmpty()) return ParsedImportResult.Error(tr("Selected file is empty."))
 
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
             return parseGenericJson(trimmed, cleanCur, nowMs)
@@ -156,7 +157,7 @@ object ImportParser {
             .map { row -> row.map(CsvSafety::unescape) }
             .filter { row -> row.any { it.isNotBlank() } }
         if (rows.size < 2) {
-            return ParsedImportResult.Error("File does not contain enough rows to import.")
+            return ParsedImportResult.Error(tr("File does not contain enough rows to import."))
         }
 
         val headerResult = locateHeaderRow(rows)
@@ -242,7 +243,7 @@ object ImportParser {
         nowMs: Long,
     ): ParsedImportResult {
         val root = runCatching { lenientJson.parseToJsonElement(trimmed) }.getOrNull()
-            ?: return ParsedImportResult.Error("Invalid JSON file format.")
+            ?: return ParsedImportResult.Error(tr("Invalid JSON file format."))
 
         val array: JsonArray? = when (root) {
             is JsonArray -> root
@@ -255,7 +256,7 @@ object ImportParser {
         }
 
         if (array == null || array.isEmpty()) {
-            return ParsedImportResult.Error("No transaction list found inside JSON file.")
+            return ParsedImportResult.Error(tr("No transaction list found inside JSON file."))
         }
 
         val drafts = mutableListOf<ImportedTxDraft>()

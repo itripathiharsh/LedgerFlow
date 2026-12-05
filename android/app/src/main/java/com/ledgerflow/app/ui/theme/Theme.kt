@@ -109,7 +109,7 @@ val LightLedgerPalette = LedgerPalette(
     amberSoft = Color(0xFFFFFBEB),
     indigoSoft = Color(0xFFEEF2FF),
     indigoStrong = Color(0xFF4338CA),
-    outflowBar = Color(0xFFCBD5E1),
+    outflowBar = Color(0xFF8190A6),
     calcOpContainer = Color(0xFFE0E7FF),
     heatmapLevels = listOf(
         Color(0xFFF1F5F9),
