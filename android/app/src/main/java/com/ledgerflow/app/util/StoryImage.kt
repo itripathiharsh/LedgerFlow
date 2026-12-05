@@ -13,6 +13,10 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.core.content.FileProvider
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.Story
@@ -37,46 +41,83 @@ object StoryImage {
                 shader = LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(), from.toInt(), to.toInt(), Shader.TileMode.CLAMP)
             },
         )
-        var top = 420f
-        fun write(text: String, size: Float, bold: Boolean = false, alpha: Int = 255, gap: Float = 48f) {
+        val width = (WIDTH - 2 * MARGIN).toInt()
+        class Block(val layout: StaticLayout, val gap: Float)
+        fun block(text: String, size: Float, bold: Boolean = false, alpha: Int = 255, gap: Float = 48f, maxLines: Int = 6): Block {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 this.alpha = alpha
                 textSize = size
                 typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
-            val width = (WIDTH - 2 * MARGIN).toInt()
             val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                // A very long headline or explanation is cut with "…" rather than running into the footer.
+                .setMaxLines(maxLines)
+                .setEllipsize(TextUtils.TruncateAt.END)
                 .build()
-            canvas.save()
-            canvas.translate(MARGIN, top)
-            layout.draw(canvas)
-            canvas.restore()
-            top += layout.height + gap
+            return Block(layout, gap)
         }
-        write(story.emoji, 180f, gap = 70f)
-        write(story.headline, 84f, bold = true, gap = 70f)
+        val blocks = mutableListOf(
+            block(story.emoji, 180f, gap = 70f, maxLines = 1),
+            block(story.headline, 84f, bold = true, gap = 70f, maxLines = 4),
+        )
         story.figureMinor?.let {
-            write(MoneyFormatter.formatMinor(it, currency, masked = !showAmounts), 112f, bold = true)
+            blocks += block(MoneyFormatter.formatMinor(it, currency, masked = !showAmounts), 112f, bold = true, maxLines = 1)
         }
         // A budget or goal name is the user's own words, so it is shared only along with the figures.
         if (showAmounts && (story.kind == StoryKind.BUDGET || story.kind == StoryKind.GOAL)) {
-            write(story.name, 56f, alpha = 220)
+            blocks += block(story.name, 56f, alpha = 220, maxLines = 2)
         }
-        write(story.explanation, 46f, alpha = 210)
-        top = HEIGHT - 250f
-        write("LedgerFlow", 56f, bold = true, gap = 12f)
-        write(tr("What will your money do next?"), 40f, alpha = 200)
+        blocks += block(story.explanation, 46f, alpha = 210, maxLines = 5)
+        var top = contentTop(blocks.map { it.layout.height + it.gap }.sum())
+        blocks.forEach {
+            canvas.save()
+            canvas.translate(MARGIN, top)
+            it.layout.draw(canvas)
+            canvas.restore()
+            top += it.layout.height + it.gap
+        }
+        val footer = listOf(
+            block("LedgerFlow", 56f, bold = true, gap = 12f, maxLines = 1),
+            block(tr("What will your money do next?"), 40f, alpha = 200, maxLines = 2),
+        )
+        top = FOOTER_TOP
+        footer.forEach {
+            canvas.save()
+            canvas.translate(MARGIN, top)
+            it.layout.draw(canvas)
+            canvas.restore()
+            top += it.layout.height + it.gap
+        }
         return bitmap
     }
 
-    fun share(context: Context, story: Story, currency: String, showAmounts: Boolean): Boolean = runCatching {
-        ExportCache.purge(context)
-        val file = File(ExportCache.directory(context), "ledgerflow-forecast.png")
-        val bitmap = draw(story, currency, showAmounts)
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+    private const val PREFERRED_TOP = 420f
+    private const val FOOTER_TOP = HEIGHT - 250f
+    private const val MIN_TOP = 120f
+    private const val BREATHING_ROOM = 40f
+
+    /**
+     * Where the card text starts: the usual spot, or higher when [contentHeight] would otherwise
+     * run down into the footer.
+     */
+    internal fun contentTop(contentHeight: Float): Float =
+        (FOOTER_TOP - BREATHING_ROOM - contentHeight).coerceIn(MIN_TOP, PREFERRED_TOP)
+
+    /** Draws and saves the picture off the main thread, then opens the share sheet. */
+    suspend fun share(context: Context, story: Story, currency: String, showAmounts: Boolean): Boolean = try {
+        val file = withContext(Dispatchers.IO) {
+            ExportCache.purge(context)
+            val target = File(ExportCache.directory(context), "ledgerflow-forecast.png")
+            val bitmap = draw(story, currency, showAmounts)
+            try {
+                target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } finally {
+                bitmap.recycle()
+            }
+            target
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
@@ -88,5 +129,9 @@ object StoryImage {
             Intent.createChooser(send, tr("Share forecast")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         true
-    }.getOrDefault(false)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 }

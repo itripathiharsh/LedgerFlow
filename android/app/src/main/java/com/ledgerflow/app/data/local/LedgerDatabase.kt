@@ -614,10 +614,23 @@ abstract class LedgerDatabase : RoomDatabase() {
         val updated = if (item.repeat == ReminderEntity.REPEAT_NONE) {
             item.copy(completedAtEpochMs = nowMs, updatedAtEpochMs = nowMs)
         } else {
-            item.copy(
-                dueAtEpochMs = AnalyticsCalculator.advanceDueDate(item.dueAtEpochMs, item.repeat, item.anchorDay),
-                updatedAtEpochMs = nowMs,
-            )
+            // Move on to the next date that is still ahead: a monthly premium three months late goes to
+            // the coming month, not to a date that is itself already overdue.
+            val startOfToday = java.util.Calendar.getInstance().apply {
+                timeInMillis = nowMs
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            var next = AnalyticsCalculator.advanceDueDate(item.dueAtEpochMs, item.repeat, item.anchorDay)
+            var steps = 0
+            while (next < startOfToday && steps++ < 5_000) {
+                val further = AnalyticsCalculator.advanceDueDate(next, item.repeat, item.anchorDay)
+                if (further <= next) break
+                next = further
+            }
+            item.copy(dueAtEpochMs = next, updatedAtEpochMs = nowMs)
         }
         reminderDao().upsert(updated)
         true

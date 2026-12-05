@@ -167,7 +167,7 @@ class ForecastTest {
     @Test
     fun aDateWithoutAnAmountStillMakesTheWeekBusy() {
         val reminder = ReminderEntity(
-            id = "r", title = "Insurance", dueAtEpochMs = ms(today.plusDays(7)), createdAtEpochMs = now,
+            id = "r", title = "Insurance", dueAtEpochMs = ms(today.plusDays(6)), createdAtEpochMs = now,
             updatedAtEpochMs = now,
         )
         val coming = Stories.build(forecast(reminders = listOf(reminder)), NudgeVoice.PLAIN)

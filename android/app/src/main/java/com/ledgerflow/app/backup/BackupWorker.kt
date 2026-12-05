@@ -18,6 +18,7 @@ import com.ledgerflow.app.domain.Moment
 import com.ledgerflow.app.domain.NudgeChannel
 import com.ledgerflow.app.domain.PlannedNudge
 import com.ledgerflow.app.notify.Notifier
+import com.ledgerflow.app.notify.NudgeData
 import com.ledgerflow.app.security.VaultStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,11 +79,11 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private suspend fun tellUser(app: LedgerFlowApplication) {
         val vault = VaultStore(app).read()
         if (!vault.nudgesEnabled) return
-        val key = "backup_failed:${LocalDate.now().toEpochDay()}"
+        val key = "${NudgeData.BACKUP_ALERT_KEY_PREFIX}${LocalDate.now().toEpochDay()}"
         val log = app.database.nudgeLogDao()
         if (key in log.allKeys()) return
         val shown = Notifier.post(
-            app, PlannedNudge(key, Moment.BACKUP_FAILED, NudgeChannel.DUES, "backup", 0), vault,
+            app, PlannedNudge(key, Moment.BACKUP_FAILED, NudgeChannel.SYSTEM, "backup", 0), vault,
         )
         if (shown) log.add(NudgeLogEntity(key, System.currentTimeMillis()))
     }

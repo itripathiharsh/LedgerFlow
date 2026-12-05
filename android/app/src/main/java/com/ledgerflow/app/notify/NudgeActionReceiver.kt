@@ -9,6 +9,8 @@ import com.ledgerflow.app.domain.PossibleDuplicates
 import com.ledgerflow.app.security.VaultStore
 import com.ledgerflow.app.widget.LedgerWidgetCoordinator
 import com.ledgerflow.app.work.SyncWorker
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,9 +36,22 @@ class NudgeActionReceiver : BroadcastReceiver() {
                     SyncWorker.enqueueWhenOnline(app)
                     LedgerWidgetCoordinator.requestRefresh(app)
                 } else {
-                    // Already handled, or changed since the notification was shown.
-                    Notifier.cancel(app, id)
+                    val stillWaiting = db.transactionDao().getById(transactionId)
+                        ?.let { it.deletedAtEpochMs == null && it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW } == true
+                    if (stillWaiting) {
+                        // Nothing was saved (category gone, possible duplicate...): say so, and keep a way in.
+                        Notifier.needsReview(app, id)
+                    } else {
+                        // Already handled elsewhere: nothing left to do.
+                        Notifier.cancel(app, id)
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                // A locked or failing database must not take the app down from a notification button;
+                // the notification stays, and the record is still waiting in the app.
+                Log.w("NudgeActionReceiver", "One-tap confirm failed", error)
             } finally {
                 pending?.finish()
             }

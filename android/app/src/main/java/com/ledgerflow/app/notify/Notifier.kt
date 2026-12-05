@@ -57,6 +57,16 @@ object Notifier {
 
     private fun channelId(channel: NudgeChannel) = "ledger_${channel.name.lowercase()}"
 
+    /** True when the user switched this channel off in Android's settings (a muted channel shows nothing). */
+    fun isChannelMuted(context: Context, channel: NudgeChannel): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        val importance = manager.getNotificationChannel(channelId(channel))?.importance ?: return false
+        return importance == NotificationManager.IMPORTANCE_NONE
+    }
+
+    fun mutedChannels(context: Context): Set<NudgeChannel> =
+        NudgeChannel.entries.filterTo(HashSet()) { isChannelMuted(context, it) }
+
     /** Channel for "update ready" and "updated" messages from the in-app updater. */
     const val UPDATES_CHANNEL_ID = "ledgerflow_updates"
 
@@ -76,6 +86,7 @@ object Notifier {
             Triple(NudgeChannel.BUDGETS, "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT),
             Triple(NudgeChannel.CAPTURED, "Detected payments", NotificationManager.IMPORTANCE_DEFAULT),
             Triple(NudgeChannel.DIGEST, "Weekly summary and nudges", NotificationManager.IMPORTANCE_LOW),
+            Triple(NudgeChannel.SYSTEM, "Backup and app alerts", NotificationManager.IMPORTANCE_DEFAULT),
         ).forEach { (channel, name, importance) ->
             manager.createNotificationChannel(NotificationChannel(channelId(channel), tr(name), importance))
         }
@@ -121,8 +132,9 @@ object Notifier {
             )
     }
 
-    private fun show(context: Context, id: Int, builder: NotificationCompat.Builder): Boolean {
-        if (!canPost(context)) return false
+    private fun show(context: Context, id: Int, channel: NudgeChannel, builder: NotificationCompat.Builder): Boolean {
+        // A channel the user muted would swallow the notification yet look like success.
+        if (!canPost(context) || isChannelMuted(context, channel)) return false
         return try {
             NotificationManagerCompat.from(context).notify(id, builder.build())
             true
@@ -145,7 +157,10 @@ object Notifier {
             mapOf(
                 "name" to nudge.name,
                 "amount" to money(nudge.amountMinor),
-                "left" to money(nudge.leftMinor),
+                // Exactly on the limit leaves 0, which should read "₹0 left", not an empty gap.
+                "left" to if (nudge.currency.isBlank()) "" else {
+                    MoneyFormatter.formatMinor(nudge.leftMinor.coerceAtLeast(0L), nudge.currency, masked = vault.hideBalances)
+                },
                 "when" to NudgeCopy.whenText(voice, nudge.daysLeft),
                 "days" to kotlin.math.abs(nudge.daysLeft).toString(),
                 "percent" to nudge.percent.toString(),
@@ -154,7 +169,20 @@ object Notifier {
             ),
         )
         val id = nudge.key.hashCode()
-        return show(context, id, builder(context, nudge.channel, text.title, text.body, nudge.route, id))
+        val builder = builder(context, nudge.channel, text.title, text.body, nudge.route, id)
+        // A backup warning does not need to wake anyone.
+        if (nudge.moment == Moment.BACKUP_FAILED &&
+            NudgePlanner.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), vault.nudgePrefs())
+        ) {
+            builder.setSilent(true)
+        }
+        return show(context, id, nudge.channel, builder)
+    }
+
+    /** Takes down the delivered notifications for one date once it is done or deleted. */
+    fun cancelDue(context: Context, itemKey: String, dueAtMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
+        val manager = NotificationManagerCompat.from(context)
+        NudgePlanner.dueKeysFor(itemKey, dueAtMs, zone).forEach { manager.cancel(it.hashCode()) }
     }
 
     fun test(context: Context, vault: VaultSessionState): Boolean = post(
@@ -210,9 +238,16 @@ object Notifier {
                     .build()
             )
         }
-        builder.addAction(0, if (voice == NudgeVoice.HINDI || voice == NudgeVoice.PLAIN_HINDI) "बदलें" else "Change",
-            openApp(context, "records", id + 1))
-        return show(context, id, builder)
+        builder.addAction(0, tr("Change"), openApp(context, "records", id + 1))
+        return show(context, id, NudgeChannel.CAPTURED, builder)
+    }
+
+    /** Replaces a payment's notification when the one-tap filing could not be done, so the tap is not lost. */
+    fun needsReview(context: Context, id: Int) {
+        val note = builder(
+            context, NudgeChannel.CAPTURED, tr("Could not file it"), tr("Open this record to review it"), "records", id,
+        )
+        show(context, id, NudgeChannel.CAPTURED, note)
     }
 
     /** Replaces a payment's notification with a short receipt of what was saved. */
@@ -220,7 +255,7 @@ object Notifier {
         val receipt = builder(
             context, NudgeChannel.CAPTURED, "✓ $categoryName", tr("Saved to your records"), "records", id,
         ).setSilent(true).setTimeoutAfter(6_000L)
-        show(context, id, receipt)
+        show(context, id, NudgeChannel.CAPTURED, receipt)
     }
 
     fun cancel(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(id)
