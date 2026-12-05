@@ -82,7 +82,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                val percents = com.ledgerflow.app.domain.Percentages.wholePercents(parts.map { it.first.third })
+                val percents = com.ledgerflow.app.domain.Percentages.wholePercents(parts.map { it.first.second })
                 parts.forEachIndexed { index, (part, color) ->
                     LegendRow(color, part.first, money.of(part.second), "${percents[index]}%")
                 }

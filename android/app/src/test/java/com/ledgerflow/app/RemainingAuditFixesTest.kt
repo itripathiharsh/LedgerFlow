@@ -16,17 +16,17 @@ import org.robolectric.RobolectricTestRunner
 class RemainingAuditFixesTest {
     @Test
     fun an23_percentagesAlwaysTotalOneHundred() {
-        assertEquals(100, Percentages.wholePercents(listOf(1f / 3, 1f / 3, 1f / 3)).sum())
-        assertEquals(100, Percentages.wholePercents(listOf(0.125f, 0.125f, 0.25f, 0.5f)).sum())
-        assertEquals(100, Percentages.wholePercents(listOf(0.505f, 0.495f)).sum())
-        assertEquals(listOf(34, 33, 33), Percentages.wholePercents(listOf(1f / 3, 1f / 3, 1f / 3)))
+        assertEquals(100, Percentages.wholePercents(listOf(1L, 1L, 1L)).sum())
+        assertEquals(100, Percentages.wholePercents(listOf(125L, 125L, 250L, 500L)).sum())
+        assertEquals(100, Percentages.wholePercents(listOf(505L, 495L)).sum())
+        assertEquals(listOf(34, 33, 33), Percentages.wholePercents(listOf(1L, 1L, 1L)))
     }
 
     @Test
     fun an23_emptyOrZeroInputStaysZero() {
-        assertEquals(listOf(0, 0), Percentages.wholePercents(listOf(0f, 0f)))
-        assertEquals(emptyList<Int>(), Percentages.wholePercents(emptyList()))
-        assertEquals(listOf(0, 100), Percentages.wholePercents(listOf(-1f, 1f)))
+        assertEquals(listOf(0, 0), Percentages.wholePercents(listOf(0L, 0L)))
+        assertEquals(emptyList<Int>(), Percentages.wholePercents(emptyList<Long>()))
+        assertEquals(listOf(0, 100), Percentages.wholePercents(listOf(-1L, 1L)))
     }
 
     @Test
