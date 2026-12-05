@@ -122,7 +122,7 @@ object NudgeCopy {
             t("Thoda zyada ho gaya 😅", "Is hafte {amount} (+{percent}%). {category} se baat karni padegi."),
         ),
         Moment.WEEK_SAME to listOf(
-            t("Hafta report 📊", "{amount} kharch. Top: {category}. Consistency to hai!"),
+            t("Hafta report 📊", "{amount} kharch. Top: {category}."),
         ),
         Moment.IDLE to listOf(
             t("Kahan gayab ho? 🥲", "{days} din se koi entry nahi. Chai ka kharcha bhi count hota hai."),
@@ -205,7 +205,7 @@ object NudgeCopy {
             t("Weekly report: oops 📈", "{amount} spent, up {percent}%. Prime suspect: {category}."),
         ),
         Moment.WEEK_SAME to listOf(
-            t("Weekly report 📊", "{amount} spent. Top: {category}. Consistent, at least!"),
+            t("Weekly report 📊", "{amount} spent. Top: {category}."),
         ),
         Moment.IDLE to listOf(
             t("Where did you go? 🥲", "{days} days without an entry. Even the coffee counts."),
@@ -357,7 +357,10 @@ object NudgeCopy {
         fun fill(template: String) = placeholder.replace(template) { match ->
             val name = match.groupValues[1]
             values[name]?.takeIf { it.isNotBlank() } ?: if (name == "amount") unknownAmount(voice) else ""
-        }.replace(Regex("""\s{2,}"""), " ").trim()
+        }.replace(Regex("""\s{2,}"""), " ")
+            // "1 days late" -> "1 day late" (the Hindi and Hinglish words do not change with the number).
+            .replace(Regex("""\b1 days\b"""), "1 day")
+            .trim()
         return NudgeText(fill(chosen.title), fill(chosen.body))
     }
 }

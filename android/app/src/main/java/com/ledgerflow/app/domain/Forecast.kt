@@ -84,6 +84,8 @@ object ForecastEngine {
     private const val RECURRING_LOOKBACK_DAYS = 180
     private const val MINIMUM_RATE_DAYS = 14
     private const val DAY_MS = 86_400_000L
+    /** How many missed dates of a stale schedule are walked through to reach today. */
+    private const val MAX_CATCH_UP_STEPS = 2000
 
     private val spendable = setOf("CASH", "CHECKING", "SAVINGS", "DEBIT_CARD", "SHARED", "OVERDRAFT")
     private val cards = setOf("CREDIT_CARD", "CARD")
@@ -153,13 +155,16 @@ object ForecastEngine {
             val signed = if (item.txType.equals("INCOME", ignoreCase = true)) amount else -amount
             var due = item.nextDueAtEpochMs
             var guard = 0
-            while (!dateOf(due).isAfter(horizonEnd) && guard++ < 400) {
+            var overdueCounted = false
+            while (!dateOf(due).isAfter(horizonEnd) && guard++ < MAX_CATCH_UP_STEPS) {
                 val date = dateOf(due)
                 // A bill whose date has passed is still to be paid; expected income that did not come is not assumed.
+                // A stale schedule is still ONE bill to pay, however many of its dates were missed.
                 if (!date.isBefore(today)) {
                     events += ForecastEvent(date, item.title, signed)
-                } else if (signed < 0) {
+                } else if (signed < 0 && !overdueCounted) {
                     events += ForecastEvent(today, item.title, signed)
+                    overdueCounted = true
                 }
                 val next = AnalyticsCalculator.advanceDueDate(due, item.cadence, AnalyticsCalculator.anchorDayOf(item))
                 if (next <= due) break
@@ -175,7 +180,9 @@ object ForecastEngine {
             scheduledNames += CategorySuggester.normalize(reminder.title)
             // What is owed on a card is already taken off the starting figure, so its date is listed
             // without moving any money. So is a date that came with no amount.
-            val amount = if (reminder.kind == ReminderEntity.KIND_CARD_DUE) {
+            // A reminder pointing at an account outside the pool (a loan, an investment) moves no pooled money.
+            val outsidePool = reminder.accountId != null && reminder.accountId !in poolIds
+            val amount = if (reminder.kind == ReminderEntity.KIND_CARD_DUE || outsidePool) {
                 0L
             } else {
                 abs(base(reminder.amountMinor, reminder.currency))
@@ -183,12 +190,16 @@ object ForecastEngine {
             val title = CategorySuggester.normalize(reminder.title)
             var due = reminder.dueAtEpochMs
             var guard = 0
-            while (!dateOf(due).isAfter(horizonEnd) && guard++ < 100) {
+            var overdueCounted = false
+            while (!dateOf(due).isAfter(horizonEnd) && guard++ < MAX_CATCH_UP_STEPS) {
+                val late = dateOf(due).isBefore(today)
                 val date = maxOf(dateOf(due), today)
                 val sameAsBill = title.isNotEmpty() &&
                     events.any { !it.detected && CategorySuggester.normalize(it.title) == title && abs(ChronoUnit.DAYS.between(it.date, date)) <= 20 }
-                if (!sameAsBill && (amount == 0L || !duplicatesSchedule(date, -amount))) {
+                // Missed dates of a stale repeating reminder collapse into one entry on today.
+                if (!(late && overdueCounted) && !sameAsBill && (amount == 0L || !duplicatesSchedule(date, -amount))) {
                     events += ForecastEvent(date, reminder.title, -amount)
+                    if (late) overdueCounted = true
                 }
                 if (reminder.repeat == ReminderEntity.REPEAT_NONE) break
                 val next = AnalyticsCalculator.advanceDueDate(due, reminder.repeat, reminder.anchorDay)
@@ -203,7 +214,11 @@ object ForecastEngine {
             if (date.isAfter(horizonEnd)) return@forEach
             val amount = base(it.remainingAmountMinor, it.currency)
             if (it.direction.equals("BORROWED", ignoreCase = true)) {
-                events += ForecastEvent(maxOf(date, today), it.personName, -amount)
+                val name = CategorySuggester.normalize(it.personName)
+                val alreadyListed = name.isNotEmpty() && events.any {
+                    e -> !e.detected && CategorySuggester.normalize(e.title) == name && abs(ChronoUnit.DAYS.between(e.date, maxOf(date, today))) <= 20
+                }
+                if (!alreadyListed) events += ForecastEvent(maxOf(date, today), it.personName, -amount)
             } else {
                 fromOthers += amount
             }
@@ -211,6 +226,8 @@ object ForecastEngine {
 
         // ---- Monthly patterns nobody entered as a schedule ----
         val regular = HashSet<String>()
+        // Detected bills with their category, so a budget's projection can include them too.
+        val detectedBills = mutableListOf<Triple<String?, Long, LocalDate>>()
         past.filter {
             it.tx.sourceTag != "PLANNED" && it.tx.linkType.isBlank() && it.payee.isNotEmpty() &&
                 ChronoUnit.DAYS.between(it.date, today) <= RECURRING_LOOKBACK_DAYS
@@ -240,6 +257,7 @@ object ForecastEngine {
                     if (date.isBefore(today)) date = today
                     if (!duplicatesSchedule(date, signed)) {
                         events += ForecastEvent(date, latest.tx.merchant, signed, detected = true)
+                        if (signed < 0) detectedBills += Triple(latest.tx.categoryId, -signed, date)
                     }
                 }
             }
@@ -249,8 +267,19 @@ object ForecastEngine {
         val firstRecord = past.minOfOrNull { it.date }
         val history = firstRecord?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0
         val observed = history.coerceAtMost(LOOKBACK_DAYS)
+        // Money the user keeps putting into a goal, or paying towards a debt that has no due date, really
+        // leaves the accounts every week, so it counts as ongoing spending. Debts with a date are already
+        // listed in full on it, and a debt's opening is a one-off.
+        val activeGoalIds = goals.filter { it.deletedAtEpochMs == null && it.status == "ACTIVE" }.mapTo(HashSet()) { it.id }
+        val dateless = debts.filter {
+            it.deletedAtEpochMs == null && it.remainingAmountMinor > 0L && it.dueAtEpochMs == null &&
+                it.direction.equals("BORROWED", ignoreCase = true)
+        }.mapTo(HashSet()) { it.id }
+        fun ongoingLink(tx: TransactionEntity) = tx.linkType.isBlank() ||
+            (tx.linkType == TransactionEntity.LINK_GOAL && tx.linkId in activeGoalIds) ||
+            (tx.linkType == TransactionEntity.LINK_DEBT_REPAYMENT && tx.linkId in dateless)
         val everyday = past.filter {
-            it.effect < 0 && it.tx.txType == "EXPENSE" && it.tx.linkType.isBlank() && it.tx.sourceTag != "PLANNED" &&
+            it.effect < 0 && it.tx.txType == "EXPENSE" && ongoingLink(it.tx) && it.tx.sourceTag != "PLANNED" &&
                 it.tx.id !in regular && (it.payee.isEmpty() || it.payee !in scheduledNames) &&
                 ChronoUnit.DAYS.between(it.date, today) < LOOKBACK_DAYS
         }
@@ -318,12 +347,19 @@ object ForecastEngine {
                         CategoryHierarchy.isDescendantOrSelf(it.categoryId, budget.categoryId, categoryMap)))
             }.flatMap { item ->
                 val amount = abs(FxConverter.convertMinor(item.amountMinor, item.currency, budget.currency))
-                generateSequence(item.nextDueAtEpochMs) { due ->
+                val dues = generateSequence(item.nextDueAtEpochMs) { due ->
                     AnalyticsCalculator.advanceDueDate(due, item.cadence, AnalyticsCalculator.anchorDayOf(item))
                         .takeIf { it > due }
-                }.takeWhile { !dateOf(it).isAfter(monthEnd) }.take(62)
-                    .map { maxOf(dateOf(it), today) to amount }.toList()
-            }
+                }.takeWhile { !dateOf(it).isAfter(monthEnd) }.take(MAX_CATCH_UP_STEPS).toList()
+                // Missed dates of a stale schedule are one bill still to pay, not one per missed date.
+                val missed = dues.filter { dateOf(it).isBefore(today) }
+                val coming = dues.filter { !dateOf(it).isBefore(today) }
+                (missed.take(1) + coming).map { maxOf(dateOf(it), today) to amount }
+            } + detectedBills.filter { (categoryId, _, date) ->
+                !date.isAfter(monthEnd) &&
+                    (budget.categoryId == null || (categoryId != null &&
+                        CategoryHierarchy.isDescendantOrSelf(categoryId, budget.categoryId, categoryMap)))
+            }.map { (_, amount, date) -> date to abs(FxConverter.convertMinor(amount, baseCurrency, budget.currency)) }
             var running = spent.toDouble()
             var crosses: LocalDate? = null
             for (offset in 0..daysToMonthEnd) {

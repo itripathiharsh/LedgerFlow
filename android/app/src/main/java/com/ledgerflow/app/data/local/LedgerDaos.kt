@@ -417,8 +417,12 @@ interface NudgeLogDao {
     @Query("SELECT `key` FROM nudge_log")
     suspend fun allKeys(): List<String>
 
+    /** Returns -1 when the key was already there, so the caller knows someone else claimed it. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun add(entry: NudgeLogEntity)
+    suspend fun add(entry: NudgeLogEntity): Long
+
+    @Query("DELETE FROM nudge_log WHERE `key` = :key")
+    suspend fun remove(key: String)
 
     @Query("DELETE FROM nudge_log WHERE sentAtEpochMs < :beforeMs")
     suspend fun deleteBefore(beforeMs: Long)

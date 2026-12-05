@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -177,6 +178,7 @@ fun StoryViewer(
 ) {
     if (stories.isEmpty()) return
     val context = LocalContext.current
+    val shareScope = androidx.compose.runtime.rememberCoroutineScope()
     var index by rememberSaveable { mutableIntStateOf(start) }
     val current = index.coerceIn(0, stories.lastIndex)
     val story = stories[current]
@@ -250,7 +252,7 @@ fun StoryViewer(
                         when (forecast.readiness) {
                             Readiness.LEARNING -> tr("%d days of records so far", forecast.daysOfHistory)
                             Readiness.ROUGH -> tr("Rough estimate from %d days", forecast.daysOfHistory)
-                            Readiness.GOOD -> tr("Estimate from your last 90 days")
+                            Readiness.GOOD -> tr("Estimate from your last %d days", forecast.daysOfHistory.coerceAtMost(90))
                         },
                         fontSize = 12.sp,
                         color = soft,
@@ -341,7 +343,8 @@ fun StoryViewer(
                 Button(
                     onClick = {
                         paused = true
-                        StoryImage.share(context, story, forecast.currency, showAmounts && !masked)
+                        // Drawing and compressing the picture happens off the main thread.
+                        shareScope.launch { StoryImage.share(context, story, forecast.currency, showAmounts && !masked) }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = white, contentColor = Color(from)),
                 ) {

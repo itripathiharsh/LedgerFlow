@@ -1599,3 +1599,11 @@ Enter the symbol or asset code.	सिंबल या एसेट कोड �
 Enter a quantity above zero.	शून्य से अधिक मात्रा दर्ज करें।
 Enter a price above zero.	शून्य से अधिक भाव दर्ज करें।
 Prices are stored to the nearest 0.01. For a very low price, enter the quantity and price for a bundle (for example 1,000 units).	भाव 0.01 तक ही सहेजे जाते हैं। बहुत कम भाव के लिए एक बंडल (जैसे 1,000 यूनिट) की मात्रा और भाव दर्ज करें।
+Backup and app alerts	बैकअप और ऐप अलर्ट
+Could not file it	इसे दर्ज नहीं कर पाए
+Likely low end	संभावित निचला अनुमान
+Likely high end	संभावित ऊपरी अनुमान
+Estimate from your last %d days	पिछले %d दिनों के आधार पर अनुमान
+At most three reminders a day, not counting payments we detect. Everything is worked out on this phone.	दिन में ज़्यादा से ज़्यादा तीन रिमाइंडर, पहचाने गए भुगतान छोड़कर। सारा हिसाब इसी फ़ोन पर होता है।
+Mark %s as done?	%s को पूरा हुआ मानें?
+It will leave your list of dates for good.	यह आपकी तारीखों की सूची से हमेशा के लिए हट जाएगा।

@@ -7,6 +7,7 @@ import com.ledgerflow.app.domain.CategorySuggester
 import com.ledgerflow.app.domain.DueDates
 import com.ledgerflow.app.domain.HoldingMath
 import com.ledgerflow.app.domain.DueItem
+import com.ledgerflow.app.domain.DueSource
 import com.ledgerflow.app.domain.FriendShare
 import com.ledgerflow.app.domain.UpiLink
 import com.ledgerflow.app.domain.Forecast
@@ -394,7 +395,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun completeReminder(id: String) {
         viewModelScope.launch {
+            val before = db.reminderDao().getById(id)
             if (db.completeReminderAtomic(id, System.currentTimeMillis())) {
+                before?.let { Notifier.cancelDue(app, "${DueSource.REMINDER.name}:${it.id}", it.dueAtEpochMs) }
                 val next = db.reminderDao().getById(id)?.takeIf { it.completedAtEpochMs == null }
                 _statusMessage.value = if (next == null) {
                     tr("Marked done")
@@ -408,7 +411,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteReminder(id: String) {
         viewModelScope.launch {
+            val before = db.reminderDao().getById(id)
             db.deleteReminderAtomic(id, System.currentTimeMillis())
+            before?.let { Notifier.cancelDue(app, "${DueSource.REMINDER.name}:${it.id}", it.dueAtEpochMs) }
             _statusMessage.value = tr("Reminder deleted")
             afterReminderChange()
         }

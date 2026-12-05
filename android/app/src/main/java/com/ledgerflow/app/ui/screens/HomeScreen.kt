@@ -517,7 +517,8 @@ fun HomeScreen(
             // The order is held while open, so a change in the records cannot jump to another card.
             stories = remember { stories },
             start = openStory,
-            forecast = shownForecast,
+            // Held with the cards, so the chart and amounts always agree with the card text.
+            forecast = remember { shownForecast },
             masked = masked,
             onSeen = { vm.markStorySeen("${it.id}:${shownForecast.today}", shownForecast.today.toString()) },
             onDismiss = { openStory = -1 },

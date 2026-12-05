@@ -17,7 +17,11 @@ import com.ledgerflow.app.domain.CashFlow
 import com.ledgerflow.app.domain.CategoryHierarchy
 import com.ledgerflow.app.domain.DueDates
 import com.ledgerflow.app.domain.FxConverter
+import com.ledgerflow.app.domain.NudgeChannel
 import com.ledgerflow.app.domain.NudgeInput
+import com.ledgerflow.app.i18n.tr
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.ledgerflow.app.domain.NudgePlanner
 import com.ledgerflow.app.domain.StatsScope
 import com.ledgerflow.app.domain.WeekSummary
@@ -31,13 +35,15 @@ import kotlin.math.abs
 
 /** Reads what the planner needs from the database. */
 object NudgeData {
-    private const val DAY_MS = 86_400_000L
+    /** Log keys of backup-failure alerts, which do not count against the daily limit. */
+    const val BACKUP_ALERT_KEY_PREFIX = "backup_failed:"
 
     suspend fun input(
         db: LedgerDatabase,
         vault: VaultSessionState,
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        mutedChannels: Set<NudgeChannel> = emptySet(),
     ): NudgeInput {
         val base = vault.baseCurrency
         val accounts = db.accountDao().getAllIncludingDeleted()
@@ -67,24 +73,29 @@ object NudgeData {
             )
         }
 
-        val todayEnd = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-            .plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        // Whole calendar days in the user's zone, so a 23- or 25-hour day does not shift the windows.
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        fun startOfDay(offset: Long) = today.plusDays(offset).atStartOfDay(zone).toInstant().toEpochMilli()
+        val todayStart = startOfDay(0)
+        val todayEnd = startOfDay(1)
         val spending = StatsScope.transactions(transactions, accounts)
             .filter { CashFlow.counts(it, nowMs) && it.txType == "EXPENSE" }
         fun between(from: Long, to: Long) = spending.filter { it.occurredAtEpochMs in from until to }
         fun total(rows: List<TransactionEntity>) =
             rows.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, base)) }
-        val thisWeek = between(todayEnd - 7 * DAY_MS, todayEnd)
-        val lastWeek = between(todayEnd - 14 * DAY_MS, todayEnd - 7 * DAY_MS)
+        val thisWeek = between(startOfDay(-6), todayEnd)
+        val lastWeek = between(startOfDay(-13), startOfDay(-6))
         val top = thisWeek
-            .groupBy { CategoryHierarchy.resolveTopLevelCategory(it.categoryId, categories)?.name ?: "Other" }
+            .groupBy { CategoryHierarchy.resolveTopLevelCategory(it.categoryId, categories)?.name ?: tr("Other") }
             .maxByOrNull { (_, rows) -> total(rows) }?.key.orEmpty()
 
         val waiting = transactions.filter { it.reviewStatus == TransactionEntity.STATUS_PENDING_REVIEW }
-        // Entries the user (or payment detection) added; bills that record themselves do not count.
-        val lastEntry = transactions.filter { it.sourceTag != "PLANNED" }.maxOfOrNull { it.createdAtEpochMs }
+        // Entries the user made or confirmed. Bills that record themselves and detected payments still
+        // waiting for review are not the user keeping their books, so they do not count.
+        val lastEntry = transactions
+            .filter { it.sourceTag != "PLANNED" && !it.isCapturedAwaitingReview() }
+            .maxOfOrNull { it.createdAtEpochMs }
 
-        val todayStart = todayEnd - DAY_MS
         val log = db.nudgeLogDao()
         return NudgeInput(
             nowMs = nowMs,
@@ -96,9 +107,11 @@ object NudgeData {
             week = WeekSummary(total(thisWeek), total(lastWeek), top, thisWeek.size),
             lastEntryAtMs = lastEntry,
             sentKeys = log.allKeys().toHashSet(),
-            sentToday = log.since(todayStart).size,
+            // The cap is for reminders; a backup warning shares the log but not the three slots.
+            sentToday = log.since(todayStart).count { !it.key.startsWith(BACKUP_ALERT_KEY_PREFIX) },
             prefs = vault.nudgePrefs(),
             zone = zone,
+            mutedChannels = mutedChannels,
         )
     }
 }
@@ -110,7 +123,7 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val vault = VaultStore(app).read()
         if (!vault.nudgesEnabled || !Notifier.canPost(app)) return Result.success()
         val db = LedgerDatabase.getInstance(app)
-        run(db, vault) { Notifier.post(app, it, vault) }
+        run(db, vault, mutedChannels = Notifier.mutedChannels(app)) { Notifier.post(app, it, vault) }
         return Result.success()
     }
 
@@ -124,13 +137,20 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             db: LedgerDatabase,
             vault: VaultSessionState,
             nowMs: Long = System.currentTimeMillis(),
+            mutedChannels: Set<NudgeChannel> = emptySet(),
             send: (com.ledgerflow.app.domain.PlannedNudge) -> Boolean,
         ): Int {
             var sent = 0
-            NudgePlanner.plan(NudgeData.input(db, vault, nowMs)).forEach { nudge ->
+            val log = db.nudgeLogDao()
+            NudgePlanner.plan(NudgeData.input(db, vault, nowMs, mutedChannels = mutedChannels)).forEach { nudge ->
+                // Claim the key first: a second worker running at the same time, or a run restarted after
+                // it was cancelled mid-way, then finds it taken instead of alerting twice.
+                if (log.add(NudgeLogEntity(nudge.key, nowMs)) == -1L) return@forEach
                 if (send(nudge)) {
-                    db.nudgeLogDao().add(NudgeLogEntity(nudge.key, nowMs))
                     sent++
+                } else {
+                    // Not shown: give the key back so it is tried again (cancellation must not skip this).
+                    withContext(NonCancellable) { log.remove(nudge.key) }
                 }
             }
             db.nudgeLogDao().deleteBefore(nowMs - LOG_DAYS * 86_400_000L)
@@ -147,7 +167,8 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
         fun runSoon(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork(
-                NOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<NudgeWorker>().build(),
+                // Queued behind a run in progress rather than cancelling it half-way.
+                NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<NudgeWorker>().build(),
             )
         }
     }

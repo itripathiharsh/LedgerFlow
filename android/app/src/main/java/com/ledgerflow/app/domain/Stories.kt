@@ -99,7 +99,7 @@ object Stories {
         Line.MONTH_GOOD to "Month end looks fine",
         Line.MONTH_THIN to "Month end looks tight",
         Line.MONTH_SHORT to "You may run short before month end",
-        Line.TIGHT_OK to "Your lowest day this month",
+        Line.TIGHT_OK to "Your lowest day in the next 30 days",
         Line.TIGHT_SHORT to "You may go below zero",
         Line.COMING to "Due in the next 7 days",
         Line.QUIET to "Nothing due this week",
@@ -118,7 +118,7 @@ object Stories {
         Line.MONTH_GOOD to "महीने का अंत ठीक दिख रहा है",
         Line.MONTH_THIN to "महीने के अंत में पैसे कम रहेंगे",
         Line.MONTH_SHORT to "महीने के अंत से पहले पैसे कम पड़ सकते हैं",
-        Line.TIGHT_OK to "इस महीने का सबसे कम बैलेंस वाला दिन",
+        Line.TIGHT_OK to "अगले 30 दिनों में सबसे कम बैलेंस वाला दिन",
         Line.TIGHT_SHORT to "बैलेंस शून्य से नीचे जा सकता है",
         Line.COMING to "अगले 7 दिन में देय",
         Line.QUIET to "इस हफ़्ते कुछ देय नहीं",
@@ -145,11 +145,13 @@ object Stories {
         val stories = mutableListOf<Story>()
         val today = forecast.today
         // Dates without an amount count too: the week is not quiet if something is due in it.
-        val soon = forecast.events.filter { ChronoUnit.DAYS.between(today, it.date) in 0..7 && it.amountMinor <= 0L }
+        // Today and the six days after it: seven days.
+        val soon = forecast.events.filter { ChronoUnit.DAYS.between(today, it.date) in 0..6 && it.amountMinor <= 0L }
         val soonTotal = soon.sumOf { -it.amountMinor }
         val coming = Story(
             kind = StoryKind.COMING_UP,
-            tone = if (soonTotal > forecast.startMinor) StoryTone.BAD else if (soon.isEmpty()) StoryTone.GOOD else StoryTone.INFO,
+            // Only real money due can outweigh what is in hand; an overdrawn start with nothing due is not trouble here.
+            tone = if (soonTotal > 0L && soonTotal > forecast.startMinor) StoryTone.BAD else if (soon.isEmpty()) StoryTone.GOOD else StoryTone.INFO,
             emoji = "📅",
             figureMinor = soonTotal.takeIf { it > 0L },
             headline = line(voice, if (soon.isEmpty()) Line.QUIET else Line.COMING),
@@ -195,8 +197,8 @@ object Stories {
             date = end.date,
             rows = listOf(
                 StoryRow(translate("In hand today"), forecast.startMinor),
-                StoryRow(translate("If you spend more"), end.lowMinor),
-                StoryRow(translate("If you spend less"), end.highMinor),
+                StoryRow(translate("Likely low end"), end.lowMinor),
+                StoryRow(translate("Likely high end"), end.highMinor),
                 StoryRow(translate("Everyday spending per day"), forecast.dailySpendMinor),
             ),
         )

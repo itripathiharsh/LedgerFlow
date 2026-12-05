@@ -6,7 +6,8 @@ import java.time.ZoneId
 import java.time.temporal.IsoFields
 import kotlin.math.abs
 
-enum class NudgeChannel { DUES, BUDGETS, CAPTURED, DIGEST }
+/** SYSTEM carries app-health alerts (a failed backup), apart from payment dates. */
+enum class NudgeChannel { DUES, BUDGETS, CAPTURED, DIGEST, SYSTEM }
 
 data class NudgePrefs(
     val enabled: Boolean = true,
@@ -44,6 +45,8 @@ data class NudgeInput(
     val sentToday: Int,
     val prefs: NudgePrefs,
     val zone: ZoneId = ZoneId.systemDefault(),
+    /** Channels switched off in Android: nothing is planned for them, so they never use up a daily slot. */
+    val mutedChannels: Set<NudgeChannel> = emptySet(),
 )
 
 /**
@@ -70,6 +73,11 @@ data class PlannedNudge(
 object NudgePlanner {
     const val DAILY_LIMIT = 3
     private const val OVERDUE_WINDOW_DAYS = 7
+    /** The weekly summary may still go out until this hour on Monday. */
+    private const val WEEKLY_CATCH_UP_UNTIL_HOUR = 12
+    /** The "stopped adding records" nudge goes with the first run outside quiet hours from this hour on. */
+    private const val IDLE_FROM_HOUR = 17
+    private const val MAX_NOTICE_DAYS = 60
 
     fun isQuiet(hour: Int, prefs: NudgePrefs): Boolean {
         val start = prefs.quietStartHour
@@ -122,7 +130,11 @@ object NudgePlanner {
         }
 
         val week = input.week
-        if (prefs.weekly && today.dayOfWeek == DayOfWeek.SUNDAY && local.hour >= 18 && week.entries > 0) {
+        // Sunday evening, or Monday morning for a run that Doze or standby held back until then.
+        val sundayEvening = today.dayOfWeek == DayOfWeek.SUNDAY && local.hour >= 18
+        val mondayCatchUp = today.dayOfWeek == DayOfWeek.MONDAY && local.hour < WEEKLY_CATCH_UP_UNTIL_HOUR
+        if (prefs.weekly && (sundayEvening || mondayCatchUp) && week.entries > 0) {
+            val weekDay = if (mondayCatchUp) today.minusDays(1) else today
             val change = if (week.lastWeekMinor > 0L) {
                 ((week.thisWeekMinor - week.lastWeekMinor).toDouble() * 100.0 / week.lastWeekMinor).toInt()
             } else {
@@ -134,7 +146,7 @@ object NudgePlanner {
                 else -> Moment.WEEK_SAME
             }
             found += PlannedNudge(
-                "weekly:${today.get(IsoFields.WEEK_BASED_YEAR)}-${today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
+                "weekly:${weekDay.get(IsoFields.WEEK_BASED_YEAR)}-${weekDay.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
                 moment, NudgeChannel.DIGEST, "analytics", 70,
                 amountMinor = week.thisWeekMinor, currency = input.baseCurrency, percent = abs(change),
                 category = week.topCategory,
@@ -142,7 +154,7 @@ object NudgePlanner {
         }
 
         val lastEntry = input.lastEntryAtMs
-        if (prefs.idle && lastEntry != null && local.hour in 19..21) {
+        if (prefs.idle && lastEntry != null && local.hour >= IDLE_FROM_HOUR) {
             val days = DueDates.daysBetween(lastEntry, input.nowMs, input.zone)
             if (days >= 3) {
                 val since = Instant.ofEpochMilli(lastEntry).atZone(input.zone).toLocalDate()
@@ -152,7 +164,19 @@ object NudgePlanner {
         }
 
         val room = (DAILY_LIMIT - input.sentToday).coerceAtLeast(0)
-        return found.filter { it.key !in input.sentKeys }.sortedBy { it.priority }.take(room)
+        return found.filter { it.key !in input.sentKeys && it.channel !in input.mutedChannels }.sortedBy { it.priority }.take(room)
+    }
+
+    private fun dueKey(itemKey: String, date: String, stage: String) = "due:$itemKey:$date:$stage"
+
+    /**
+     * Every key a due nudge for [itemKey] could have been sent under for the date [dueAtMs], so a
+     * delivered notification can be taken down once the item is done or deleted.
+     */
+    fun dueKeysFor(itemKey: String, dueAtMs: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> {
+        val date = Instant.ofEpochMilli(dueAtMs).atZone(zone).toLocalDate().toString()
+        val stages = (0..MAX_NOTICE_DAYS).map { it.toString() } + listOf("late", "late1", "late3")
+        return stages.map { dueKey(itemKey, date, it) }
     }
 
     private fun dueNudge(item: DueItem, zone: ZoneId): PlannedNudge? {
@@ -169,7 +193,9 @@ object NudgePlanner {
         } else {
             if (-days > OVERDUE_WINDOW_DAYS) return null
             when (item.kind) {
-                DueKind.INCOME, DueKind.GOAL, DueKind.AUTO_BILL -> return null
+                // Income that did not come and a goal date that passed give nothing to act on; an
+                // auto-pay that never recorded does (it falls through to the bill stages below).
+                DueKind.INCOME, DueKind.GOAL -> return null
                 DueKind.COLLECT_DEBT -> "late"
                 else -> if (-days >= 3) "late3" else "late1"
             }
@@ -198,7 +224,7 @@ object NudgePlanner {
         }
         val date = Instant.ofEpochMilli(item.dueAtEpochMs).atZone(zone).toLocalDate()
         return PlannedNudge(
-            "due:${item.key}:$date:$stage", moment, NudgeChannel.DUES, "dates", priority,
+            dueKey(item.key, date.toString(), stage), moment, NudgeChannel.DUES, "dates", priority,
             name = item.title, amountMinor = item.amountMinor, currency = item.currency, daysLeft = days,
         )
     }

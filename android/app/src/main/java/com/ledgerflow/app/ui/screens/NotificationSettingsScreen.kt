@@ -42,8 +42,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ledgerflow.app.domain.Moment
+import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.domain.NudgeCopy
+import com.ledgerflow.app.i18n.I18n
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import com.ledgerflow.app.domain.NudgeVoice
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.notify.Notifier
@@ -63,10 +71,9 @@ import com.ledgerflow.app.ui.theme.SlateInk
 /** Quiet hours offered as start and end hour; equal hours mean no quiet time. */
 private val quietChoices = listOf(22 to 8, 23 to 7, 21 to 9, 0 to 0)
 
-private fun hourLabel(hour: Int): String {
-    val twelve = if (hour % 12 == 0) 12 else hour % 12
-    return "$twelve ${if (hour < 12) "AM" else "PM"}"
-}
+private fun hourLabel(hour: Int): String =
+    // The am/pm marker follows the app's language.
+    DateTimeFormatter.ofPattern("h a", I18n.dateLocale()).format(LocalTime.of(hour.coerceIn(0, 23), 0))
 
 private fun quietLabel(start: Int, end: Int): String =
     if (start == end) tr("Off") else tr("%s to %s", hourLabel(start), hourLabel(end))
@@ -80,12 +87,25 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     // Read again after returning from the permission prompt or Android settings.
     var checked by remember { mutableStateOf(0) }
     val allowed = remember(checked, vault.nudgesEnabled) { Notifier.canPost(context) }
+    // Set once the user has said no, so the way to Android's settings stays on screen even when the
+    // system will no longer show its dialog (after two refusals it just answers "denied").
+    var refused by rememberSaveable { mutableStateOf(false) }
+
+    // Coming back from Android's settings: look again, whatever happened there.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) checked++ }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         checked++
         if (granted) {
+            refused = false
             vm.updateNudgeSettings { it.copy(nudgesEnabled = true) }
         } else {
+            refused = true
             vm.showMessage(tr("Notifications stay off until you allow them"))
         }
     }
@@ -119,7 +139,7 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
 
         SettingsGroup(
             title = tr("Reminders and alerts"),
-            footnote = tr("At most three a day. Everything is worked out on this phone."),
+            footnote = tr("At most three reminders a day, not counting payments we detect. Everything is worked out on this phone."),
         ) {
             SwitchRow(
                 icon = Icons.Outlined.Notifications,
@@ -129,7 +149,7 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                     if (on) turnOn() else vm.updateNudgeSettings { it.copy(nudgesEnabled = false) }
                 },
             )
-            if (vault.nudgesEnabled && !allowed) {
+            if (!allowed && (vault.nudgesEnabled || refused)) {
                 RowDivider()
                 ActionRow(
                     icon = Icons.Outlined.NotificationsActive,
@@ -158,7 +178,12 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
         CleanCard {
             val sample = NudgeCopy.render(
                 voice, Moment.DUE_TOMORROW, 1,
-                mapOf("name" to tr("Rent"), "amount" to "₹12,000", "when" to NudgeCopy.whenText(voice, 1)),
+                mapOf(
+                    "name" to tr("Rent"),
+                    // In the user's own currency, not a hardcoded rupee sign.
+                    "amount" to MoneyFormatter.formatMinor(1_200_000L, vault.baseCurrency),
+                    "when" to NudgeCopy.whenText(voice, 1),
+                ),
             )
             Text(tr("Preview"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MutedSlate)
             Spacer(Modifier.height(4.dp))

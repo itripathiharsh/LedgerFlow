@@ -68,7 +68,20 @@ object DueDates {
             )
         }
         val accountById = accounts.associateBy { it.id }
-        reminders.filter { it.deletedAtEpochMs == null && it.completedAtEpochMs == null }.forEach { reminder ->
+        // A reminder for a bill that is already scheduled (same name, dates within 20 days) is the
+        // same date entered twice; the schedule wins, as in the forecast.
+        val scheduled = items.filter { it.source == DueSource.PLANNED }
+            .map { CategorySuggester.normalize(it.title) to it.dueAtEpochMs }
+            .filter { it.first.isNotEmpty() }
+        fun sameAsScheduledBill(title: String, dueMs: Long): Boolean {
+            val name = CategorySuggester.normalize(title)
+            return name.isNotEmpty() && scheduled.any { (other, otherDue) ->
+                other == name && abs(daysBetween(otherDue, dueMs, zone)) <= 20
+            }
+        }
+        reminders.filter {
+            it.deletedAtEpochMs == null && it.completedAtEpochMs == null && !sameAsScheduledBill(it.title, it.dueAtEpochMs)
+        }.forEach { reminder ->
             val card = reminder.accountId?.let { accountById[it] }
             // A card's last date to pay carries whatever the card owes right now.
             val owed = if (reminder.kind == ReminderEntity.KIND_CARD_DUE && reminder.amountMinor == 0L && card != null) {

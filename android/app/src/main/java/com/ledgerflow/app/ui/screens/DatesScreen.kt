@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -157,6 +158,22 @@ fun DatesScreen(
     val vault by vm.vaultState.collectAsState()
     var editing by remember { mutableStateOf<ReminderEntity?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var finishing by remember { mutableStateOf<DueItem?>(null) }
+
+    finishing?.let { item ->
+        AlertDialog(
+            onDismissRequest = { finishing = null },
+            title = { Text(tr("Mark %s as done?", item.title)) },
+            text = { Text(tr("It will leave your list of dates for good.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.completeReminder(item.sourceId)
+                    finishing = null
+                }) { Text(tr("Mark done"), color = EmeraldDark) }
+            },
+            dismissButton = { TextButton(onClick = { finishing = null }) { Text(tr("Cancel")) } },
+        )
+    }
 
     LaunchedEffect(addTrigger) {
         if (addTrigger > 0) {
@@ -167,8 +184,8 @@ fun DatesScreen(
 
     val groups = listOf(
         tr("Overdue") to items.filter { it.daysLeft < 0 },
-        tr("Next 7 days") to items.filter { it.daysLeft in 0..7 },
-        tr("Next 30 days") to items.filter { it.daysLeft in 8..30 },
+        tr("Next 7 days") to items.filter { it.daysLeft in 0..6 },
+        tr("Next 30 days") to items.filter { it.daysLeft in 7..30 },
         tr("Later") to items.filter { it.daysLeft > 30 },
     ).filter { it.second.isNotEmpty() }
 
@@ -237,7 +254,11 @@ fun DatesScreen(
                         }
                     },
                     onDone = if (item.source == DueSource.REMINDER) {
-                        { vm.completeReminder(item.sourceId) }
+                        {
+                            // A repeating reminder just moves on; a one-off leaves the list for good, so ask first.
+                            val oneOff = reminders.firstOrNull { it.id == item.sourceId }?.repeat == ReminderEntity.REPEAT_NONE
+                            if (oneOff) finishing = item else vm.completeReminder(item.sourceId)
+                        }
                     } else {
                         null
                     },
