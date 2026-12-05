@@ -7,6 +7,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.ledgerflow.app.domain.Percentages
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,39 @@ class RemainingAuditFixesTest {
         assertEquals(listOf(0, 0), Percentages.wholePercents(listOf(0L, 0L)))
         assertEquals(emptyList<Int>(), Percentages.wholePercents(emptyList<Long>()))
         assertEquals(listOf(0, 100), Percentages.wholePercents(listOf(-1L, 1L)))
+    }
+
+    @Test
+    fun an23_edgeCases() {
+        assertEquals(listOf(100), Percentages.wholePercents(listOf(7L)))
+        assertEquals(listOf(0, 100, 0), Percentages.wholePercents(listOf(0L, 5L, 0L)))
+        assertEquals(listOf(67, 33), Percentages.wholePercents(listOf(2L, 1L)))
+        assertEquals(listOf(50, 50), Percentages.wholePercents(listOf(1L, 1L)))
+        // 0.4% each rounds to 0 on its own; the total must still be 100.
+        assertEquals(100, Percentages.wholePercents(listOf(1L, 1L, 497L, 501L)).sum())
+        // Very large money amounts must not overflow.
+        val big = 9_000_000_000_000_000L
+        val result = Percentages.wholePercents(listOf(big, big, big))
+        assertEquals(100, result.sum())
+    }
+
+    @Test
+    fun an23_normalDistributionsStayWithinOnePointOfExactAndKeepOrder() {
+        val random = java.util.Random(42)
+        repeat(500) {
+            val amounts = List(4) { if (random.nextInt(6) == 0) 0L else random.nextInt(2_000_000).toLong() }
+            val sum = amounts.sum()
+            val percents = Percentages.wholePercents(amounts)
+            if (sum == 0L) {
+                assertEquals(listOf(0, 0, 0, 0), percents)
+            } else {
+                assertEquals(100, percents.sum())
+                amounts.forEachIndexed { i, a ->
+                    assertTrue("$amounts -> $percents", kotlin.math.abs(percents[i] - a * 100.0 / sum) < 1.0)
+                    amounts.forEachIndexed { j, b -> if (a > b) assertTrue("$amounts -> $percents", percents[i] >= percents[j]) }
+                }
+            }
+        }
     }
 
     @Test
