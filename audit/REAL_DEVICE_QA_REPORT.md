@@ -1,0 +1,83 @@
+# Real-device QA report (IN PROGRESS)
+
+Status: partial. Only the cases marked PASS below were actually executed. Everything else is NOT TESTED or BLOCKED. Nothing was pushed, merged or deployed.
+
+## Device and build
+| Item | Value |
+|---|---|
+| Device | motorola edge 50 Pro (serial ending 8M), 1220x2712, density 382 |
+| Android | 16 (SDK 36), wired USB, ADB authorized |
+| Branch / commit | `fix/remaining` @ `5f2eb0a`, working tree clean |
+| Automated checks on this commit | 497 tests, 0 failures; lint 0 errors / 120 warnings; unsigned release APK built |
+| Installed build | `app-direct-debug.apk` (33,488,679 bytes), built 2026-12-05 21:31 |
+| Package / version | `com.ledgerflow.app.dev`, 2.2.0-dev, versionCode 23 (debug variant, "LedgerFlow Dev") |
+| Real app | `com.ledgerflow.app` 2.2.0 (code 23) is installed on the phone and was NOT touched |
+
+## Installation
+| Case | Result | Note |
+|---|---|---|
+| Fresh install of Dev app beside real app | PASS | `adb install -r` Success; both versions confirmed with dumpsys |
+| Launch + onboarding screen | PASS | `01-first-launch.png`, `02-onboarding-filled.png` |
+| Upgrade of the existing real app | BLOCKED | Needs the release signing key; keys are off limits. Not attempted. |
+
+## Executed test cases
+| # | Case | Result | Evidence / observed value |
+|---|---|---|---|
+| 1 | Onboarding: name + INR, no email (local only) | PASS | Reaches Home, net worth ₹0.00, default Cash Wallet. `03-home-empty.png` |
+| 2 | Create Savings account with ₹10,000 | PASS | Net worth ₹10,000.00 = assets. `05-account-created.png` |
+| 3 | Add expense ₹500 (Dining) on that account | PASS | Balance 10,000 -> 9,500; net worth 9,500 |
+| 4 | Add income ₹1,000 | PASS | Balance 9,500 -> 10,500. `07-after-income.png` |
+| 5 | Force-stop and relaunch | PASS | Net worth still ₹10,500.00 |
+| 6 | Logcat scan (crash buffer, FATAL, ANR) | PASS | No crashes/ANRs. `logcat-session1.txt` |
+| 7 | Memory | INFO | 233 MB PSS after the above |
+| 8 | Search: normal term, no-match term, special characters | PASS | "Expense" shows only that record; "zzqq" shows "No matching records"; `%25` and quote characters match nothing, punctuation-only shows all (by design); no crash. `10-search-special.png` |
+| 9 | Edit transaction (expense 500 -> 300) | PASS | Records: spending -₹300, net +₹700; Home net worth ₹10,700.00 |
+| 10 | Pending payment does not move balance | PASS | see UPI section |
+
+## Bugs / observations
+| ID | Severity | Observation |
+|---|---|---|
+| QA-1 | Low | Name "QA Tester" shows as "Hi, Qa": capitals of the first name are lowercased (not yet fixed) |
+| QA-2 | Info | Dev build shows a "Test Ad" banner; expected for the debug variant (sample ad unit) |
+
+## NOT TESTED yet
+Edit/delete account and transaction, transfers, multiple currencies, card repayment and overpayment, account merge, categories/subcategories, duplicate prevention, analytics and percentages on device, budgets and alerts, search (incl. large data), dark/light, rotation, small screen, Android 12+ splash, network loss, background/foreground, reminders, large-dataset performance.
+
+## BLOCKED by design
+- Signup / login / sync / multi-device / conflicts: the Dev build has sync switched off (no `DEV_SUPABASE_*` keys) so test data never reaches the production project. Needs a separate test Supabase project and your approval.
+
+## UPI test (Phase 3), run 2026-12-05 about 22:10
+You enabled notification access and made the ₹2 payment yourself. I did not start any payment and never saw a PIN or OTP.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Notification access for Dev app | PASS | Settings shows "On"; `enabled_notification_listeners` lists the service; log: listener "already bound" (`08-payment-detection-settings.png`) |
+| "Detect payments" switch | PASS | Switch on in Settings (same screenshot) |
+| Payment detected, pending entry created | **FAIL (no entry)** | Records shows 2 records only (my test income and expense); Pending / Auto-Detected tabs empty; Home has no pending card (`09-records.png`) |
+| Exactly one pending entry | FAIL | zero entries |
+| Amount / direction / account / time / description | NOT TESTED | nothing was created to inspect |
+| Balance unchanged before approval | PASS (trivially) | QA Savings still ₹10,500.00 |
+| Confirmation flow | NOT TESTED | nothing to confirm; no confirmation action was taken |
+| Sync to backend / other device | BLOCKED | sync off in Dev build |
+
+### Update 22:15: a real pending entry did arrive, but not the ₹2
+After the checks above, Records showed **Pending (1)**: payee "Mr KSHITIJ TRIPATHI", **+₹20.00 (money received)**, source Google Pay, "Pending Review", 10:15 PM, "Needs category", account "Unassigned Account". Home shows "1 payment to review" (`11-records-after-edit.png`, `12-home-with-pending.png`).
+| Check on that entry | Result |
+|---|---|
+| Detected from a real Google Pay notification | PASS (the app captured it itself; I created nothing) |
+| Exactly one pending entry | PASS (Pending (1)) |
+| Balance unchanged before approval | PASS: net worth ₹10,700.00 = 10,000 - 300 + 1,000, the ₹20 is not included |
+| Direction | Shown as income (+₹20.00); whether the real payment was a credit was not independently checked |
+| Account | "Unassigned Account" by design until you choose one |
+| Not confirmed | No confirmation action was taken; waiting for your approval |
+It is not known whether this ₹20 is related to your ₹2 test. The outgoing ₹2 to your brother still has NO entry.
+
+What was established about the cause of the missing ₹2 entry (not yet proven):
+- Google Pay (`com.google.android.apps.nbu.paisa.user`) is on the app's supported list and was the app that ran at payment time. Central Bank UPI (`com.infrasofttech.centralbankupi`) is also installed and is NOT on the supported list; it is unknown which app made the payment.
+- Google Pay's only active notifications are an "offers_rewards" one and its group summary. No payment-success notification is visible. Android hides the contents (private lock-screen setting), so the text could not be read.
+- The log buffer had already rolled over, so the moment of the payment was not captured. The app does not log what it receives.
+- The app reads notifications only; it has no SMS access by design, so a bank SMS cannot trigger detection.
+- Conclusion: detection did not create an entry for this payment. Whether the cause is "Google Pay posted no success notification", "a different, unsupported app was used" or a bug in the parser is NOT yet determined. Needs the app name and the notification wording (see questions in chat). The payment must not be repeated.
+
+## Release readiness
+Not assessed yet; testing is incomplete.
