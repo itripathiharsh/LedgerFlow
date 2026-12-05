@@ -1500,3 +1500,7 @@ Added "%s" to %s	"%s" को %s में जोड़ा गया
 Clear completed items in "%s"?	"%s" के पूरे किए आइटम हटाएँ?
 Heard: "%s"	सुना: "%s"
 Tap Mic to speak items like "2 kg atta, milk"	"2 kg atta, milk" जैसे आइटम बोलने के लिए माइक दबाएँ
+The total cannot be less than what is already repaid	कुल राशि चुकाई जा चुकी राशि से कम नहीं हो सकती
+More than the remaining balance	बची हुई राशि से ज़्यादा
+The money entry for this debt will be removed and the account balance restored	इस उधार की रकम की एंट्री हटा दी जाएगी और खाते का बैलेंस वापस हो जाएगा
+Could not share the payment request	भुगतान का अनुरोध साझा नहीं हो सका

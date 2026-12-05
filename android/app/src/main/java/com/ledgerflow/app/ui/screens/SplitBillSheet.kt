@@ -101,7 +101,7 @@ fun SplitBillSheet(vm: LedgerViewModel, onDismiss: () -> Unit) {
         else -> equal.firstOrNull() ?: 0L
     }
     val problem = BillSplit.problem(total, mine, shares)
-    val known = debts.map { it.personName }.distinct()
+    val known = debts.map { MoneyFormatter.toTitleCaseName(it.personName) }.distinctBy { it.lowercase() }
         .filter { name -> friends.none { it.equals(name, ignoreCase = true) } }.take(8)
 
     fun addFriend(raw: String) {

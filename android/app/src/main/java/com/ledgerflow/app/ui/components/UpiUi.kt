@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,9 @@ import com.ledgerflow.app.ui.theme.SlateInk
 import com.ledgerflow.app.ui.theme.SurfaceCard
 import com.ledgerflow.app.util.ExportCache
 import com.ledgerflow.app.util.QrImage
+import com.ledgerflow.app.util.UpiIntents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -61,13 +65,17 @@ fun PayWithUpiDialog(
     onPaid: (amountMinor: Long, accountId: String?) -> Unit,
     onNoApp: () -> Unit,
     onDismiss: () -> Unit,
+    hideAmounts: Boolean = false,
 ) {
+    val context = LocalContext.current
     var upiId by rememberSaveable(debt.id) { mutableStateOf(debt.upiId) }
     var amount by rememberSaveable(debt.id) {
         mutableStateOf(MoneyFormatter.formatEditableDecimal(debt.remainingAmountMinor, "INR"))
     }
+    // A debt that never touched an account (created with "None") is not recorded on one by default;
+    // the user can still pick an account on purpose.
     var accountId by rememberSaveable(debt.id) {
-        mutableStateOf(debt.accountId?.takeIf { id -> accounts.any { it.id == id } } ?: accounts.firstOrNull()?.id)
+        mutableStateOf(debt.accountId?.takeIf { id -> accounts.any { it.id == id } })
     }
     var returned by rememberSaveable(debt.id) { mutableStateOf(false) }
     val minor = MoneyFormatter.parseDecimalToMinor(amount, "INR") ?: 0L
@@ -86,7 +94,7 @@ fun PayWithUpiDialog(
                 Text(
                     tr(
                         "Check your payment app. Only then record %s to %s.",
-                        MoneyFormatter.formatMinor(minor, "INR"), debt.personName,
+                        MoneyFormatter.formatMinor(minor, "INR", masked = hideAmounts), debt.personName,
                     ),
                     color = MutedSlate,
                     fontSize = 13.sp,
@@ -136,6 +144,11 @@ fun PayWithUpiDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    FilterChip(
+                        selected = accountId == null,
+                        onClick = { accountId = null },
+                        label = { Text(tr("None (Vault only)"), fontSize = 12.sp) },
+                    )
                     accounts.forEach { account ->
                         FilterChip(
                             selected = accountId == account.id,
@@ -156,9 +169,14 @@ fun PayWithUpiDialog(
                 enabled = link != null && minor <= debt.remainingAmountMinor,
                 onClick = {
                     onSaveUpiId(upiId)
-                    val pay = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                    runCatching { launcher.launch(Intent.createChooser(pay, tr("Pay with"))) }
-                        .onFailure { onNoApp() }
+                    val pay = UpiIntents.payIntent(link!!)
+                    // The chooser itself never fails when nothing can pay, so look first.
+                    if (!UpiIntents.hasHandler(context.packageManager, pay)) {
+                        onNoApp()
+                    } else {
+                        runCatching { launcher.launch(Intent.createChooser(pay, tr("Pay with"))) }
+                            .onFailure { onNoApp() }
+                    }
                 },
             ) { Text(tr("Open UPI app")) }
         },
@@ -168,16 +186,34 @@ fun PayWithUpiDialog(
 
 /** Shows a QR code and shares a message asking a friend to pay what they owe. */
 @Composable
-fun AskToPayDialog(debt: DebtEntity, myUpiId: String, myName: String, onSaveMyUpiId: (String) -> Unit, onDismiss: () -> Unit) {
+fun AskToPayDialog(
+    debt: DebtEntity,
+    myUpiId: String,
+    myName: String,
+    onSaveMyUpiId: (String) -> Unit,
+    onDismiss: () -> Unit,
+    hideAmounts: Boolean = false,
+    onMessage: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     var upiId by rememberSaveable(debt.id) { mutableStateOf(myUpiId) }
+    // The message that is shared always carries the real amount; only what is on screen is masked.
     val amount = MoneyFormatter.formatMinor(debt.remainingAmountMinor, "INR")
+    val shownAmount = MoneyFormatter.formatMinor(debt.remainingAmountMinor, "INR", masked = hideAmounts)
     val link = UpiLink.build(upiId, myName, debt.remainingAmountMinor, tr("Paying you back"))
-    val code = remember(link) { link?.let { QrImage.draw(it) } }
+    // Encoding a QR fills hundreds of thousands of pixels; do it off the main thread, once per link.
+    val code by produceState<Bitmap?>(initialValue = null, link) {
+        value = link?.let { withContext(Dispatchers.Default) { QrImage.draw(it) } }
+    }
+    val saveAndDismiss = {
+        if (UpiLink.isValidId(upiId)) onSaveMyUpiId(upiId)
+        onDismiss()
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        // Back or a tap outside keeps the ID just like Close does.
+        onDismissRequest = saveAndDismiss,
         containerColor = SurfaceCard,
-        title = { Text(tr("Ask %s for %s", debt.personName, amount), color = SlateInk) },
+        title = { Text(tr("Ask %s for %s", debt.personName, shownAmount), color = SlateInk) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -194,8 +230,9 @@ fun AskToPayDialog(debt: DebtEntity, myUpiId: String, myName: String, onSaveMyUp
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (code != null) {
-                    Image(code.asImageBitmap(), contentDescription = tr("UPI payment QR code"), modifier = Modifier.size(220.dp))
+                val qr = code
+                if (qr != null) {
+                    Image(qr.asImageBitmap(), contentDescription = tr("UPI payment QR code"), modifier = Modifier.size(220.dp))
                     Text(tr("Let them scan this, or share it."), fontSize = 12.sp, color = MutedSlate)
                 } else {
                     Text(tr("Enter your UPI ID to make the QR code."), fontSize = 12.sp, color = MutedSlate)
@@ -211,21 +248,19 @@ fun AskToPayDialog(debt: DebtEntity, myUpiId: String, myName: String, onSaveMyUp
                         "Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with LedgerFlow.",
                         debt.personName, amount, upiId,
                     )
-                    shareRequest(context, message, code!!)
+                    if (!shareRequest(context, message, code!!)) {
+                        onMessage(tr("Could not share the payment request"))
+                    }
                 },
             ) { Text(tr("Share")) }
         },
-        dismissButton = {
-            TextButton(onClick = {
-                if (UpiLink.isValidId(upiId)) onSaveMyUpiId(upiId)
-                onDismiss()
-            }) { Text(tr("Close")) }
-        },
+        dismissButton = { TextButton(onClick = saveAndDismiss) { Text(tr("Close")) } },
     )
 }
 
-private fun shareRequest(context: Context, message: String, code: Bitmap) {
-    runCatching {
+/** True when the share sheet was opened; false when the file or the chooser failed. */
+private fun shareRequest(context: Context, message: String, code: Bitmap): Boolean = runCatching {
+    run {
         ExportCache.purge(context)
         val file = File(ExportCache.directory(context), "ledgerflow-pay-me.png")
         file.outputStream().use { code.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -239,4 +274,4 @@ private fun shareRequest(context: Context, message: String, code: Bitmap) {
         }
         context.startActivity(Intent.createChooser(send, tr("Ask to pay")))
     }
-}
+}.isSuccess
