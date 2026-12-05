@@ -35,7 +35,6 @@ import com.ledgerflow.app.backup.TreeBackupFolder
 import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.util.ExportCache
 import kotlinx.coroutines.flow.flowOn
-import com.ledgerflow.app.domain.TextSearch
 import com.ledgerflow.app.domain.NotificationParser
 import com.ledgerflow.app.domain.AccountMatcher
 import com.ledgerflow.app.domain.SupportedPaymentApps
@@ -111,6 +110,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import com.ledgerflow.app.domain.RecordSearch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -311,25 +312,21 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val pendingReviewTransactions: StateFlow<List<TransactionEntity>> = db.transactionDao().observePendingReview()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // The searchable text of every record, rebuilt only when the data changes (not on each keystroke).
+    private val searchIndex = combine(
+        sharedTransactions,
+        db.categoryDao().observeAllIncludingDeleted(),
+        sharedAccountsAll,
+    ) { rows, cats, accs -> RecordSearch.index(rows, cats, accs.associate { it.id to it.name }) }
+        .flowOn(Dispatchers.Default)
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     val filteredTransactions: StateFlow<List<TransactionEntity>> = combine(
         combine(
-            sharedTransactions,
-            _searchQuery,
-            db.categoryDao().observeAllIncludingDeleted(),
-        ) { rows, query, cats ->
-            if (query.isBlank()) {
-                rows
-            } else {
-                val terms = TextSearch.terms(query)
-                val names = cats.associate { it.id to it.name }
-                rows.filter {
-                    TextSearch.matches(
-                        terms, it.merchant, it.note, it.labelsCsv, it.spendingPurpose, it.referenceId,
-                        names[it.categoryId],
-                    )
-                }
-            }
-        }.flowOn(Dispatchers.Default),
+            searchIndex,
+            // Typing is applied after a short pause; clearing the box is immediate.
+            _searchQuery.debounce { if (it.isBlank()) 0L else 200L },
+        ) { index, query -> RecordSearch.filter(index, query) }.flowOn(Dispatchers.Default),
         _recordsFilter,
         _vaultState,
     ) { list, filter, v ->
@@ -789,10 +786,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val baseCurrency = _vaultState.value.baseCurrency
 
         viewModelScope.launch {
+            // A fast double tap must not save the entry twice.
+            actionGuard.runOnce("add-transaction", cooldownMs = 1200L) {
             val activeAccountIds = db.accountDao().getAllActive().map { it.id }.toSet()
             if (accountId !in activeAccountIds || (txType == "TRANSFER" && transferAccountId !in activeAccountIds)) {
                 _statusMessage.value = tr("That account was removed. Choose another account")
-                return@launch
+                return@runOnce
             }
             // One shared build path for the app sheet and the widget overlay (rules, fallback category, sign, FX).
             val tx = db.buildEnteredTransaction(
@@ -811,7 +810,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     occurredAtEpochMs = occurredAtEpochMs,
                 ),
                 baseCurrency = baseCurrency,
-            ) ?: return@launch
+            ) ?: run {
+                _statusMessage.value = tr("Could not save that entry. Check the amount and accounts")
+                return@runOnce
+            }
             val now = tx.updatedAtEpochMs
             val effectiveCategoryId = tx.categoryId
             val cleanMerchant = tx.merchant
@@ -856,6 +858,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Saved")
+            }
         }
         return true
     }
@@ -1329,8 +1332,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             if (res.deletedCount > 0) {
                 SyncWorker.enqueueWhenOnline(app)
                 _statusMessage.value = buildString {
-                    append(tr("Deleted %s category", res.deletedCount))
-                    if (res.deletedCount > 1) append(" entries")
+                    append(if (res.deletedCount == 1) tr("Deleted 1 category") else tr("Deleted %s categories", res.deletedCount))
                     if (res.movedChildrenCount > 0) append(tr(" • moved %s subcategories", res.movedChildrenCount))
                     if (res.reassignedUsagesCount > 0) append(tr(" • reassigned %s linked items", res.reassignedUsagesCount))
                 }
@@ -1577,8 +1579,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addMagicRule(pattern: String, categoryId: String?, label: String) {
-        if (pattern.isBlank()) return
+    /** Saves an auto-category rule. Returns false (and says why) when the keywords are unusable or the rule already exists. */
+    fun addMagicRule(pattern: String, categoryId: String?, label: String): Boolean {
+        MagicRuleEngine.patternProblem(pattern)?.let { _statusMessage.value = tr(it); return false }
+        if (categoryId == null && label.isBlank()) {
+            _statusMessage.value = tr("Choose a category or a tag for the rule")
+            return false
+        }
+        val keywords = MagicRuleEngine.keywords(pattern)
+        if (magicRules.value.any { it.matchPattern.let(MagicRuleEngine::keywords) == keywords && it.targetCategoryId == categoryId && it.targetLabel == label.trim() }) {
+            _statusMessage.value = tr("That rule already exists")
+            return false
+        }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             db.magicRuleDao().upsert(
@@ -1595,6 +1607,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             )
             SyncWorker.enqueueWhenOnline(app)
             _statusMessage.value = tr("Auto-rule saved")
+        }
+        return true
+    }
+
+    fun setMagicRuleEnabled(ruleId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val existing = magicRules.value.firstOrNull { it.id == ruleId } ?: return@launch
+            if (existing.enabled == enabled) return@launch
+            db.magicRuleDao().upsert(existing.copy(enabled = enabled, updatedAtEpochMs = System.currentTimeMillis(), pendingSync = true))
+            SyncWorker.enqueueWhenOnline(app)
         }
     }
 

@@ -1,5 +1,4 @@
 package com.ledgerflow.app.ui.screens
-
 import com.ledgerflow.app.ui.components.DateTimeField
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +62,7 @@ import com.ledgerflow.app.domain.CalculatorEngine
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.MagicRuleEngine
+import com.ledgerflow.app.data.local.defaultEntryCategoryId
 import com.ledgerflow.app.i18n.tr
 import com.ledgerflow.app.domain.MoneyFormatter
 import kotlin.math.abs
@@ -131,10 +131,14 @@ fun AddTransactionScreen(
     var receivedText by rememberSaveable { mutableStateOf("") }
 
     val evaluatedMinor = remember(expr, currency) { CalculatorEngine.evaluateToMinor(expr, currency) ?: 0L }
-    val autoMatch = remember(merchant, note, rules) { MagicRuleEngine.apply(merchant, note, rules) }
+    val autoMatch = remember(merchant, note, rules, categories, txType) {
+        // The same check the save path makes: a rule never files under a removed or wrong-kind category.
+        if (txType == "TRANSFER") MagicRuleEngine.MatchResult(null, null, false)
+        else MagicRuleEngine.apply(merchant, note, rules, categories, txType)
+    }
     val selectableCategories = remember(categories, txType) {
-        val filtered = categories.filter { it.kind == txType || it.name.equals("General", ignoreCase = true) }
-        filtered.ifEmpty { categories }
+        // Only categories of this kind: income is never filed under an expense category.
+        categories.filter { it.kind == txType }
     }
     val parentCategories = remember(selectableCategories) {
         selectableCategories.filter { it.parentCategoryId == null }
@@ -143,10 +147,7 @@ fun AddTransactionScreen(
         selectableCategories.filter { it.parentCategoryId != null }.groupBy { it.parentCategoryId!! }
     }
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val defaultCategoryId = remember(selectableCategories, txType) {
-        selectableCategories.firstOrNull { it.name.equals("General", ignoreCase = true) }?.id
-            ?: selectableCategories.firstOrNull()?.id
-    }
+    val defaultCategoryId = remember(categories, txType) { defaultEntryCategoryId(categories, txType) }
     // What the user chose last time for this payee; a saved rule still wins.
     val suggester by vm.categorySuggester.collectAsState()
     val suggestedId = remember(suggester, merchant, note, txType, selectableCategories) {
@@ -529,7 +530,7 @@ fun AddTransactionScreen(
                         value = label,
                         onValueChange = { label = it },
                         label = { Text(tr("#Label")) },
-                        placeholder = { Text("optional") },
+                        placeholder = { Text(tr("optional")) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )

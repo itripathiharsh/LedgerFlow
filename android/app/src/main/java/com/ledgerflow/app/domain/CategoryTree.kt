@@ -77,10 +77,12 @@ object CategoryTree {
     ): List<CategoryTreeNode> {
         val q = rawQuery.trim()
         if (q.isBlank()) return nodes
+        // Same rule as the Records search: case and Latin accents are ignored.
+        val nq = TextSearch.normalize(q)
 
         fun filterNode(node: CategoryTreeNode): CategoryTreeNode? {
-            val selfMatches = node.category.name.contains(q, ignoreCase = true) ||
-                node.category.description.contains(q, ignoreCase = true)
+            val selfMatches = TextSearch.normalize(node.category.name).contains(nq) ||
+                TextSearch.normalize(node.category.description).contains(nq)
             if (selfMatches) return node
             val matchingKids = node.children.mapNotNull(::filterNode)
             return if (matchingKids.isNotEmpty()) {
@@ -191,6 +193,15 @@ object CategoryTree {
         return proposedParentId in subtree
     }
 
+    /**
+     * The built-in "General" category: records fall back to it and it cannot be deleted. Recognised by its
+     * id (so renaming it keeps it protected) or, for a restored copy with another id, as the top-level
+     * category with that name.
+     */
+    fun isProtectedDefault(category: CategoryEntity): Boolean =
+        category.id == com.ledgerflow.app.data.local.SeedData.CAT_GENERAL ||
+            (category.parentCategoryId == null && category.name.trim().equals("General", ignoreCase = true))
+
     fun hasDuplicateSibling(
         name: String,
         kind: String,
@@ -201,11 +212,16 @@ object CategoryTree {
         val cleanName = name.trim()
         val normKind = if (kind.trim().equals("INCOME", ignoreCase = true)) "INCOME" else "EXPENSE"
         if (cleanName.isBlank()) return false
+        // A category whose parent is gone is shown (and counts) as a top-level one, like buildTree does.
+        val activeIds = categories.filter { it.deletedAtEpochMs == null }.map { it.id }.toHashSet()
+        fun effectiveParent(pid: String?, selfId: String?): String? =
+            pid?.takeIf { it != selfId && it in activeIds }
+        val wantedParent = effectiveParent(parentId, excludeCategoryId)
         return categories.any { cat ->
             cat.deletedAtEpochMs == null &&
                 cat.id != excludeCategoryId &&
                 cat.kind.equals(normKind, ignoreCase = true) &&
-                cat.parentCategoryId == parentId &&
+                effectiveParent(cat.parentCategoryId, cat.id) == wantedParent &&
                 cat.name.trim().equals(cleanName, ignoreCase = true)
         }
     }

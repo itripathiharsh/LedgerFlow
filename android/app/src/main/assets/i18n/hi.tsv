@@ -1527,3 +1527,39 @@ Currency %s is not supported	मुद्रा %s समर्थित नह�
 The currency can only be changed before the account has records or bills	मुद्रा तभी बदली जा सकती है जब खाते में कोई रिकॉर्ड या बिल न हो
 The balance already matches	बैलेंस पहले से सही है
 Balance adjusted for "%s"	"%s" का बैलेंस ठीक किया गया
+Income Entry	आय की प्रविष्टि
+Account Transfer	खाते के बीच ट्रांसफ़र
+Expense Entry	खर्च की प्रविष्टि
+Could not save that entry. Check the amount and accounts	यह प्रविष्टि सेव नहीं हो सकी। राशि और खाते जाँचें
+Enter at least one keyword	कम से कम एक शब्द लिखें
+Each keyword needs at least 2 characters (letters or digits)	हर शब्द में कम से कम 2 अक्षर (अक्षर या अंक) होने चाहिए
+Choose a category or a tag for the rule	नियम के लिए कैटेगरी या टैग चुनें
+That rule already exists	यह नियम पहले से मौजूद है
+Rule on or off	नियम चालू या बंद
+(category removed)	(कैटेगरी हटाई गई)
+Keywords (separate with | or a comma)	शब्द (| या कॉमा से अलग करें)
+Whole words only: "car" matches Car Wash, not Carrefour	सिर्फ़ पूरे शब्द: "car" से Car Wash मिलेगा, Carrefour नहीं
+Other currency	दूसरी मुद्रा
+Delete this record?	यह रिकॉर्ड हटाएँ?
+optional	वैकल्पिक
+Labels (comma-separated)	लेबल (कॉमा से अलग)
+Original category (no longer in your list)	मूल कैटेगरी (अब आपकी सूची में नहीं)
+This record keeps the category it was filed under. Pick another only to change it.	इस रिकॉर्ड की कैटेगरी वही रहेगी जिसमें यह दर्ज था। बदलना हो तभी दूसरी चुनें।
+No income categories	कोई आय कैटेगरी नहीं
+No expense categories	कोई खर्च कैटेगरी नहीं
+Tap the + button to create a top-level category or nested subcategory.	मुख्य कैटेगरी या उप-कैटेगरी बनाने के लिए + बटन दबाएँ।
+Expense and income categories are both selected. Delete them separately to move their records.	खर्च और आय दोनों कैटेगरी चुनी हैं। रिकॉर्ड दूसरी कैटेगरी में ले जाने के लिए इन्हें अलग-अलग हटाएँ।
+Past records keep their old labels. Budgets for them are removed, and rules, bills and shopping lists are detached.	पुराने रिकॉर्ड पर पुराने नाम रहेंगे। इनके बजट हट जाएँगे, और नियम, बिल व शॉपिंग सूचियाँ इनसे अलग हो जाएँगी।
+Default, cannot be deleted	डिफ़ॉल्ट, हटाई नहीं जा सकती
+Deleted 1 category	1 कैटेगरी हटाई गई
+Deleted %s categories	%s कैटेगरी हटाई गईं
+Category name is required	कैटेगरी का नाम ज़रूरी है
+Category no longer exists	कैटेगरी अब मौजूद नहीं है
+Selected parent category was not found	चुनी हुई मुख्य कैटेगरी नहीं मिली
+Cannot move a category inside itself or one of its subcategories	कैटेगरी को उसी के या उसकी उप-कैटेगरी के अंदर नहीं ले जा सकते
+"%s" already exists under "%s"	"%s" पहले से "%s" के अंदर मौजूद है
+"%s" already exists at the top level	"%s" मुख्य स्तर पर पहले से मौजूद है
+%s items use this category. Move or delete them before changing it between expense and income	%s चीज़ें इस कैटेगरी का उपयोग करती हैं। इसे खर्च और आय के बीच बदलने से पहले उन्हें हटाएँ या दूसरी कैटेगरी में ले जाएँ
+Past records keep "%s". Budgets for it are removed; rules, bills and shopping lists are detached from it	पुराने रिकॉर्ड पर "%s" रहेगा। इसके बजट हट जाएँगे; नियम, बिल व शॉपिंग सूचियाँ इससे अलग हो जाएँगी
+Removes the whole nested branch; past records keep their labels	पूरी शाखा हट जाती है; पुराने रिकॉर्ड पर पुराने नाम रहते हैं
+Automatic counts essential categories as needs and the rest as wants. Must is only used when you choose it.	'ऑटोमैटिक' में ज़रूरी कैटेगरी 'ज़रूरत' और बाकी 'शौक' गिनी जाती हैं। 'अनिवार्य' तभी लगता है जब आप उसे चुनें।

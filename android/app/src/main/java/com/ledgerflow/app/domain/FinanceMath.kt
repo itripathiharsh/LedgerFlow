@@ -316,10 +316,46 @@ object MagicRuleEngine {
         val matched: Boolean,
     )
 
+    /** A keyword shorter than this would match nearly every entry ("a", "e"). */
+    const val MIN_KEYWORD_LENGTH = 2
+
+    /** The keywords of a rule: separated by "|" or ",", trimmed, case- and accent-insensitive. */
+    fun keywords(matchPattern: String): List<String> =
+        matchPattern.split("|", ",").map { TextSearch.normalize(it).trim() }.filter { it.isNotEmpty() }
+
+    /** Null when [matchPattern] can be saved as a rule, else why not (an English message for [tr]). */
+    fun patternProblem(matchPattern: String): String? {
+        val words = keywords(matchPattern)
+        return when {
+            words.isEmpty() -> "Enter at least one keyword"
+            words.any { it.length < MIN_KEYWORD_LENGTH || it.none { c -> c.isLetterOrDigit() } } ->
+                "Each keyword needs at least 2 characters (letters or digits)"
+            else -> null
+        }
+    }
+
+    private fun isWordChar(c: Char): Boolean =
+        c.isLetterOrDigit() || Character.getType(c).let {
+            it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt()
+        }
+
+    /** [keyword] appears in [text] as a whole word or phrase ("car" is not in "carrefour"). */
+    internal fun containsWord(text: String, keyword: String): Boolean {
+        var from = text.indexOf(keyword)
+        while (from >= 0) {
+            val end = from + keyword.length
+            if ((from == 0 || !isWordChar(text[from - 1])) && (end == text.length || !isWordChar(text[end]))) return true
+            from = text.indexOf(keyword, from + 1)
+        }
+        return false
+    }
+
     /**
-     * Finds the first enabled rule that matches. When [categories] (the active ones) is given, a rule
-     * whose category is gone, or is the wrong kind for [txType], still contributes its label but never
-     * its category: records must not be filed under a deleted or wrong-kind category.
+     * Matches [rules] (oldest first) against the entry, whole words only. The category comes from the
+     * first matching rule that yields a usable one, so a label-only rule never shadows a later rule that
+     * files the entry; the label comes from the first matching rule that has one. When [categories]
+     * (the active ones) is given, a rule whose category is gone, or is the wrong kind for [txType],
+     * still contributes its label but never its category.
      */
     fun apply(
         merchant: String,
@@ -328,19 +364,19 @@ object MagicRuleEngine {
         categories: List<CategoryEntity>? = null,
         txType: String? = null,
     ): MatchResult {
-        val haystack = "$merchant $note".lowercase(Locale.US)
-        for (rule in rules) {
+        val haystack = TextSearch.normalize("$merchant $note")
+        var categoryId: String? = null
+        var label: String? = null
+        var matched = false
+        for (rule in rules.sortedBy { it.createdAtEpochMs }) {
             if (!rule.enabled || rule.deletedAtEpochMs != null) continue
-            val patterns = rule.matchPattern.split("|", ",").map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }
-            if (patterns.any { haystack.contains(it) }) {
-                return MatchResult(
-                    categoryId = rule.targetCategoryId?.takeIf { usableTarget(it, categories, txType) },
-                    label = rule.targetLabel.ifBlank { null },
-                    matched = true,
-                )
-            }
+            if (keywords(rule.matchPattern).none { containsWord(haystack, it) }) continue
+            matched = true
+            if (categoryId == null) categoryId = rule.targetCategoryId?.takeIf { usableTarget(it, categories, txType) }
+            if (label == null) label = rule.targetLabel.ifBlank { null }
+            if (categoryId != null && label != null) break
         }
-        return MatchResult(categoryId = null, label = null, matched = false)
+        return MatchResult(categoryId = categoryId, label = label, matched = matched)
     }
 
     /** No category list means "not checked"; otherwise the category must be live and, given [txType], fit it. */

@@ -3,6 +3,7 @@ package com.ledgerflow.app.data.local
 import com.ledgerflow.app.domain.CalculatorEngine
 import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.MagicRuleEngine
+import com.ledgerflow.app.i18n.tr
 import java.util.UUID
 import kotlin.math.abs
 
@@ -27,15 +28,21 @@ data class TransactionEntry(
     val sourceTag: String = "MANUAL",
 )
 
-/** Default category when the user picked none: "General" (any kind) else the first active category of this kind. */
+/**
+ * Default category when the user picked none: an active category of the SAME kind as the entry (a
+ * top-level "General" first, else the first one), or null when there is none. Income never lands in an
+ * expense category or the other way round; transfers have no category.
+ */
 fun defaultEntryCategoryId(categories: List<CategoryEntity>, txType: String): String? {
     if (txType == "TRANSFER") return null
-    val active = categories.filter { it.deletedAtEpochMs == null }
-    val selectable = active.filter { it.kind == txType || it.name.equals("General", ignoreCase = true) }
-        .ifEmpty { active }
-    return selectable.firstOrNull { it.name.equals("General", ignoreCase = true) }?.id
-        ?: selectable.firstOrNull()?.id
+    val ofKind = categories.filter { it.deletedAtEpochMs == null && it.kind == txType }
+    return ofKind.firstOrNull { it.parentCategoryId == null && it.name.equals("General", ignoreCase = true) }?.id
+        ?: ofKind.firstOrNull()?.id
 }
+
+/** Whether [categoryId] is an active category that fits an entry of [txType]. */
+private fun fitsEntry(categoryId: String, categories: List<CategoryEntity>, txType: String): Boolean =
+    txType != "TRANSFER" && categories.any { it.id == categoryId && it.deletedAtEpochMs == null && it.kind == txType }
 
 /**
  * Validates, applies magic rules / fallback category, signs and FX-converts [entry] and returns the transaction WITHOUT writing it (callers that must save it together with something else, such as a recurring bill, write it themselves). See [recordEnteredTransaction] for build + write. Formerly wrote it with
@@ -56,20 +63,31 @@ suspend fun LedgerDatabase.buildEnteredTransaction(
         (entry.transferAccountId.isNullOrBlank() || entry.transferAccountId == entry.accountId)
     ) return null
 
-    val cleanMerchant = entry.merchant.trim().ifBlank {
+    val typedMerchant = entry.merchant.trim()
+    // A name the user did not type is stored in their language; rules and suggestions never see it.
+    val cleanMerchant = typedMerchant.ifBlank {
         when (entry.txType) {
-            "INCOME" -> "Income Entry"
-            "TRANSFER" -> "Account Transfer"
-            else -> "Expense Entry"
+            "INCOME" -> tr("Income Entry")
+            "TRANSFER" -> tr("Account Transfer")
+            else -> tr("Expense Entry")
         }
     }
-    val rules = magicRuleDao().getAllActive()
-    // A rule only files under a category that still exists and fits this kind of entry.
-    val ruleMatch = MagicRuleEngine.apply(cleanMerchant, entry.note, rules, categoryDao().getAllActive(), entry.txType)
-    val cleanExtraIds = entry.selectedCategoryIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val isTransfer = entry.txType == "TRANSFER"
+    val activeCategories = categoryDao().getAllActive()
+    // A rule only files under a category that still exists and fits this kind of entry; a transfer has none.
+    val ruleMatch = if (isTransfer) {
+        MagicRuleEngine.MatchResult(null, null, false)
+    } else {
+        MagicRuleEngine.apply(typedMerchant, entry.note, magicRuleDao().getAllActive(), activeCategories, entry.txType)
+    }
+    // Whatever the screen asked for must still exist and be of this kind; otherwise it is ignored.
+    val cleanExtraIds = if (isTransfer) emptyList() else
+        entry.selectedCategoryIds.map { it.trim() }.filter { it.isNotEmpty() && fitsEntry(it, activeCategories, entry.txType) }.distinct()
     val primaryFromList = cleanExtraIds.firstOrNull()
-    val fallback = entry.fallbackCategoryId ?: defaultEntryCategoryId(categoryDao().getAllActive(), entry.txType)
-    val effectiveCategoryId = entry.manualCategoryId ?: primaryFromList ?: ruleMatch.categoryId ?: fallback
+    val manualId = entry.manualCategoryId?.takeIf { fitsEntry(it, activeCategories, entry.txType) }
+    val fallback = entry.fallbackCategoryId?.takeIf { fitsEntry(it, activeCategories, entry.txType) }
+        ?: defaultEntryCategoryId(activeCategories, entry.txType)
+    val effectiveCategoryId = manualId ?: primaryFromList ?: ruleMatch.categoryId ?: fallback
     val allCategoryIds = buildList {
         effectiveCategoryId?.let { add(it) }
         cleanExtraIds.forEach { if (!contains(it)) add(it) }
@@ -100,7 +118,9 @@ suspend fun LedgerDatabase.buildEnteredTransaction(
         note = entry.note.trim(),
         labelsCsv = mergedLabels,
         sourceTag = entry.sourceTag,
-        autoRuleApplied = entry.manualCategoryId == null && primaryFromList == null && ruleMatch.matched,
+        // "Auto-Rule" only when a rule is what chose the category.
+        autoRuleApplied = manualId == null && primaryFromList == null && ruleMatch.categoryId != null &&
+            effectiveCategoryId == ruleMatch.categoryId,
         occurredAtEpochMs = entry.occurredAtEpochMs ?: nowMs,
         createdAtEpochMs = nowMs,
         updatedAtEpochMs = nowMs,

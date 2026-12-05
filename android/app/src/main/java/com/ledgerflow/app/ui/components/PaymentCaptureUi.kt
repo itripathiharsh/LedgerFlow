@@ -193,23 +193,20 @@ fun ReviewTransactionBottomSheet(
     var transferTargetId by remember(tx.id) {
         mutableStateOf(tx.transferAccountId ?: accounts.firstOrNull { it.id != selectedAccountId }?.id)
     }
-    // Never auto-select a category on PENDING_REVIEW transactions
+    // Never auto-select a category on PENDING_REVIEW transactions. A confirmed record keeps the category it
+    // was filed under even when that category was since removed or is of the other kind: history is not
+    // rewritten because a note is being fixed. Only changing the type asks for a new pick.
     var selectedCategoryId by remember(tx.id, txType) {
         mutableStateOf(
             if (isPending) null
             else tx.categoryId?.takeIf { cid ->
-                categories.any { it.id == cid && (txType == "TRANSFER" || it.kind == txType) }
+                txType == tx.txType || txType == "TRANSFER" || categories.any { it.id == cid && it.kind == txType }
             }
         )
     }
-    var activeParentId by remember(tx.id, selectedCategoryId) {
-        mutableStateOf(
-            selectedCategoryId?.let { cid ->
-                val cat = categories.firstOrNull { it.id == cid }
-                cat?.parentCategoryId ?: cat?.id
-            }
-        )
-    }
+    // Still the original category, but it is no longer one the pickers offer for this kind.
+    val keepsOldCategory = !isPending && selectedCategoryId != null && selectedCategoryId == tx.categoryId &&
+        categories.none { it.id == selectedCategoryId && it.kind == txType }
     var merchant by remember(tx.id) { mutableStateOf(tx.merchant) }
     var spendingPurpose by remember(tx.id) { mutableStateOf(tx.spendingPurpose) }
     var note by remember(tx.id) { mutableStateOf(tx.note) }
@@ -225,13 +222,13 @@ fun ReviewTransactionBottomSheet(
     val parentCategories = remember(categories, txType) {
         categories.filter { it.kind == txType && it.parentCategoryId == null }
     }
-    val childCategories = remember(categories, activeParentId) {
-        activeParentId?.let { pid -> categories.filter { it.parentCategoryId == pid } }.orEmpty()
-    }
     val canConfirm = parsedMag > 0L &&
         selectedAccountId.isNotBlank() &&
         (txType != "TRANSFER" || (!transferTargetId.isNullOrBlank() && transferTargetId != selectedAccountId)) &&
-        (txType == "TRANSFER" || !selectedCategoryId.isNullOrBlank())
+        // A category is needed to confirm a pending payment or when the type changed; an old confirmed
+        // record that never had one can still have its note or date fixed.
+        (txType == "TRANSFER" || !selectedCategoryId.isNullOrBlank() ||
+            (!isPending && txType == tx.txType && tx.categoryId.isNullOrBlank()))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -337,7 +334,6 @@ fun ReviewTransactionBottomSheet(
                                 if (txType != t) {
                                     txType = t
                                     selectedCategoryId = null
-                                    activeParentId = null
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -446,14 +442,24 @@ fun ReviewTransactionBottomSheet(
                 shape = RoundedCornerShape(12.dp),
             )
 
+            OutlinedTextField(
+                value = labelsCsv,
+                onValueChange = { labelsCsv = it },
+                label = { Text(tr("Labels (comma-separated)")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            )
+
             if (txType != "TRANSFER") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(tr("Category (Required)"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
-                    if (selectedCategoryId == null) {
+                    val categoryRequired = isPending || txType != tx.txType
+                    Text(if (categoryRequired) tr("Category (Required)") else tr("Category"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateInk)
+                    if (selectedCategoryId == null && (categoryRequired || !tx.categoryId.isNullOrBlank())) {
                         StatusPill(tr("Select a category"), RoseSoft, RoseOutflow)
                     }
                 }
@@ -461,9 +467,12 @@ fun ReviewTransactionBottomSheet(
                     label = "",
                     selectedCategoryId = selectedCategoryId,
                     allCategories = categories,
-                    nullOptionLabel = tr("Tap to browse full category tree"),
+                    nullOptionLabel = if (keepsOldCategory) tr("Original category (no longer in your list)") else tr("Tap to browse full category tree"),
                     onClick = { showCategoryPicker = true },
                 )
+                if (keepsOldCategory) {
+                    Text(tr("This record keeps the category it was filed under. Pick another only to change it."), fontSize = 12.sp, color = MutedSlate)
+                }
                 // Offered, never picked on the user's behalf.
                 val suggestion = remember(suggester, merchant, note, txType) {
                     suggester?.suggest(merchant, txType, note)
@@ -479,7 +488,6 @@ fun ReviewTransactionBottomSheet(
                     AssistChip(
                         onClick = {
                             selectedCategoryId = suggested.id
-                            activeParentId = suggested.parentCategoryId ?: suggested.id
                         },
                         label = { Text(tr("Use %s • %s", suggested.name, reason), fontSize = 12.sp) },
                         colors = AssistChipDefaults.assistChipColors(
@@ -501,12 +509,11 @@ fun ReviewTransactionBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    parentCategories.take(6).forEach { cat ->
+                    parentCategories.forEach { cat ->
                         val isSelected = selectedCategoryId == cat.id
                         FilterChip(
                             selected = isSelected,
                             onClick = {
-                                activeParentId = cat.id
                                 selectedCategoryId = cat.id
                             },
                             label = { Text(cat.name, fontSize = 12.sp) },
@@ -590,7 +597,6 @@ fun ReviewTransactionBottomSheet(
             multiSelect = false,
             onSelectSingle = { chosen ->
                 selectedCategoryId = chosen.id
-                activeParentId = chosen.parentCategoryId ?: chosen.id
             },
             onDismiss = { showCategoryPicker = false },
         )
