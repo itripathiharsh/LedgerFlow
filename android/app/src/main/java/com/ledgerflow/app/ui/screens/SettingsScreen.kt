@@ -13,6 +13,8 @@ import com.ledgerflow.app.ui.components.ActionRow
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Fingerprint
+import com.ledgerflow.app.ui.components.biometricAvailable
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Payments
@@ -420,6 +422,19 @@ fun SettingsScreen(
                         onClick = { showAutoLockDialog = true },
                     )
                     RowDivider()
+                    val fingerprintReady = remember { biometricAvailable(context) }
+                    SwitchRow(
+                        icon = Icons.Outlined.Fingerprint,
+                        title = tr("Unlock with fingerprint"),
+                        subtitle = if (fingerprintReady) {
+                            tr("Use an enrolled fingerprint or face instead of typing the PIN")
+                        } else {
+                            tr("Add a fingerprint in Android settings to use this")
+                        },
+                        checked = vault.biometricUnlock && fingerprintReady,
+                        onCheckedChange = { if (fingerprintReady) vm.setBiometricUnlock(it) },
+                    )
+                    RowDivider()
                     SwitchRow(
                         icon = Icons.Outlined.VisibilityOff,
                         title = tr("Hide in recent apps"),
@@ -446,6 +461,26 @@ fun SettingsScreen(
                         icon = Icons.Outlined.Campaign,
                         title = tr("Ad privacy choices"),
                         onClick = { AdMobGate.showPrivacyChoices(context) },
+                    )
+                }
+            }
+        }
+
+        if (com.ledgerflow.app.dev.DemoData.available) {
+            item {
+                SettingsGroup(tr("Test data (Dev build only)")) {
+                    ActionRow(
+                        icon = Icons.Outlined.Backup,
+                        title = tr("Load fake test data"),
+                        subtitle = tr("Accounts, records, budgets, goals, bills, debts, lists and more"),
+                        onClick = { vm.loadDemoData() },
+                    )
+                    RowDivider()
+                    ActionRow(
+                        icon = Icons.Outlined.Timer,
+                        title = tr("Remove fake test data"),
+                        subtitle = tr("Only the fake rows go; what you typed stays"),
+                        onClick = { vm.removeDemoData() },
                     )
                 }
             }

@@ -125,7 +125,20 @@ fun CategoryDonutChart(
                 .height(176.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(164.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .size(164.dp)
+                    // Touching a slice of the ring selects it, exactly like touching its row below; touching elsewhere clears it.
+                    .pointerInput(shown) {
+                        detectTapGestures { tap ->
+                            val hit = donutSliceAt(
+                                tap.x, tap.y, size.width.toFloat(), size.height.toFloat(),
+                                shown.map { it.ratio }, 26.dp.toPx(),
+                            )
+                            selectedIdx = if (hit < 0 || hit == selectedIdx) -1 else hit
+                        }
+                    },
+            ) {
                 val strokePx = 26.dp.toPx()
                 val arcSize = Size(size.width - strokePx, size.height - strokePx)
                 val topLeft = Offset(strokePx / 2f, strokePx / 2f)
@@ -236,6 +249,32 @@ fun CategoryDonutChart(
             }
         }
     }
+}
+
+/**
+ * Which slice of a ring chart a touch at ([x], [y]) lands on, or -1 for the hole, outside the ring or a gap in the data.
+ * Slices start at the top and run clockwise, in the order of [ratios]. [slack] is extra reach for fingers.
+ */
+internal fun donutSliceAt(
+    x: Float, y: Float, width: Float, height: Float, ratios: List<Float>, strokePx: Float, slack: Float = 8f,
+): Int {
+    val cx = width / 2f
+    val cy = height / 2f
+    val dx = x - cx
+    val dy = y - cy
+    val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+    val outer = width / 2f
+    val inner = outer - strokePx - slack
+    if (distance < inner || distance > outer + slack) return -1
+    // Degrees clockwise from the top.
+    val degrees = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 90.0) % 360.0 + 360.0) % 360.0
+    var start = 0.0
+    ratios.forEachIndexed { index, ratio ->
+        val end = start + ratio * 360.0
+        if (degrees >= start && degrees < end) return index
+        start = end
+    }
+    return -1
 }
 
 /** A ring with many slivers cannot be read, so everything past the sixth largest becomes "Other". */

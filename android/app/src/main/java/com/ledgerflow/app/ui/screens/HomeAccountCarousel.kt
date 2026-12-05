@@ -1,5 +1,14 @@
 package com.ledgerflow.app.ui.screens
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,14 +87,23 @@ internal fun AccountCarousel(
     onOpenAccount: (AccountEntity) -> Unit,
     onManageAccounts: () -> Unit,
     onAddAccount: () -> Unit,
+    onSwapAccounts: (String, String) -> Unit = { _, _ -> },
 ) {
     val listState = rememberLazyListState()
     val gap = 8.dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Press and hold a card, then drag it onto another to swap their places.
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragDx by remember { mutableFloatStateOf(0f) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val tiles = accounts.size + 1
             val visible = if (tiles > ACCOUNTS_PER_VIEW) ACCOUNTS_PER_VIEW + 0.2f else ACCOUNTS_PER_VIEW.toFloat()
             val cardWidth = (maxWidth - gap * (ACCOUNTS_PER_VIEW - 1)) / visible
+            val stepPx = with(density) { (cardWidth + gap).toPx() }
+            val fromIndex = accounts.indexOfFirst { it.id == draggingId }
+            val targetIndex = if (fromIndex < 0) -1 else (fromIndex + (dragDx / stepPx).roundToInt()).coerceIn(0, accounts.lastIndex)
             LazyRow(
                 state = listState,
                 flingBehavior = rememberSnapFlingBehavior(listState),
@@ -99,6 +117,22 @@ internal fun AccountCarousel(
                         total = accounts.size,
                         width = cardWidth,
                         onClick = { onOpenAccount(account) },
+                        lifted = draggingId == account.id,
+                        liftOffsetX = if (draggingId == account.id) dragDx else 0f,
+                        dropTarget = fromIndex >= 0 && index == targetIndex && index != fromIndex,
+                        onDragStart = {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            draggingId = account.id
+                            dragDx = 0f
+                        },
+                        onDrag = { dragDx += it },
+                        onDragEnd = {
+                            val from = accounts.indexOfFirst { it.id == draggingId }
+                            val to = targetIndex
+                            if (from >= 0 && to >= 0 && to != from) onSwapAccounts(accounts[from].id, accounts[to].id)
+                            draggingId = null
+                            dragDx = 0f
+                        },
                     )
                 }
                 item(key = "add_account") { AddAccountTile(cardWidth, onAddAccount) }
@@ -165,6 +199,12 @@ private fun AccountCard(
     total: Int,
     width: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    lifted: Boolean = false,
+    liftOffsetX: Float = 0f,
+    dropTarget: Boolean = false,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
     val debt = isDebtAccount(account)
     // Assets are emerald, debts rose, so the two read differently before any text is read.
@@ -190,10 +230,29 @@ private fun AccountCard(
         modifier = Modifier
             .width(width)
             .height(CARD_HEIGHT)
+            .zIndex(if (lifted) 1f else 0f)
+            .graphicsLayer {
+                translationX = liftOffsetX
+                val scale = if (lifted) 1.06f else 1f
+                scaleX = scale
+                scaleY = scale
+                alpha = if (lifted) 0.92f else 1f
+            }
             .clip(RoundedCornerShape(18.dp))
             .background(gradient)
-            .border(1.dp, ink.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
+            .border(if (dropTarget) 3.dp else 1.dp, if (dropTarget) Color.White else ink.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
             .clickable(onClickLabel = tr("Open account details"), onClick = onClick)
+            .pointerInput(account.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { onDragStart() },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        onDrag(amount.x)
+                    },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                )
+            }
             .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(10.dp),
     ) {

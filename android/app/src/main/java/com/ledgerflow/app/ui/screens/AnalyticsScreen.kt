@@ -83,7 +83,9 @@ import com.ledgerflow.app.domain.ReportExporter
 import com.ledgerflow.app.domain.countOf
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.DatePickerModal
+import com.ledgerflow.app.ui.screens.analytics.AnalyticsTab
 import com.ledgerflow.app.ui.screens.analytics.Money
+import com.ledgerflow.app.ui.screens.analytics.overviewSection
 import com.ledgerflow.app.ui.screens.analytics.ReportCard
 import com.ledgerflow.app.ui.screens.analytics.SpendingData
 import com.ledgerflow.app.ui.screens.analytics.balanceSection
@@ -101,7 +103,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val sectionTitles = listOf("Balance", "Cash flow", "Spending", "Debt", "Reports")
+private val sectionTitles = listOf("Overview", "Balance", "Cash flow", "Spending", "Debt", "Reports")
 
 @Composable
 fun AnalyticsScreen(
@@ -221,14 +223,15 @@ fun AnalyticsScreen(
                 }
             }
             when (section) {
-                0 -> balanceSection(bundle, money)
-                1 -> cashFlowSection(bundle, money)
-                2 -> spendingSection(
+                AnalyticsTab.OVERVIEW -> overviewSection(bundle, money, onOpen = { section = it })
+                AnalyticsTab.BALANCE -> balanceSection(bundle, money)
+                AnalyticsTab.CASH_FLOW -> cashFlowSection(bundle, money)
+                AnalyticsTab.SPENDING -> spendingSection(
                     bundle,
                     SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances),
                     money,
                 )
-                3 -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })
+                AnalyticsTab.DEBT -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })
                 else -> item(key = "reports") {
                     val stamp = SimpleDateFormat("yyyyMMdd", I18n.dateLocale()).format(Date(nowMs))
                     // A file is built only when it is asked for, off the main thread.

@@ -30,7 +30,7 @@ class HomeCustomizeAndComebackTest {
     fun defaultLayoutShowsEveryBlock() {
         val layout = HomeLayout()
         assertEquals(HomeSection.entries.toSet(), layout.visibleOrdered().toSet())
-        assertEquals(HomeChart.BARS, layout.chart)
+        assertEquals(listOf(HomeChart.WEEKLY_BARS), layout.charts)
     }
 
     @Test
@@ -61,7 +61,7 @@ class HomeCustomizeAndComebackTest {
     @Test
     fun layoutSurvivesSavingAndReading() {
         val layout = HomeLayout()
-            .toggle(HomeSection.GOALS).move(HomeSection.MONTH, -2).withChart(HomeChart.CATEGORY_PIE)
+            .toggle(HomeSection.GOALS).move(HomeSection.MONTH, -2).toggleChart(HomeChart.CATEGORY_PIE).toggleChart(HomeChart.TOP_MERCHANTS)
             .moveAccount(listOf(acc("a"), acc("b"), acc("c")), "c", -2)
         assertEquals(layout, HomeLayout.decode(layout.encode()))
     }
@@ -71,7 +71,7 @@ class HomeCustomizeAndComebackTest {
         assertEquals(HomeLayout(), HomeLayout.decode(null))
         assertEquals(HomeLayout(), HomeLayout.decode("   "))
         assertEquals(HomeLayout(), HomeLayout.decode("garbage"))
-        assertEquals(HomeChart.BARS, HomeLayout.decode("chart=NOPE").chart)
+        assertEquals(HomeLayout.DEFAULT_CHARTS, HomeLayout.decode("chart=NOPE").charts)
     }
 
     @Test
@@ -90,6 +90,40 @@ class HomeCustomizeAndComebackTest {
         // A new account, and one that was deleted, are both handled.
         val changed = accounts.filter { it.id != "a" } + acc("e")
         assertEquals(listOf("c", "b", "d", "e"), layout.orderAccounts(changed).map { it.id })
+    }
+
+    @Test
+    fun anyNumberOfChartsCanBeOnAtOnceAndNoneIsValid() {
+        var layout = HomeLayout()
+        HomeChart.entries.forEach { if (!layout.isChartOn(it)) layout = layout.toggleChart(it) }
+        assertEquals(HomeChart.entries.toList(), layout.charts)
+        layout = HomeChart.entries.fold(layout) { l, c -> l.toggleChart(c) }
+        assertTrue(layout.charts.isEmpty())
+        assertEquals(layout, HomeLayout.decode(layout.encode()))
+    }
+
+    @Test
+    fun chartsAlwaysDrawInTheSameOrderWhateverOrderTheyWerePicked() {
+        val layout = HomeLayout(charts = emptyList()).toggleChart(HomeChart.WEEKDAY_SPEND).toggleChart(HomeChart.CATEGORY_PIE)
+        assertEquals(listOf(HomeChart.CATEGORY_PIE, HomeChart.WEEKDAY_SPEND), layout.charts)
+    }
+
+    @Test
+    fun aLayoutSavedByTheOldSingleChartVersionStillReads() {
+        assertEquals(listOf(HomeChart.CATEGORY_PIE), HomeLayout.decode("order=ACCOUNTS,MONTH;hidden=;chart=CATEGORY_PIE;accounts=").charts)
+        assertTrue(HomeLayout.decode("order=ACCOUNTS,MONTH;hidden=;chart=NONE;accounts=").charts.isEmpty())
+        // The charts block was added later; it lands right after "This month", not at the bottom.
+        val order = HomeLayout.decode("order=ACCOUNTS,MONTH,RECENT;hidden=;chart=BARS;accounts=").visibleOrdered()
+        assertEquals(order.indexOf(HomeSection.MONTH) + 1, order.indexOf(HomeSection.CHARTS))
+    }
+
+    @Test
+    fun draggingOneAccountOntoAnotherSwapsThemAndNothingElse() {
+        val accounts = listOf(acc("a"), acc("b"), acc("c"), acc("d"))
+        val layout = HomeLayout().swapAccounts(accounts, "a", "c")
+        assertEquals(listOf("c", "b", "a", "d"), layout.orderAccounts(accounts).map { it.id })
+        assertEquals(layout, layout.swapAccounts(accounts, "a", "a"))
+        assertEquals(layout, layout.swapAccounts(accounts, "a", "missing"))
     }
 
     // ---- the come-back reminder ----

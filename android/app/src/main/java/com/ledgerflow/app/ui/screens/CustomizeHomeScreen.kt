@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,10 +52,22 @@ private fun sectionTitle(section: HomeSection): String = when (section) {
     HomeSection.NET_WORTH -> tr("Net worth")
     HomeSection.PENDING -> tr("Pending review")
     HomeSection.COMING_UP -> tr("Coming up and bills")
-    HomeSection.MONTH -> tr("This month and chart")
+    HomeSection.MONTH -> tr("This month figures")
+    HomeSection.CHARTS -> tr("Charts")
     HomeSection.BUDGETS -> tr("Budgets")
     HomeSection.GOALS -> tr("Savings goals")
     HomeSection.RECENT -> tr("Recent records")
+}
+
+private fun chartTitle(chart: HomeChart): String = when (chart) {
+    HomeChart.WEEKLY_BARS -> tr("Weekly bars")
+    HomeChart.CATEGORY_PIE -> tr("Category pie")
+    HomeChart.MONTHLY_TREND -> tr("6-month bars")
+    HomeChart.DAILY_SPEND -> tr("Daily spending line")
+    HomeChart.SAVINGS_LINE -> tr("Savings line")
+    HomeChart.ACCOUNT_SPLIT -> tr("Account split")
+    HomeChart.TOP_MERCHANTS -> tr("Top places")
+    HomeChart.WEEKDAY_SPEND -> tr("Weekday spending")
 }
 
 /** Lets the user decide what Home shows, in what order, which chart, and which account comes first. */
@@ -114,20 +128,20 @@ fun CustomizeHomeScreen(vm: LedgerViewModel, onBack: () -> Unit) {
 
         item {
             CleanCard {
-                Text(tr("Chart in This month"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
-                Text(tr("Pick what is drawn under your spent, income and saved figures."), fontSize = 13.sp, color = MutedSlate)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        HomeChart.BARS to tr("Weekly bars"),
-                        HomeChart.CATEGORY_PIE to tr("Category pie"),
-                        HomeChart.NONE to tr("No chart"),
-                    ).forEach { (chart, label) ->
+                Text(tr("Charts on Home"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+                Text(tr("Pick as many as you like. They show together in the Charts block."), fontSize = 13.sp, color = MutedSlate)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeChart.entries.forEach { chart ->
                         FilterChip(
-                            selected = layout.chart == chart,
-                            onClick = { vm.updateHomeLayout { it.withChart(chart) } },
-                            label = { Text(label, fontSize = 12.sp) },
+                            selected = layout.isChartOn(chart),
+                            onClick = { vm.updateHomeLayout { it.toggleChart(chart) } },
+                            label = { Text(chartTitle(chart), fontSize = 12.sp) },
                         )
                     }
+                }
+                if (layout.charts.isEmpty()) {
+                    Text(tr("No charts selected."), fontSize = 12.sp, color = MutedSlate)
                 }
             }
         }

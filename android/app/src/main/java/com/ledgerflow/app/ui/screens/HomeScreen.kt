@@ -182,23 +182,11 @@ fun HomeScreen(
     var openStory by rememberSaveable { mutableIntStateOf(-1) }
     val layout by vm.homeLayout.collectAsState()
     val orderedAccounts = remember(accounts, layout) { layout.orderAccounts(accounts) }
-    // This month's spending by category, for the optional pie in the month block.
-    val otherLabel = tr("Other")
-    val pieFallback = EmeraldPrimary
-    val categorySlices = remember(transactions, allCategoriesLookup, monthStart, layout.chart, otherLabel, pieFallback) {
-        if (layout.chart != HomeChart.CATEGORY_PIE) emptyList() else {
-            val byId = allCategoriesLookup.associateBy { it.id }
-            val end = CashFlow.endOfDay()
-            val totals = transactions
-                .filter { it.txType == "EXPENSE" && it.occurredAtEpochMs >= monthStart && CashFlow.countsUntil(it, end) }
-                .groupBy { byId[it.categoryId]?.let { c -> c.parentCategoryId ?: c.id } ?: it.categoryId.orEmpty() }
-                .mapValues { (_, rows) -> rows.sumOf { abs(FxConverter.convertMinor(it.amountMinor, it.currency, currency)) } }
-                .filterValues { it > 0L }
-            val total = totals.values.sum().coerceAtLeast(1L)
-            totals.entries.sortedByDescending { it.value }.map { (id, value) ->
-                val cat = byId[id]
-                PieChartSlice(id, cat?.name ?: otherLabel, value, parseSliceColor(cat?.colorHex.orEmpty(), pieFallback), value.toFloat() / total)
-            }
+    // Charts use the same records every other figure uses, minus accounts the user left out of statistics.
+    val statsTransactions = remember(transactions, allAccounts) { StatsScope.transactions(transactions, allAccounts) }
+    val weeklyGroups = remember(dashboard) {
+        listOf("1–7", "8–14", "15–21", "22–${Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)}").mapIndexed { week, label ->
+            BarGroup(label, dashboard.weeklyInflow.getOrElse(week) { 0L }, dashboard.weeklyOutflow.getOrElse(week) { 0L })
         }
     }
 
@@ -269,6 +257,7 @@ fun HomeScreen(
                     onOpenAccount = { onOpenAccountDetail(it.id) },
                     onManageAccounts = onOpenAccounts,
                     onAddAccount = onOpenAddAccount,
+                    onSwapAccounts = { a, b -> vm.updateHomeLayout { it.swapAccounts(accounts, a, b) } },
                 )
             }
             }
@@ -421,37 +410,24 @@ fun HomeScreen(
                             Modifier.weight(1f),
                         )
                     }
-                    if (layout.chart == HomeChart.CATEGORY_PIE) {
-                        Spacer(Modifier.height(16.dp))
-                        CategoryDonutChart(
-                            slices = categorySlices,
-                            totalMinor = categorySlices.sumOf { it.valueMinor },
-                            currency = currency,
-                            masked = masked,
-                            centerSubtitle = tr("Spent"),
-                            emptyMessage = tr("No spending recorded this month."),
-                        )
-                    }
-                    if (layout.chart == HomeChart.BARS && (dashboard.inflowMinor > 0L || dashboard.outflowMinor > 0L)) {
-                        Spacer(Modifier.height(16.dp))
-                        GroupedBarChart(
-                            groups = listOf(
-                                "1–7", "8–14", "15–21",
-                                "22–${Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)}",
-                            ).mapIndexed { week, label ->
-                                BarGroup(
-                                    label,
-                                    dashboard.weeklyInflow.getOrElse(week) { 0L },
-                                    dashboard.weeklyOutflow.getOrElse(week) { 0L },
-                                )
-                            },
-                            firstName = tr("In"),
-                            secondName = tr("Out"),
-                            formatValue = { money(it) },
-                            chartHeight = 96.dp,
-                        )
-                    }
                 }
+            }
+            }
+            HomeSection.CHARTS -> {
+            if (layout.charts.isNotEmpty()) {
+            item(key = "charts") {
+                HomeChartCards(
+                    charts = layout.charts,
+                    transactions = statsTransactions,
+                    accounts = accounts,
+                    categories = allCategoriesLookup,
+                    currency = currency,
+                    masked = masked,
+                    monthStart = monthStart,
+                    weeklyGroups = weeklyGroups,
+                    money = { money(it) },
+                )
+            }
             }
             }
             HomeSection.BUDGETS -> {

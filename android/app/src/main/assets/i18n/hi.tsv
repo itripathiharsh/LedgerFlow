@@ -1776,3 +1776,53 @@ This month and chart	इस महीने और चार्ट
 Weekly bars	साप्ताहिक बार
 You chose to show nothing here. Bring any block back whenever you like.	आपने यहाँ कुछ न दिखाने का चुना है। कोई भी ब्लॉक जब चाहें वापस लाएँ।
 Your Home is empty	आपका होम खाली है
+Touch the fingerprint sensor, or use your PIN	फ़िंगरप्रिंट सेंसर को छुएँ, या अपना PIN इस्तेमाल करें
+Use PIN	PIN इस्तेमाल करें
+Add a fingerprint in Android settings to use this	इसके लिए Android सेटिंग में फ़िंगरप्रिंट जोड़ें
+Use fingerprint	फ़िंगरप्रिंट इस्तेमाल करें
+Loaded fake test data: %d records	नकली टेस्ट डेटा लोड हुआ: %d रिकॉर्ड
+Removed the fake test data	नकली टेस्ट डेटा हटा दिया गया
+This month figures	इस महीने के आंकड़े
+Charts	चार्ट
+6-month bars	6 महीने के बार
+Daily spending line	रोज़ का खर्च लाइन
+Savings line	बचत लाइन
+Account split	खातों का बँटवारा
+Weekday spending	वार के हिसाब से खर्च
+Charts on Home	होम के चार्ट
+Pick as many as you like. They show together in the Charts block.	जितने चाहें चुनें। वे चार्ट ब्लॉक में साथ दिखेंगे।
+No charts selected.	कोई चार्ट नहीं चुना गया।
+Weekly money in and out	हफ़्ते की आमदनी और खर्च
+Daily spending, last 30 days	रोज़ का खर्च, पिछले 30 दिन
+Saved each month	हर महीने की बचत
+Where your money sits	आपका पैसा कहाँ है
+No account holds money yet.	अभी किसी खाते में पैसा नहीं है।
+Top places this month	इस महीने के शीर्ष स्थान
+Spending by weekday, last 90 days	वार के हिसाब से खर्च, पिछले 90 दिन
+Nothing to draw yet. It fills in as you add records.	अभी दिखाने को कुछ नहीं। रिकॉर्ड जोड़ने पर यह भरता जाएगा।
+%d%% of this list	इस सूची का %d%%
+Unlock with fingerprint	फ़िंगरप्रिंट से अनलॉक करें
+Use an enrolled fingerprint or face instead of typing the PIN	PIN टाइप करने की जगह दर्ज फ़िंगरप्रिंट या चेहरा इस्तेमाल करें
+Test data (Dev build only)	टेस्ट डेटा (सिर्फ़ Dev बिल्ड)
+Load fake test data	नकली टेस्ट डेटा लोड करें
+Accounts, records, budgets, goals, bills, debts, lists and more	खाते, रिकॉर्ड, बजट, लक्ष्य, बिल, उधार, सूचियाँ और बहुत कुछ
+Remove fake test data	नकली टेस्ट डेटा हटाएँ
+Only the fake rows go; what you typed stays	सिर्फ़ नकली पंक्तियाँ हटेंगी; आपका टाइप किया हुआ रहेगा
+Overview	सारांश
+What stands out	खास बातें
+Add a few records and the useful findings will appear here.	कुछ रिकॉर्ड जोड़ें, काम की बातें यहाँ दिखने लगेंगी।
+Your money	आपका पैसा
+Where it went	पैसा कहाँ गया
+See all spending	पूरा खर्च देखें
+You spent %s more than you earned	आपने कमाई से %s ज़्यादा खर्च किया
+You kept %s%% of your income. That is a healthy saving rate.	आपने आय का %s%% बचाया। यह अच्छी बचत दर है।
+You kept %s%% of your income. Aim for 20%% or more.	आपने आय का %s%% बचाया। 20%% या उससे ज़्यादा का लक्ष्य रखें।
+%s is your biggest spend: %s (%s%% of spending)	%s आपका सबसे बड़ा खर्च है: %s (खर्च का %s%%)
+Spending is up %s%% on the period before	पिछली अवधि से खर्च %s%% बढ़ा है
+Spending is down %s%% on the period before	पिछली अवधि से खर्च %s%% घटा है
+%s grew the most: %s more than before	%s सबसे ज़्यादा बढ़ा: पहले से %s अधिक
+%s scheduled bills are overdue	%s निर्धारित बिल देय तिथि पार कर चुके हैं
+Scheduled bills could take your balance to %s	निर्धारित बिलों से आपका बैलेंस %s तक जा सकता है
+You are using %s%% of your credit limit	आप अपनी क्रेडिट सीमा का %s%% उपयोग कर रहे हैं
+Your savings would last about %s months	आपकी बचत लगभग %s महीने चलेगी
+Your savings would last about %s months. That is a good cushion.	आपकी बचत लगभग %s महीने चलेगी। यह अच्छा सहारा है।

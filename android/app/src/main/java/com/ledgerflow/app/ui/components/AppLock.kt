@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.withResumed
 import androidx.fragment.app.FragmentActivity
 import com.ledgerflow.app.security.PinAttempt
 import com.ledgerflow.app.security.VaultStore
@@ -84,6 +85,46 @@ fun promptDeviceUnlock(activity: FragmentActivity, onUnlocked: () -> Unit): Bool
     return true
 }
 
+/** Whether the phone has a fingerprint or face enrolled that this app may use. */
+fun biometricAvailable(context: Context): Boolean =
+    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+
+/**
+ * Asks for the fingerprint (or face) only, with a "Use PIN" button so the PIN stays one tap away. Returns false when
+ * none is enrolled. [onProblem] gets a short message when the sensor is locked out or fails for good.
+ */
+fun promptFingerprint(activity: FragmentActivity, onUnlocked: () -> Unit, onProblem: (String) -> Unit): Boolean {
+    if (!biometricAvailable(activity)) return false
+    val prompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(activity),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onUnlocked()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                when (errorCode) {
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_CANCELED -> Unit
+                    BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
+                        onProblem(errString.toString())
+                    else -> onProblem(errString.toString())
+                }
+            }
+        },
+    )
+    prompt.authenticate(
+        BiometricPrompt.PromptInfo.Builder()
+            .setTitle(tr("Unlock LedgerFlow"))
+            .setSubtitle(tr("Touch the fingerprint sensor, or use your PIN"))
+            .setNegativeButtonText(tr("Use PIN"))
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .setConfirmationRequired(false)
+            .build(),
+    )
+    return true
+}
+
 /** Shows [content] only once the app lock, if one is set, has been passed. */
 @Composable
 fun LockGate(
@@ -115,7 +156,19 @@ fun AppLockScreen(
         }
     }
 
-    LaunchedEffect(Unit) { deviceUnlock(explainFailure = false) }
+    val fingerprintOn = remember { vault.read().biometricUnlock && biometricAvailable(activity) }
+
+    fun fingerprint() {
+        val shown = promptFingerprint(activity, onUnlocked) { message = it }
+        if (!shown) message = tr("Add a fingerprint in Android settings to use this")
+    }
+
+    // Ask once, after the screen is really in front: a prompt raised too early is dropped by Android.
+    LaunchedEffect(Unit) {
+        activity.lifecycle.withResumed { }
+        kotlinx.coroutines.delay(200)
+        if (fingerprintOn) fingerprint()
+    }
 
     Box(
         modifier = Modifier
@@ -158,8 +211,14 @@ fun AppLockScreen(
             )
             message?.let { Text(it, fontSize = 12.sp, color = RoseOutflow, textAlign = TextAlign.Center) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { deviceUnlock(explainFailure = true) }) {
-                    Text(tr("Use screen lock"), color = SlateInk)
+                if (fingerprintOn) {
+                    OutlinedButton(onClick = { fingerprint() }) {
+                        Text(tr("Use fingerprint"), color = SlateInk)
+                    }
+                } else if (vault.read().biometricUnlock) {
+                    OutlinedButton(onClick = { deviceUnlock(explainFailure = true) }) {
+                        Text(tr("Use screen lock"), color = SlateInk)
+                    }
                 }
                 Button(
                     enabled = pin.length >= 4,

@@ -36,6 +36,8 @@ data class VaultSessionState(
     val baseCurrency: String = "USD",
     val appLockEnabled: Boolean = false,
     val autoLockSeconds: Int = 10,
+    /** Lets an enrolled fingerprint (or face) open the lock screen as well as the PIN. On unless the user turns it off. */
+    val biometricUnlock: Boolean = true,
     val blurInSwitcher: Boolean = true,
     val payAndTrackEnabled: Boolean = true,
     val notificationDisclosureAccepted: Boolean = false,

@@ -467,6 +467,23 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val _homeLayout = MutableStateFlow(homeLayoutStore.load())
     val homeLayout: StateFlow<com.ledgerflow.app.domain.HomeLayout> = _homeLayout
 
+    /** Dev build only: fills the app with fake records so every screen can be tried. Does nothing in a release. */
+    fun loadDemoData() {
+        if (!com.ledgerflow.app.dev.DemoData.available) return
+        viewModelScope.launch {
+            val count = com.ledgerflow.app.dev.DemoData.load(db)
+            _statusMessage.value = tr("Loaded fake test data: %d records", count)
+        }
+    }
+
+    fun removeDemoData() {
+        if (!com.ledgerflow.app.dev.DemoData.available) return
+        viewModelScope.launch {
+            com.ledgerflow.app.dev.DemoData.remove(db)
+            _statusMessage.value = tr("Removed the fake test data")
+        }
+    }
+
     fun updateHomeLayout(change: (com.ledgerflow.app.domain.HomeLayout) -> com.ledgerflow.app.domain.HomeLayout) {
         val next = change(_homeLayout.value)
         _homeLayout.value = next
@@ -3300,6 +3317,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setBlurInSwitcher(enabled: Boolean) {
         _vaultState.value = vault.update { it.copy(blurInSwitcher = enabled) }
+    }
+
+    fun setBiometricUnlock(enabled: Boolean) {
+        _vaultState.value = vault.update { it.copy(biometricUnlock = enabled) }
     }
 
     fun setAutoLockSeconds(seconds: Int) {
