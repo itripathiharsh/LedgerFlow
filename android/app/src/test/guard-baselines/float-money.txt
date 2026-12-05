@@ -1,0 +1,2 @@
+# Money-named values typed Double/Float. Amounts are Long minor units.
+domain/HoldingMath.kt|price

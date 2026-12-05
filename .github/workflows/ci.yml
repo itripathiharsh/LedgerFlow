@@ -12,7 +12,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every job runs a step of scripts/verify.sh, so `scripts/verify.sh <step>` (or verify.ps1) on a laptop runs the
+# exact same commands. CiParityGuardTest fails if a step goes missing from this file or from either script.
 jobs:
+  branch-policy:
+    # `release` is production and is only ever updated by a deliberate release from `develop` (WORKFLOW.md).
+    if: github.event_name == 'pull_request' && github.base_ref == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only develop may be merged into release
+        run: |
+          if [ "${{ github.head_ref }}" != "develop" ]; then
+            echo "Pull requests into release must come from develop (see WORKFLOW.md); got ${{ github.head_ref }}."
+            exit 1
+          fi
+
   manifest:
     # Cheap guard: the update feed must agree with the app's version before anything is built.
     runs-on: ubuntu-latest
@@ -20,7 +35,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Update manifest matches the app version
-        run: bash releases/check-manifest.sh ${{ github.ref == 'refs/heads/release' && '--release' || '' }}
+        env:
+          VERIFY_RELEASE: ${{ github.ref == 'refs/heads/release' && '1' || '' }}
+        run: bash scripts/verify.sh manifest
+
+  schema:
+    # Fast gate (a few minutes): schema history, version/migration/schema-file consistency, the architecture
+    # guards (translation, money types, transactions, coroutines, manifest exposure, PendingIntents) and the
+    # real migration chain. A pull request that breaks one of these never reaches the long jobs' results.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the schema-history check diffs against the base branch
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Schema, migration and architecture guards
+        env:
+          SCHEMA_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: bash scripts/verify.sh schema
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-reports
+          path: android/app/build/reports
 
   android:
     # Tests are never skipped. The job has its own timeout so a slow test cannot hold up the release build below.
@@ -35,8 +79,7 @@ jobs:
           java-version: "17"
           cache: gradle
       - name: Unit tests, lint and Play build compile
-        working-directory: android
-        run: bash gradlew testDirectDebugUnitTest lintDirectDebug compilePlayStoreDebugKotlin --no-daemon --stacktrace
+        run: bash scripts/verify.sh android
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -57,16 +100,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-      - name: Assemble the direct release variant (R8 on)
-        working-directory: android
-        run: bash gradlew assembleDirectRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
-      - name: The release APK is the real app, not the dev build
-        run: |
-          apk=$(ls android/app/build/outputs/apk/direct/release/*.apk | head -1)
-          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          badging=$("$aapt2" dump badging "$apk")
-          echo "$badging" | grep -q "^package: name='com.ledgerflow.app' " || { echo "Wrong package id"; exit 1; }
-          if echo "$badging" | grep -q "application-debuggable"; then echo "Release APK is debuggable"; exit 1; fi
+      - name: Assemble the direct release variant (R8 on) and check it is the real app, not the dev build
+        run: bash scripts/verify.sh release
       - name: Keep the R8 mapping file
         uses: actions/upload-artifact@v4
         with:
@@ -83,8 +118,4 @@ jobs:
         with:
           node-version: "22"
       - name: Install, build and test
-        working-directory: backend
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          npm test
+        run: bash scripts/verify.sh backend

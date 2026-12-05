@@ -1,0 +1,2 @@
+# Functions writing through two or more DAOs without withTransaction. Each line: <file>|<function>.
+# Prefer moving the work into a *Atomic function in data/local.
