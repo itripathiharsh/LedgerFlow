@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.domain.AccountTypeCatalog
 import com.ledgerflow.app.domain.CalculatorEngine
+import com.ledgerflow.app.domain.FxConverter
 import com.ledgerflow.app.domain.CategoryTree
 import com.ledgerflow.app.domain.MagicRuleEngine
 import com.ledgerflow.app.i18n.tr
@@ -127,6 +128,7 @@ fun AddTransactionScreen(
     var note by rememberSaveable { mutableStateOf("") }
     var label by rememberSaveable { mutableStateOf("") }
     var recurring by rememberSaveable { mutableStateOf(false) }
+    var receivedText by rememberSaveable { mutableStateOf("") }
 
     val evaluatedMinor = remember(expr, currency) { CalculatorEngine.evaluateToMinor(expr, currency) ?: 0L }
     val autoMatch = remember(merchant, note, rules) { MagicRuleEngine.apply(merchant, note, rules) }
@@ -303,7 +305,7 @@ fun AddTransactionScreen(
                 Spacer(Modifier.height(4.dp))
                 if (accounts.isEmpty()) {
                     Text(
-                        text = tr("No accounts available — add an account in the Hub tab."),
+                        text = tr("No accounts available — add one from the Accounts screen."),
                         fontSize = 12.sp,
                         color = RoseOutflow,
                     )
@@ -347,6 +349,22 @@ fun AddTransactionScreen(
                                 label = { Text(acc.name, fontSize = 12.sp) },
                             )
                         }
+                    }
+                    // Between two currencies the bank's own rate and fees decide what arrives; let the user say.
+                    val destination = transferTargets.firstOrNull { it.id == transferTargetId }
+                    if (destination != null && !destination.currency.equals(currency, ignoreCase = true)) {
+                        val estimated = FxConverter.convertMinor(evaluatedMinor, currency, destination.currency)
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = receivedText,
+                            onValueChange = { receivedText = MoneyFormatter.sanitizeDecimalInput(it, destination.currency, allowNegative = false) },
+                            label = { Text(tr("Amount received in %s (optional)", destination.currency)) },
+                            placeholder = { Text(MoneyFormatter.formatEditableDecimal(estimated, destination.currency).ifBlank { "0" }) },
+                            supportingText = { Text(tr("Leave blank to use the app's exchange rate."), fontSize = 11.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 } else {
                     Spacer(Modifier.height(8.dp))
@@ -580,6 +598,7 @@ fun AddTransactionScreen(
                     fallbackCategoryId = if (txType == "TRANSFER") null else suggestedId ?: defaultCategoryId,
                     selectedCategoryIds = if (txType == "TRANSFER") emptyList() else selectedCategoryIds,
                     occurredAtEpochMs = occurredAt,
+                    receivedAmountExpr = if (txType == "TRANSFER") receivedText else "",
                 )
                 if (ok) onDismiss()
             },

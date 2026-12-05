@@ -123,6 +123,8 @@ data class TransactionEntity(
         const val LINK_DEBT_OPEN = "DEBT_OPEN"
         const val LINK_DEBT_REPAYMENT = "DEBT_REPAYMENT"
         const val LINK_GOAL = "GOAL"
+        /** A correction the user posted to make an account match its real balance. Counts in balances, not in spending or income. */
+        const val LINK_ADJUSTMENT = "ADJUSTMENT"
     }
 }
 

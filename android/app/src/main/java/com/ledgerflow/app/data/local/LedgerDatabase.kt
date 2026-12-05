@@ -135,7 +135,13 @@ abstract class LedgerDatabase : RoomDatabase() {
      * Atomically saves a transaction and adjusts the affected account balance(s)
      * inside a single SQLite transaction. Idempotent when updating an existing id.
      */
-    suspend fun recordTransactionAtomic(tx: TransactionEntity) {
+    /**
+     * [receivedMinor] is what a new transfer between accounts of different currencies actually delivered
+     * to the destination, in the destination's currency (the bank's figure, with its spread and fees).
+     * It replaces the app-rate estimate for that transfer; it is ignored for other kinds of entry and
+     * for edits that move no money (those keep what they already applied).
+     */
+    suspend fun recordTransactionAtomic(tx: TransactionEntity, receivedMinor: Long? = null) {
         withTransaction {
             val previous = transactionDao().getById(tx.id)
                 ?.takeIf { it.deletedAtEpochMs == null }
@@ -152,7 +158,14 @@ abstract class LedgerDatabase : RoomDatabase() {
             val prepared = if (previous != null && sameMoney && previous.appliedMinor != null) {
                 tx.copy(appliedMinor = previous.appliedMinor, appliedTransferMinor = previous.appliedTransferMinor)
             } else {
-                withAppliedAmounts(tx.copy(appliedMinor = null, appliedTransferMinor = null))
+                val estimated = withAppliedAmounts(tx.copy(appliedMinor = null, appliedTransferMinor = null))
+                if (receivedMinor != null && receivedMinor > 0L && estimated.txType == "TRANSFER" &&
+                    estimated.appliedTransferMinor != null
+                ) {
+                    estimated.copy(appliedTransferMinor = receivedMinor)
+                } else {
+                    estimated
+                }
             }
             previous?.let { applyBalance(it, signMultiplier = -1) }
             transactionDao().upsert(prepared)
