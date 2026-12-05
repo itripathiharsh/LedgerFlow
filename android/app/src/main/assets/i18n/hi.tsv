@@ -1578,3 +1578,7 @@ Free after bills %s	बिल के बाद खाली %s
 Posts on its due date, even if the app is closed (your phone may take a few hours to catch up)	देय तारीख पर अपने आप दर्ज होता है, ऐप बंद हो तब भी (फ़ोन को कुछ घंटे लग सकते हैं)
 Default source account (Optional)	डिफ़ॉल्ट स्रोत खाता (वैकल्पिक)
 The goal and its progress are removed. Money already put in stays in your records as ordinary expenses.	लक्ष्य और उसकी प्रगति हट जाती है। जो पैसा डाला जा चुका है वह आपके रिकॉर्ड में सामान्य खर्च बनकर रहता है।
+The total cannot be less than what is already repaid	कुल राशि चुकाई जा चुकी राशि से कम नहीं हो सकती
+More than the remaining balance	बची हुई राशि से ज़्यादा
+The money entry for this debt will be removed and the account balance restored	इस उधार की रकम की एंट्री हटा दी जाएगी और खाते का बैलेंस वापस हो जाएगा
+Could not share the payment request	भुगतान का अनुरोध साझा नहीं हो सका

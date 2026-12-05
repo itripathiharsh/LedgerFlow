@@ -73,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledgerflow.app.data.local.DebtEntity
 import com.ledgerflow.app.domain.AnalyticsCalculator
+import com.ledgerflow.app.domain.DebtListRules
+import androidx.compose.foundation.layout.imePadding
+import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.domain.MoneyFormatter
 import com.ledgerflow.app.ui.LedgerViewModel
 import com.ledgerflow.app.ui.components.CategoryIconBadge
@@ -135,17 +138,19 @@ fun DebtsScreen(
         AnalyticsCalculator.computeDebtSummary(debts, baseCurrency)
     }
 
+    val allTransactions by vm.allTransactions.collectAsState()
+    val nowMs = remember(debts) { System.currentTimeMillis() }
     val displayedDebts = remember(debts, selectedTab, searchQuery) {
         val wantClosed = selectedTab == 1
         val q = searchQuery.trim().lowercase(Locale.US)
         debts.filter { debt ->
-            val isClosed = debt.status == "CLOSED" || debt.remainingAmountMinor <= 0L
+            val isClosed = DebtListRules.isClosed(debt)
             val tabMatches = if (wantClosed) isClosed else !isClosed
             val searchMatches = q.isEmpty() ||
                 debt.personName.lowercase(Locale.US).contains(q) ||
                 debt.note.lowercase(Locale.US).contains(q)
             tabMatches && searchMatches
-        }
+        }.let { if (wantClosed) it else DebtListRules.ordered(it) }
     }
 
     LazyColumn(
@@ -348,6 +353,7 @@ fun DebtsScreen(
                     (paidMinor.toFloat() / debt.totalAmountMinor.toFloat()).coerceIn(0f, 1f)
                 } else 0f
                 val accName = debt.accountId?.let { accMap[it]?.name }
+                val overdue = DebtListRules.isOverdue(debt, nowMs)
 
                 CleanCard(
                     padding = 16.dp,
@@ -385,7 +391,12 @@ fun DebtsScreen(
                                     accName,
                                     debt.dueAtEpochMs?.let { tr("Due %s", dateFmt.format(Date(it))) },
                                 ).joinToString(" • ")
-                                Text(subtitle, fontSize = 11.sp, color = MutedSlate)
+                                Text(
+                                    subtitle,
+                                    fontSize = 11.sp,
+                                    color = if (overdue) RoseOutflow else MutedSlate,
+                                    fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal,
+                                )
                                 if (debt.note.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -445,16 +456,19 @@ fun DebtsScreen(
                         StatusPill(
                             text = when {
                                 isClosed -> tr("Settled")
+                                overdue -> tr("Overdue")
                                 isLent -> tr("To Receive")
                                 else -> tr("To Pay")
                             },
                             containerColor = when {
                                 isClosed -> SlateTint
+                                overdue -> RoseSoft
                                 isLent -> EmeraldSoft
                                 else -> RoseSoft
                             },
                             contentColor = when {
                                 isClosed -> MutedSlate
+                                overdue -> RoseOutflow
                                 isLent -> EmeraldDark
                                 else -> RoseOutflow
                             },
@@ -500,6 +514,9 @@ fun DebtsScreen(
             existing = editingDebt,
             baseCurrency = editingDebt?.currency ?: baseCurrency,
             accounts = accounts,
+            hasOpeningEntry = editingDebt?.let { d ->
+                allTransactions.any { it.linkType == TransactionEntity.LINK_DEBT_OPEN && it.linkId == d.id }
+            } ?: false,
             onDismiss = {
                 showEditorSheet = false
                 editingDebt = null
@@ -526,6 +543,7 @@ fun DebtsScreen(
                         accountId = accountId,
                         dueAtEpochMs = dueAtEpochMs,
                         note = note,
+                        createOpeningTransaction = createInitialTx,
                     )
                 }
                 showEditorSheet = false
@@ -555,6 +573,7 @@ fun DebtsScreen(
             },
             onNoApp = { vm.showMessage(tr("No UPI app was found on this phone")) },
             onDismiss = { payTarget = null },
+            hideAmounts = masked,
         )
     }
     debts.firstOrNull { it.id == askTarget }?.let { target ->
@@ -564,6 +583,8 @@ fun DebtsScreen(
             myName = vault.userName,
             onSaveMyUpiId = { vm.saveMyUpiId(it) },
             onDismiss = { askTarget = null },
+            hideAmounts = masked,
+            onMessage = { vm.showMessage(it) },
         )
     }
 
@@ -603,8 +624,11 @@ private fun DebtEditorBottomSheet(
         createInitialTx: Boolean,
     ) -> Unit,
     onDelete: (String) -> Unit,
+    hasOpeningEntry: Boolean = false,
 ) {
     val isEdit = existing != null
+    // Once something is repaid the debt cannot be turned around, nor shrunk below what is repaid.
+    val repaidMinor = existing?.let { (it.totalAmountMinor - it.remainingAmountMinor).coerceAtLeast(0L) } ?: 0L
     var direction by remember(existing) { mutableStateOf(existing?.direction ?: "LENT") }
     var personName by remember(existing) { mutableStateOf(existing?.personName ?: "") }
     var amountText by remember(existing) {
@@ -616,13 +640,12 @@ private fun DebtEditorBottomSheet(
             } else ""
         )
     }
-    var selectedAccountId by remember(existing, accounts) {
-        mutableStateOf(
-            existing?.accountId?.takeIf { id -> accounts.any { it.id == id } }
-                ?: if (existing == null) accounts.firstOrNull()?.id else null
-        )
+    // Keyed on the debt only: a balance refresh while the sheet is open must not reset the choice.
+    // A new debt starts on "None": the user picks an account on purpose before any balance moves.
+    var selectedAccountId by remember(existing) {
+        mutableStateOf(existing?.accountId?.takeIf { id -> accounts.any { it.id == id } })
     }
-    var createInitialTx by remember(existing) { mutableStateOf(existing == null && selectedAccountId != null) }
+    var createInitialTx by remember(existing) { mutableStateOf(false) }
     var dueMode by remember(existing) {
         mutableStateOf(
             when {
@@ -633,6 +656,8 @@ private fun DebtEditorBottomSheet(
     }
     var customDue by remember(existing) { mutableStateOf<Long?>(null) }
     var showDuePicker by remember { mutableStateOf(false) }
+    // The first tap saves and closes the sheet; a second tap before it closes must not save again.
+    var saving by remember { mutableStateOf(false) }
     var note by remember(existing) { mutableStateOf(existing?.note ?: "") }
     val parsedAmount = MoneyFormatter.parseDecimalToMinor(amountText, baseCurrency) ?: 0L
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", I18n.dateLocale()) }
@@ -665,6 +690,7 @@ private fun DebtEditorBottomSheet(
                         val active = direction == key
                         Surface(
                             onClick = { direction = key },
+                            enabled = repaidMinor == 0L || key == existing?.direction,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp),
                             color = if (active) SurfaceCard else Color.Transparent,
@@ -685,6 +711,14 @@ private fun DebtEditorBottomSheet(
                 }
             }
 
+            if (repaidMinor > 0L) {
+                Text(
+                    tr("Part of this debt is repaid, so lent and borrowed cannot be swapped"),
+                    fontSize = 11.sp,
+                    color = MutedSlate,
+                )
+            }
+
             OutlinedTextField(
                 value = personName,
                 onValueChange = { personName = it },
@@ -700,6 +734,10 @@ private fun DebtEditorBottomSheet(
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, baseCurrency, allowNegative = false) },
                 label = { Text(tr("Amount (%s)", baseCurrency)) },
                 placeholder = { Text(if (baseCurrency == "JPY") "0" else "0.00") },
+                isError = isEdit && parsedAmount in 1 until repaidMinor,
+                supportingText = if (isEdit && parsedAmount in 1 until repaidMinor) {
+                    { Text(tr("The total cannot be less than what is already repaid")) }
+                } else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -731,7 +769,16 @@ private fun DebtEditorBottomSheet(
                 }
             }
 
-            if (!isEdit && selectedAccountId != null) {
+            if (isEdit && selectedAccountId == null && hasOpeningEntry) {
+                Text(
+                    tr("The money entry for this debt will be removed and the account balance restored"),
+                    fontSize = 11.sp,
+                    color = MutedSlate,
+                )
+            }
+
+            // A new debt, or an existing one with no money entry yet, can post the opening entry now.
+            if ((!isEdit || !hasOpeningEntry) && selectedAccountId != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -829,8 +876,9 @@ private fun DebtEditorBottomSheet(
                 }
 
                 Button(
-                    enabled = personName.isNotBlank() && parsedAmount > 0L,
+                    enabled = personName.isNotBlank() && parsedAmount > 0L && parsedAmount >= repaidMinor && !saving,
                     onClick = {
+                        saving = true
                         val now = System.currentTimeMillis()
                         val dueMs = when (dueMode) {
                             "PLUS_7" -> now + 7L * 86_400_000L
@@ -868,13 +916,15 @@ private fun DebtRepaymentBottomSheet(
         }
         mutableStateOf(preset)
     }
-    var selectedAccountId by remember(debt, accounts) {
-        mutableStateOf(
-            debt.accountId?.takeIf { id -> accounts.any { it.id == id } } ?: accounts.firstOrNull()?.id
-        )
+    // A debt created with "None / Don't affect balance" never moved an account, so its repayment does
+    // not either unless the user picks one. Keyed on the debt only, so a balance refresh keeps the choice.
+    var selectedAccountId by remember(debt.id) {
+        mutableStateOf(debt.accountId?.takeIf { id -> accounts.any { it.id == id } })
     }
-    var recordLedgerTx by remember(selectedAccountId) { mutableStateOf(selectedAccountId != null) }
+    var recordLedgerTx by remember(debt.id) { mutableStateOf(selectedAccountId != null) }
+    var confirmed by remember(debt.id) { mutableStateOf(false) }
     val parsedAmount = MoneyFormatter.parseDecimalToMinor(amountText, debt.currency) ?: 0L
+    val tooMuch = parsedAmount > debt.remainingAmountMinor
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -885,6 +935,8 @@ private fun DebtRepaymentBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -906,6 +958,10 @@ private fun DebtRepaymentBottomSheet(
                 value = amountText,
                 onValueChange = { amountText = MoneyFormatter.sanitizeDecimalInput(it, debt.currency, allowNegative = false) },
                 label = { Text(tr("Repayment Amount (%s)", debt.currency)) },
+                isError = tooMuch,
+                supportingText = if (tooMuch) {
+                    { Text(tr("More than the remaining balance")) }
+                } else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -993,8 +1049,11 @@ private fun DebtRepaymentBottomSheet(
                 TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled = parsedAmount > 0L,
-                    onClick = { onConfirm(parsedAmount, selectedAccountId, recordLedgerTx) },
+                    enabled = parsedAmount > 0L && !tooMuch && !confirmed,
+                    onClick = {
+                        confirmed = true
+                        onConfirm(parsedAmount, selectedAccountId, recordLedgerTx)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp),
                 ) {

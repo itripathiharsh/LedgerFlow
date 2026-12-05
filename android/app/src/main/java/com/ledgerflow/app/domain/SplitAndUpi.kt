@@ -1,6 +1,8 @@
 package com.ledgerflow.app.domain
 
+import com.ledgerflow.app.data.local.DebtEntity
 import java.math.BigDecimal
+import java.time.ZoneId
 import java.net.URLEncoder
 
 /** One friend's part of a shared bill. */
@@ -43,9 +45,34 @@ object UpiLink {
         val amount = BigDecimal.valueOf(amountMinor, 2).toPlainString()
         return buildString {
             append("upi://pay?pa=").append(payeeId.trim())
-            if (payeeName.isNotBlank()) append("&pn=").append(encode(payeeName.trim().take(50)))
+            if (payeeName.isNotBlank()) append("&pn=").append(encode(takeWhole(payeeName.trim(), 50)))
             append("&am=").append(amount).append("&cu=INR")
-            if (note.isNotBlank()) append("&tn=").append(encode(note.trim().take(80)))
+            if (note.isNotBlank()) append("&tn=").append(encode(takeWhole(note.trim(), 80)))
         }
     }
+}
+
+/** The first [max] characters, never cutting an emoji (surrogate pair) in half. */
+internal fun takeWhole(text: String, max: Int): String {
+    if (text.length <= max) return text
+    val cut = if (Character.isHighSurrogate(text[max - 1])) max - 1 else max
+    return text.substring(0, cut)
+}
+
+/** How the Debts list orders and flags its rows. */
+object DebtListRules {
+    fun isClosed(debt: DebtEntity): Boolean = debt.status == "CLOSED" || debt.remainingAmountMinor <= 0L
+
+    /** Past due: the due day is before today (a debt due today is not late yet). */
+    fun isOverdue(debt: DebtEntity, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        val due = debt.dueAtEpochMs ?: return false
+        return !isClosed(debt) && DueDates.daysBetween(nowMs, due, zone) < 0
+    }
+
+    /** Open debts with a due date first, soonest (or most overdue) first; the rest newest first. */
+    fun ordered(debts: List<DebtEntity>): List<DebtEntity> = debts.sortedWith(
+        compareBy<DebtEntity> { it.dueAtEpochMs == null }
+            .thenBy { it.dueAtEpochMs ?: 0L }
+            .thenByDescending { it.updatedAtEpochMs }
+    )
 }

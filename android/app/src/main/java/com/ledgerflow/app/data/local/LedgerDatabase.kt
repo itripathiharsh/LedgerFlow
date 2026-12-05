@@ -320,9 +320,16 @@ abstract class LedgerDatabase : RoomDatabase() {
         }
     }
 
-    enum class DebtUpdateResult { SAVED, MISSING, DIRECTION_LOCKED }
+    enum class DebtUpdateResult { SAVED, MISSING, DIRECTION_LOCKED, TOTAL_BELOW_REPAID }
 
-    /** Edits a debt together with the money movement that opened it. */
+    /**
+     * Edits a debt together with the money movement that opened it.
+     *
+     * [accountId] null means "don't affect any balance": the opening movement, if there is one, is
+     * removed (its balance effect reversed) so the books say what the label says. A chosen account moves
+     * the opening movement there; with [createOpeningTransaction] a debt that never had one gets it now.
+     * A total below what is already repaid is refused (it would silently settle the debt).
+     */
     suspend fun updateDebtAtomic(
         debtId: String,
         personName: String,
@@ -332,32 +339,40 @@ abstract class LedgerDatabase : RoomDatabase() {
         dueAtEpochMs: Long?,
         note: String,
         nowMs: Long = System.currentTimeMillis(),
+        createOpeningTransaction: Boolean = false,
     ): DebtUpdateResult = withTransaction {
         ensureLinkedBases()
         val existing = debtDao().getById(debtId)?.takeIf { it.deletedAtEpochMs == null }
             ?: return@withTransaction DebtUpdateResult.MISSING
         val cleanDirection = if (direction.equals("BORROWED", ignoreCase = true)) "BORROWED" else "LENT"
         val total = abs(totalAmountMinor)
+        val paid = (existing.totalAmountMinor - existing.remainingAmountMinor).coerceAtLeast(0L)
         // Money already repaid went one way; the debt cannot be turned around underneath it.
-        if (cleanDirection != existing.direction && existing.remainingAmountMinor < existing.totalAmountMinor) {
+        if (cleanDirection != existing.direction && paid > 0L) {
             return@withTransaction DebtUpdateResult.DIRECTION_LOCKED
         }
+        if (total < paid) return@withTransaction DebtUpdateResult.TOTAL_BELOW_REPAID
+        val target = accountId?.let { accountDao().getById(it) }?.takeIf { it.deletedAtEpochMs == null }
+        // An account that no longer exists cannot be chosen; keep what the debt had.
+        val newAccountId = if (accountId == null) null else (target?.id ?: existing.accountId)
         debtDao().upsert(
             existing.copy(
                 personName = personName.trim(),
                 direction = cleanDirection,
                 totalAmountMinor = total,
-                accountId = accountId,
+                accountId = newAccountId,
                 dueAtEpochMs = dueAtEpochMs,
                 note = note.trim(),
                 updatedAtEpochMs = nowMs,
                 pendingSync = true,
             )
         )
-        transactionDao().getLinked()
+        val openings = transactionDao().getLinked()
             .filter { it.linkType == TransactionEntity.LINK_DEBT_OPEN && it.linkId == debtId }
-            .forEach { opening ->
-                val moveTo = accountId?.let { accountDao().getById(it) }?.takeIf { it.deletedAtEpochMs == null }
+        if (accountId == null) {
+            openings.forEach { softDeleteTransactionAtomic(it.id, nowMs) }
+        } else {
+            openings.forEach { opening ->
                 val expense = cleanDirection == "LENT"
                 val magnitude = FxConverter.convertMinor(total, existing.currency, opening.currency)
                 val merchant = if (opening.merchant == debtOpeningTitle(existing.direction, existing.personName)) {
@@ -367,7 +382,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                 }
                 recordTransactionAtomic(
                     opening.copy(
-                        accountId = moveTo?.id ?: opening.accountId,
+                        accountId = target?.id ?: opening.accountId,
                         txType = if (expense) "EXPENSE" else "INCOME",
                         amountMinor = if (expense) -magnitude else magnitude,
                         merchant = merchant,
@@ -376,6 +391,28 @@ abstract class LedgerDatabase : RoomDatabase() {
                     )
                 )
             }
+            if (createOpeningTransaction && target != null && openings.isEmpty()) {
+                val expense = cleanDirection == "LENT"
+                recordTransactionAtomic(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        accountId = target.id,
+                        txType = if (expense) "EXPENSE" else "INCOME",
+                        amountMinor = if (expense) -total else total,
+                        currency = existing.currency,
+                        merchant = debtOpeningTitle(cleanDirection, personName.trim()),
+                        note = note.trim().ifBlank { "Debt ledger entry" },
+                        sourceTag = "MANUAL",
+                        occurredAtEpochMs = nowMs,
+                        createdAtEpochMs = nowMs,
+                        updatedAtEpochMs = nowMs,
+                        pendingSync = true,
+                        linkType = TransactionEntity.LINK_DEBT_OPEN,
+                        linkId = debtId,
+                    )
+                )
+            }
+        }
         refreshLinkedRecords()
         DebtUpdateResult.SAVED
     }

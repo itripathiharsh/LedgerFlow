@@ -1689,13 +1689,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         createInitialTransaction: Boolean,
     ) {
-        val cleanPerson = personName.trim()
+        // Same capitalisation as Split a bill, so "ravi" and "Ravi" are one person.
+        val cleanPerson = MoneyFormatter.toTitleCaseName(personName)
         val cleanCur = currency.trim().uppercase()
         if (cleanPerson.isBlank() || amountMinor <= 0L || cleanCur.length != 3) {
             _statusMessage.value = tr("Enter a valid person name and positive amount")
             return
         }
         viewModelScope.launch {
+            actionGuard.runOnce("addDebt", cooldownMs = 800L) {
             val now = System.currentTimeMillis()
             val debt = DebtEntity(
                 id = UUID.randomUUID().toString(),
@@ -1720,6 +1722,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     tr("Logged amount borrowed from %s", cleanPerson)
                 }
             }
+            }
         }
     }
 
@@ -1731,23 +1734,30 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         accountId: String?,
         dueAtEpochMs: Long?,
         note: String,
+        createOpeningTransaction: Boolean = false,
     ) {
-        val cleanPerson = personName.trim()
+        val cleanPerson = MoneyFormatter.toTitleCaseName(personName)
         if (cleanPerson.isBlank() || totalAmountMinor <= 0L) {
             _statusMessage.value = tr("Enter a valid name and positive amount")
             return
         }
         viewModelScope.launch {
-            val result = db.updateDebtAtomic(
-                debtId = debtId,
-                personName = cleanPerson,
-                direction = direction,
-                totalAmountMinor = totalAmountMinor,
-                accountId = accountId,
-                dueAtEpochMs = dueAtEpochMs,
-                note = note,
-            )
+            val result = actionGuard.runOnce("updateDebt:$debtId", cooldownMs = 800L) {
+                db.updateDebtAtomic(
+                    debtId = debtId,
+                    personName = cleanPerson,
+                    direction = direction,
+                    totalAmountMinor = totalAmountMinor,
+                    accountId = accountId,
+                    dueAtEpochMs = dueAtEpochMs,
+                    note = note,
+                    createOpeningTransaction = createOpeningTransaction,
+                )
+            } ?: return@launch
             when (result) {
+                LedgerDatabase.DebtUpdateResult.TOTAL_BELOW_REPAID -> {
+                    _statusMessage.value = tr("The total cannot be less than what is already repaid")
+                }
                 LedgerDatabase.DebtUpdateResult.SAVED -> {
                     SyncWorker.enqueueWhenOnline(app)
                     _statusMessage.value = tr("Debt record updated")
@@ -1771,12 +1781,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val outcome = db.repayDebtAtomic(
-                debtId = debtId,
-                amountMinor = amountMinor,
-                accountId = accountId,
-                recordTransaction = recordTransaction,
-            )
+            val outcome = actionGuard.runOnce("repay:$debtId", cooldownMs = 800L) {
+                db.repayDebtAtomic(
+                    debtId = debtId,
+                    amountMinor = amountMinor,
+                    accountId = accountId,
+                    recordTransaction = recordTransaction,
+                )
+            } ?: return@launch
             when (outcome.status) {
                 LedgerDatabase.RepaymentStatus.RECORDED -> {
                     SyncWorker.enqueueWhenOnline(app)
@@ -1807,11 +1819,21 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         friends: List<FriendShare>,
     ) {
         viewModelScope.launch {
-            if (db.splitBillAtomic(title, accountId, categoryId, totalMinor, myShareMinor, friends)) {
-                SyncWorker.enqueueWhenOnline(app)
-                _statusMessage.value = tr("Bill split with %s", countOf(friends.size, "friend"))
-            } else {
-                _statusMessage.value = tr("The bill could not be split")
+            actionGuard.runOnce("splitBill", cooldownMs = 1_500L) {
+                // The all-or-nothing transaction throws to roll back; say so instead of a generic error.
+                val saved = try {
+                    db.splitBillAtomic(title, accountId, categoryId, totalMinor, myShareMinor, friends)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+                if (saved) {
+                    SyncWorker.enqueueWhenOnline(app)
+                    _statusMessage.value = tr("Bill split with %s", countOf(friends.size, "friend"))
+                } else {
+                    _statusMessage.value = tr("The bill could not be split")
+                }
             }
         }
     }
