@@ -1,0 +1,19 @@
+# Per-file count of Double/Float mentions outside ui/. May only go down.
+# Each line is '<file>|<count>'.
+data/local/Entities.kt|2
+data/local/LedgerDatabase.kt|2
+data/remote/SupabaseSyncClient.kt|2
+data/sync/LedgerSyncRepository.kt|3
+domain/AnalyticsEngine.kt|57
+domain/CategorySuggester.kt|3
+domain/FinanceMath.kt|26
+domain/Forecast.kt|5
+domain/HoldingMath.kt|6
+domain/NudgePlanner.kt|2
+domain/ShoppingUnits.kt|9
+domain/Stories.kt|1
+domain/VoiceShoppingParser.kt|1
+notify/NudgeWorker.kt|1
+util/StoryImage.kt|8
+widget/QuickTransactionOverlayActivity.kt|1
+widget/VoiceShoppingOverlayActivity.kt|3

@@ -1,0 +1,12 @@
+# Every change is reviewed by the project owner. Enable "Require review from Code Owners" and branch
+# protection on `release` and `main` in the GitHub settings: this file only names the reviewers.
+*                              @itripathiharsh
+
+# Money, sync and security paths: never merge without the owner reading the diff.
+/android/app/src/main/java/com/ledgerflow/app/data/              @itripathiharsh
+/android/app/src/main/java/com/ledgerflow/app/security/          @itripathiharsh
+/android/app/schemas/                                            @itripathiharsh
+/supabase/                                                       @itripathiharsh
+/releases/                                                       @itripathiharsh
+/update-manifest.json                                            @itripathiharsh
+/.github/                                                        @itripathiharsh

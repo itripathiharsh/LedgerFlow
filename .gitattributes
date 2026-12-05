@@ -1,1 +1,4 @@
 android/app/src/main/assets/i18n/hi.tsv merge=union
+
+# Shell scripts run on Linux CI: keep LF endings whatever core.autocrlf says.
+*.sh text eol=lf

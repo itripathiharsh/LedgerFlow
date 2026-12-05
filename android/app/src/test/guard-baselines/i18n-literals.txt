@@ -1,0 +1,21 @@
+# English literals that reach the user without tr(). Existing ones, tolerated until fixed.
+# Each line: <file>|<literal>. Delete a line when you wrap the literal in tr() and add its Hindi to hi.tsv.
+data/remote/SupabaseSyncClient.kt|Account created; check email verification if enabled
+data/remote/SupabaseSyncClient.kt|Can't reach the server. Check your connection.
+data/remote/SupabaseSyncClient.kt|Something went wrong talking to the server.
+data/remote/SupabaseSyncClient.kt|Supabase key missing in config
+data/remote/SupabaseSyncClient.kt|Too many attempts. Wait a minute and try again.
+data/sync/LedgerSyncRepository.kt|${backup.accounts.size} accounts, saved ${backup.exportedAt.
+data/sync/LedgerSyncRepository.kt|. Account balances were adjusted by these rows
+data/sync/LedgerSyncRepository.kt|. Skipped ${skipped.joinToString(
+data/sync/LedgerSyncRepository.kt|Create an account first before importing.
+data/sync/LedgerSyncRepository.kt|Imported $activeTxCount transactions across $activeAccCount 
+data/sync/LedgerSyncRepository.kt|Imported $imported transactions (${parsed.formatLabel})
+data/sync/LedgerSyncRepository.kt|Nothing imported: the file names ${unknownNames.size} accoun
+data/sync/LedgerSyncRepository.kt|Selected file is empty.
+data/sync/LedgerSyncRepository.kt|This backup has ${backup.transactions.size} transactions acr
+data/sync/LedgerSyncRepository.kt|here, such as \"${unknownNames.first()}\". Add those account
+notify/Notifier.kt|LedgerFlow
+ui/components/Charts.kt|${inspected.label}: ${countOf(inspected.txCount, 
+ui/screens/analytics/CashFlowSection.kt|, abs(deltaPct))}%
+ui/screens/analytics/CashFlowSection.kt|} ${String.format(Locale.US, 
