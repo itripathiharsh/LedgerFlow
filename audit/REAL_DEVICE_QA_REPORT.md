@@ -130,3 +130,19 @@ Observations:
 
 ## Release readiness
 Not assessed yet; testing is incomplete.
+
+## Customizable Home, 3-per-view carousel, language-matched stories (Dev build, Motorola Edge 50 Pro)
+
+| Check | Result |
+|---|---|
+| Account cards show three tiles per view (2 accounts + Add tile) | Pass |
+| Customize Home opens from the header slider icon | Pass |
+| Net worth switched off, block disappears from Home | Pass |
+| Chart set to Category pie; total (₹440) matches Spent | Pass |
+| Account order: moving QA Savings up puts it first on Home | Pass |
+| Story circle label: English "Learning", Hinglish "Seekh rahe", Hindi "सीख रहे" | Pass |
+| New screen strings translate in Hindi | Pass |
+| Reminders in the Dev app | Off by default; come-back nudge verified by unit tests only, not by waiting on a real notification |
+| Ads | Release build compiles in no ad unit; Dev build shows test banner only (guard test) |
+
+Not verified on device: a 4+ account carousel (only 2 accounts in the test data), the come-back notification arriving on the phone.
