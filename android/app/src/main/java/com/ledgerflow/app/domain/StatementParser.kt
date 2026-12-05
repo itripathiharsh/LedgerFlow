@@ -51,7 +51,7 @@ object StatementParser {
         RegexOption.IGNORE_CASE,
     )
     private val creditWords = Regex(
-        """(?:\bcr\b|/cr/|\bcredit(?:ed)?\b|\bsalary\b|\brefund\b|\breversal\b|\binterest\s+(?:paid|credit)|\bcashback\b|\bdeposit\b|\bby\s+transfer\b)""",
+        """(?:\bcr\b|/cr/|\bcredit(?:ed)?\b(?!\s+card)|\bsalary\b|\brefund\b|\breversal\b|\binterest\s+(?:paid|credit)|\bcashback\b|\bdeposit\b|\bby\s+transfer\b)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -124,7 +124,11 @@ object StatementParser {
         var previous = opening
         var mismatches = 0
         val rows = ordered.mapNotNull { raw ->
-            val balance = if (hasBalance && raw.amounts.size >= 2) signedBalance(raw.amounts.last()) else null
+            // Most banks print the balance on every row. When only some rows carry one, a row with a third
+            // figure, or two non-zero figures, still ends with its balance: that last figure is not the amount.
+            val rowEndsWithBalance = raw.amounts.size >= 2 &&
+                (hasBalance || raw.amounts.size >= 3 || raw.amounts.none { it.minor == 0L })
+            val balance = if (rowEndsWithBalance) signedBalance(raw.amounts.last()) else null
             val candidates = if (balance != null) raw.amounts.dropLast(1) else raw.amounts
             val moving = candidates.filter { it.minor != 0L }
             if (moving.isEmpty()) {
@@ -192,17 +196,21 @@ object StatementParser {
         return monthFirstProven && !dayFirstProven
     }
 
+    private val isoDate = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
+    private val numericDate = Regex("""^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$""")
+    private val namedMonthDate = Regex("""^(\d{1,2})[\s\-/]?($MONTHS)[a-z]*[\s\-/,]*(\d{4}|\d{2})$""")
+
     internal fun readDate(text: String, monthFirst: Boolean = false): LocalDate? {
         val clean = text.trim().lowercase(Locale.ROOT)
         fun year(value: String) = value.toInt().let { if (value.length == 2) 2000 + it else it }
         return try {
-            Regex("""^(\d{4})-(\d{2})-(\d{2})$""").find(clean)?.destructured?.let { (y, m, d) ->
+            isoDate.find(clean)?.destructured?.let { (y, m, d) ->
                 LocalDate.of(y.toInt(), m.toInt(), d.toInt())
-            } ?: Regex("""^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$""").find(clean)?.destructured?.let { (a, b, y) ->
+            } ?: numericDate.find(clean)?.destructured?.let { (a, b, y) ->
                 val day = if (monthFirst) b else a
                 val month = if (monthFirst) a else b
                 LocalDate.of(year(y), month.toInt(), day.toInt())
-            } ?: Regex("""^(\d{1,2})[\s\-/]?($MONTHS)[a-z]*[\s\-/,]*(\d{4}|\d{2})$""").find(clean)?.destructured
+            } ?: namedMonthDate.find(clean)?.destructured
                 ?.let { (d, m, y) ->
                     val month = MONTHS.split('|').indexOf(m) + 1
                     LocalDate.of(year(y), month, d.toInt())

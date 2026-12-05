@@ -233,6 +233,52 @@ class StatementImportTest {
     }
 
     @Test
+    fun ie24_aReadThatIsAbandonedStopsAndNeverTouchesAnotherReadsScratchFiles() {
+        val bytes = pdf(lines)
+        assertEquals(
+            PdfTextResult.Failed(PdfTextResult.Reason.TOO_LONG),
+            PdfText.read(context, bytes, "", cancelled = { true }),
+        )
+        assertEquals(
+            PdfTextResult.Failed(PdfTextResult.Reason.TOO_LONG),
+            PdfText.read(context, bytes, "", nowMs = run { var t = 0L; { t += 100_000L; t } }),
+        )
+        // Another read's scratch folder survives this one finishing.
+        val other = java.io.File(java.io.File(context.cacheDir, "pdf"), "other-read").apply { mkdirs() }
+        val marker = java.io.File(other, "page.tmp").apply { writeText("in use") }
+        assertTrue(PdfText.read(context, bytes, "") is PdfTextResult.Text)
+        assertTrue(marker.exists())
+        other.deleteRecursively()
+    }
+
+    @Test
+    fun ie21_aCreditCardBillPaymentOnADebitAccountIsMoneyOut() {
+        val parsed = StatementParser.parse(
+            """
+            Date        Narration                    Amount
+            01/06/2026  CREDIT CARD BILL PAY HDFC    5,000.00
+            03/06/2026  SALARY ACME PRIVATE LTD      40,000.00
+            """.trimIndent()
+        )
+        assertEquals(listOf(-5_000_00L, 40_000_00L), parsed.rows.map { it.amountMinor })
+    }
+
+    @Test
+    fun ie22_aRowThatEndsWithABalanceIsNotReadAsAnAmountOfThatSize() {
+        val parsed = StatementParser.parse(
+            """
+            Date        Narration        Amount      Balance
+            01/06/2026  SHOP A            100.00       900.00
+            02/06/2026  SHOP B            200.00
+            03/06/2026  SHOP C            300.00
+            04/06/2026  SHOP D            400.00
+            """.trimIndent()
+        )
+        assertEquals(-100_00L, parsed.rows.first().amountMinor)
+        assertEquals(4, parsed.rows.size)
+    }
+
+    @Test
     fun damagedAndEmptyPdfsAreExplained() {
         assertEquals(
             PdfTextResult.Failed(PdfTextResult.Reason.DAMAGED),

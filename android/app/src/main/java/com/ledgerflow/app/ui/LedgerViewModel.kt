@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import java.time.ZoneId
 import com.ledgerflow.app.backup.AutoBackup
 import com.ledgerflow.app.backup.BackupCrypto
+import com.ledgerflow.app.backup.FoundBackup
 import com.ledgerflow.app.backup.BackupResult
 import com.ledgerflow.app.backup.BackupRunner
 import com.ledgerflow.app.backup.BackupWorker
@@ -80,6 +81,7 @@ import com.ledgerflow.app.data.local.ShoppingItemEntity
 import com.ledgerflow.app.data.local.ShoppingListEntity
 import com.ledgerflow.app.data.local.TransactionEntity
 import com.ledgerflow.app.data.remote.SupabaseSyncClient
+import com.ledgerflow.app.data.sync.ImportPreview
 import com.ledgerflow.app.data.sync.LedgerSyncRepository
 import com.ledgerflow.app.data.sync.SyncOutcome
 import com.ledgerflow.app.domain.AccountTypeCatalog
@@ -117,6 +119,7 @@ import com.ledgerflow.app.domain.RecordSearch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -125,6 +128,9 @@ import java.util.UUID
 import kotlin.math.abs
 
 private const val MAX_IMPORT_BYTES = 40 * 1024 * 1024
+
+/** How long "Undo last import" stays available. */
+private const val UNDO_IMPORT_MS = 7L * 24 * 60 * 60 * 1000
 
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LedgerFlowApplication
@@ -2339,7 +2345,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val folder = TreeBackupFolder(app, uri)
                 val (reachable, found) = withContext(Dispatchers.IO) {
-                    (folder.names() != null) to AutoBackup.find(folder)
+                    (folder.names() != null) to AutoBackup.find(folder, listOf(passphrase))
                 }
                 if (!reachable) {
                     _statusMessage.value = tr("That folder cannot be opened. Choose another one.")
@@ -2370,8 +2376,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun keepPhoneData() {
         val choice = _folderChoice.value ?: return
         _folderChoice.value = null
+        val older = foundInFolder
         foundInFolder = null
-        viewModelScope.launch { startBackups(choice.folder, choice.passphrase) }
+        viewModelScope.launch {
+            // The folder's own backup is set aside where the rotation never replaces it (the three newest
+            // are kept), so it really does stay beside the new ones.
+            if (older != null) {
+                withContext(Dispatchers.IO) {
+                    AutoBackup.preserve(
+                        TreeBackupFolder(app, Uri.parse(choice.folder)), FoundBackup("", older), System.currentTimeMillis(),
+                    )
+                }
+            }
+            startBackups(choice.folder, choice.passphrase)
+        }
     }
 
     fun restoreFromChosenFolder() {
@@ -2394,11 +2412,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun startBackups(folder: String, passphrase: String) {
         val previous = _vaultState.value.autoBackupFolder
         if (previous.isNotBlank() && previous != folder) TreeBackupFolder.releaseAccess(app, previous)
-        _vaultState.value = vault.update {
-            it.copy(
-                autoBackupFolder = folder, autoBackupPassphrase = passphrase, autoBackupAtEpochMs = 0L,
-                autoBackupDigest = "", autoBackupError = "",
-            )
+        _vaultState.value = BackupRunner.exclusive {
+            vault.update {
+                it.copy(
+                    autoBackupFolder = folder, autoBackupPassphrase = passphrase, autoBackupAtEpochMs = 0L,
+                    autoBackupDigest = "", autoBackupError = "",
+                )
+            }
         }
         BackupWorker.scheduleDaily(app)
         runBackup()
@@ -2417,7 +2437,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             }
             _vaultState.value = vault.read()
             _statusMessage.value = when (result) {
-                is BackupResult.Written -> tr("Backup saved")
+                // Says whether the files are protected, so a password that went missing cannot go unnoticed.
+                is BackupResult.Written ->
+                    if (_vaultState.value.autoBackupPassphrase.isEmpty()) {
+                        tr("Backup saved. The files are not password protected.")
+                    } else {
+                        tr("Backup saved and password protected.")
+                    }
                 is BackupResult.Failed -> result.reason
                 BackupResult.NothingToSave -> tr("Backup is on. It starts once you add your own data.")
                 BackupResult.Unchanged -> tr("Backup is up to date")
@@ -2430,9 +2456,33 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** An empty password stores readable files. */
     fun setBackupPassphrase(passphrase: String) {
-        if (_vaultState.value.autoBackupFolder.isBlank()) return
-        _vaultState.value = vault.update { it.copy(autoBackupPassphrase = passphrase, autoBackupDigest = "") }
-        backupNow()
+        val folderUri = _vaultState.value.autoBackupFolder
+        if (folderUri.isBlank()) return
+        viewModelScope.launch {
+            _backupBusy.value = true
+            val failed = try {
+                withContext(Dispatchers.IO) {
+                    // A backup in flight finishes first; the files already in the folder are re-saved under the
+                    // new password, so the old one stops opening old history.
+                    BackupRunner.exclusive {
+                        val old = vault.read().autoBackupPassphrase
+                        vault.update { it.copy(autoBackupPassphrase = passphrase, autoBackupDigest = "") }
+                        if (old != passphrase) {
+                            AutoBackup.rekey(TreeBackupFolder(app, Uri.parse(folderUri)), old, passphrase)
+                        } else {
+                            0
+                        }
+                    }
+                }
+            } finally {
+                _backupBusy.value = false
+            }
+            _vaultState.value = vault.read()
+            runBackup()
+            if (failed > 0) {
+                _statusMessage.value = tr("Some older copies could not be re-saved under the new password and still need the old one.")
+            }
+        }
     }
 
     fun turnOffBackup() {
@@ -2450,7 +2500,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val folder = _vaultState.value.autoBackupFolder
         if (folder.isBlank()) return
         viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { AutoBackup.find(TreeBackupFolder(app, Uri.parse(folder))) }
+            val found = withContext(Dispatchers.IO) {
+                AutoBackup.find(TreeBackupFolder(app, Uri.parse(folder)), listOf(_vaultState.value.autoBackupPassphrase))
+            }
             if (found == null) {
                 _statusMessage.value = tr("No backup was found in the folder")
                 return@launch
@@ -2510,6 +2562,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 _restorePrompt.value = outcome.message
                 return
             }
+            _vaultState.value = vault.read()
             _statusMessage.value = outcome.message
             runCatching { SyncWorker.enqueueWhenOnline(app) }
             done?.invoke()
@@ -2542,7 +2595,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         statementJob?.cancel()
         statementJob = viewModelScope.launch {
             val (result, parsed) = withContext(Dispatchers.Default) {
-                val result = PdfText.read(app, bytes, password)
+                val result = PdfText.read(app, bytes, password, cancelled = { !isActive })
                 result to (result as? PdfTextResult.Text)?.let { StatementParser.parse(it.text) }
             }
             when (result) {
@@ -2708,6 +2761,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 runCatching { SyncWorker.enqueueWhenOnline(app) }
+                _vaultState.value = vault.read()
                 com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
                 _statusMessage.value = outcome.message
                 val done = afterRestore
@@ -2727,6 +2781,107 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         afterRestore = null
         pendingRestore = null
         _restorePrompt.value = null
+    }
+
+    // ---- Transaction file import: preview first, undo afterwards ----
+
+    /** A transaction file waiting for the user to look at what it would do. */
+    data class ImportPrompt(val preview: ImportPreview, val flipped: Boolean, val accountId: String)
+
+    /** The last file import, so it can be taken back for a while. */
+    data class LastImport(val ids: List<String>, val createdAccountIds: List<String>, val atEpochMs: Long)
+
+    private val _importPrompt = MutableStateFlow<ImportPrompt?>(null)
+    val importPrompt: StateFlow<ImportPrompt?> = _importPrompt.asStateFlow()
+    private var pendingImportBytes: ByteArray? = null
+
+    private val undoStore = app.getSharedPreferences("import_undo", android.content.Context.MODE_PRIVATE)
+    private val _lastImport = MutableStateFlow(loadLastImport())
+    val lastImport: StateFlow<LastImport?> = _lastImport.asStateFlow()
+
+    private fun loadLastImport(): LastImport? {
+        val at = undoStore.getLong("at", 0L)
+        val ids = undoStore.getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
+        if (ids.isEmpty() || System.currentTimeMillis() - at !in 0 until UNDO_IMPORT_MS) return null
+        val accounts = undoStore.getString("accounts", "").orEmpty().split(',').filter { it.isNotBlank() }
+        return LastImport(ids, accounts, at)
+    }
+
+    private fun rememberLastImport(value: LastImport?) {
+        _lastImport.value = value
+        undoStore.edit().apply {
+            if (value == null) clear() else {
+                putLong("at", value.atEpochMs)
+                putString("ids", value.ids.joinToString(","))
+                putString("accounts", value.createdAccountIds.joinToString(","))
+            }
+        }.apply()
+    }
+
+    /** Re-reads the waiting file with the user's choices (which account, which direction). */
+    private fun refreshImportPrompt(flipped: Boolean, accountId: String?) {
+        val bytes = pendingImportBytes ?: return
+        viewModelScope.launch {
+            val preview = withContext(Dispatchers.IO) {
+                repo.previewExternalImport(bytes, accountId, _vaultState.value.baseCurrency, flipped)
+            } ?: return@launch
+            _importPrompt.value = ImportPrompt(preview, flipped, preview.accountId)
+        }
+    }
+
+    fun setImportFlipped(flipped: Boolean) {
+        val prompt = _importPrompt.value ?: return
+        refreshImportPrompt(flipped, prompt.accountId)
+    }
+
+    fun setImportAccount(accountId: String) {
+        val prompt = _importPrompt.value ?: return
+        refreshImportPrompt(prompt.flipped, accountId)
+    }
+
+    fun cancelImportPrompt() {
+        pendingImportBytes = null
+        _importPrompt.value = null
+    }
+
+    fun confirmImportPrompt() {
+        val prompt = _importPrompt.value ?: return
+        val bytes = pendingImportBytes ?: return
+        cancelImportPrompt()
+        if (_importInProgress.value) return
+        _importInProgress.value = true
+        viewModelScope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repo.importExternalDataOffline(
+                        rawBytes = bytes,
+                        preferredAccountId = prompt.accountId.takeIf { it.isNotBlank() },
+                        defaultCurrency = _vaultState.value.baseCurrency,
+                        flipDirection = prompt.flipped,
+                    )
+                }
+                if (outcome.importedIds.isNotEmpty()) {
+                    rememberLastImport(LastImport(outcome.importedIds, outcome.createdAccountIds, System.currentTimeMillis()))
+                    runCatching { SyncWorker.enqueueWhenOnline(app) }
+                }
+                com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
+                _statusMessage.value = outcome.message
+            } finally {
+                _importInProgress.value = false
+            }
+        }
+    }
+
+    /** Takes the last file import back: its records go, balances follow, and accounts it created are removed. */
+    fun undoLastImport() {
+        val last = _lastImport.value ?: return
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) { repo.undoImport(last.ids, last.createdAccountIds) }
+            rememberLastImport(null)
+            runCatching { SyncWorker.enqueueWhenOnline(app) }
+            com.ledgerflow.app.widget.LedgerWidgetCoordinator.requestRefresh(app)
+            _statusMessage.value = tr("Import undone: %d records removed and balances restored", removed)
+        }
     }
 
     fun importCsvUri(uri: Uri) {
@@ -2788,6 +2943,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         return@withContext ""
                     }
 
+                    // A plain transaction file is shown first: what it would add, to which account, and which way
+                    // round, because nothing in such a file says whether positive numbers are spending.
+                    val preview = repo.previewExternalImport(rawBytes, preferredAccId, baseCur)
+                    if (preview != null) {
+                        if (preview.error != null) return@withContext preview.error
+                        pendingImportBytes = rawBytes
+                        _importPrompt.value = ImportPrompt(preview, flipped = false, accountId = preview.accountId)
+                        return@withContext ""
+                    }
                     val outcome = repo.importExternalDataOffline(
                         rawBytes = rawBytes,
                         preferredAccountId = preferredAccId,
@@ -2819,12 +2983,28 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val intent = withContext(Dispatchers.IO) {
                     val exportDir = ExportCache.also { it.purge(app) }.directory(app)
-                    val file = File(exportDir, if (asCsv) "ledgerflow_export.csv" else "ledgerflow_vault_backup.json")
-                    val body = if (asCsv) repo.exportLedgerCsv() else repo.exportVaultJson()
-                    file.writeText(body)
+                    // With a backup password set, the full backup leaves the app protected by it too.
+                    val passphrase = vault.read().autoBackupPassphrase
+                    val protectedBackup = !asCsv && passphrase.isNotEmpty()
+                    val file = File(
+                        exportDir,
+                        when {
+                            asCsv -> "ledgerflow_export.csv"
+                            protectedBackup -> "ledgerflow_vault_backup.lfb"
+                            else -> "ledgerflow_vault_backup.json"
+                        },
+                    )
+                    if (asCsv) {
+                        // A byte order mark makes Excel read names and merchants as UTF-8.
+                        file.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + repo.exportLedgerCsv().toByteArray(Charsets.UTF_8))
+                    } else if (protectedBackup) {
+                        file.writeBytes(BackupCrypto.encrypt(repo.exportVaultJson().toByteArray(Charsets.UTF_8), passphrase))
+                    } else {
+                        file.writeText(repo.exportVaultJson())
+                    }
                     val uri: Uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
                     Intent(Intent.ACTION_SEND).apply {
-                        type = if (asCsv) "text/csv" else "application/json"
+                        type = if (asCsv) "text/csv" else if (protectedBackup) "application/octet-stream" else "application/json"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
@@ -2860,6 +3040,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val baseCur = state.baseCurrency
             val linked = !state.userId.isNullOrBlank() || !state.lastCloudUserId.isNullOrBlank()
             val everything = ClearDataSection.withRequired(sections).containsAll(ClearDataSection.entries)
+            // A partial delete keeps a safety copy first (protected by the backup password when there is one);
+            // it can be shared from Settings. A full reset is meant to leave nothing behind, so it keeps none.
+            if (!everything && db.hasUserData()) {
+                val saved = runCatching { repo.saveDeviceBackup("before-clear") }
+                if (saved.isFailure) {
+                    _statusMessage.value = tr("A safety copy could not be saved, so nothing was deleted.")
+                    return@launch
+                }
+            }
             // After a full reset, new entries must not quietly overwrite the backup of the old ones.
             if (everything && state.autoBackupFolder.isNotBlank()) turnOffBackup()
             val reachCloud = linked && (deleteFromCloud || !everything)
@@ -2875,6 +3064,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             }
             val cloudOutcome = if (reachCloud) repo.syncNow() else null
             if (result.fullReset) {
+                // No plaintext copy of the deleted ledger may stay on the phone: saved safety copies and any
+                // export still waiting in the share cache.
+                repo.deleteDeviceBackups()
+                withContext(Dispatchers.IO) { ExportCache.purgeAll(app) }
+                rememberLastImport(null)
                 val cloudDone = !reachCloud || cloudOutcome is SyncOutcome.Success
                 // Stay signed in while deletions are still waiting to upload, or they would be lost.
                 if (cloudDone) _vaultState.value = vault.resetSyncAndCloudState() else _vaultState.value = vault.read()
@@ -2949,7 +3143,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         signOutSupabase()
     }
 
-    /** Shares the newest automatic backup, for example the one taken before switching accounts. */
+    /** Shares the newest safety copy: the one taken before a restore, an account switch or a delete. */
     fun shareSavedBackup(onShareIntent: (Intent) -> Unit) {
         val file = repo.latestDeviceBackup()
         if (file == null) {
@@ -2958,7 +3152,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
+            type = if (file.name.endsWith(".lfb")) "application/octet-stream" else "application/json"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

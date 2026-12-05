@@ -22,22 +22,44 @@ sealed interface PdfTextResult {
 object PdfText {
     private const val MAX_PAGES = 200
     private const val MAIN_MEMORY_BYTES = 24L * 1024 * 1024
+    private const val MAX_READ_MS = 90_000L
 
     fun isPdf(bytes: ByteArray): Boolean =
         bytes.size >= 4 && bytes[0] == '%'.code.toByte() && bytes[1] == 'P'.code.toByte() &&
             bytes[2] == 'D'.code.toByte() && bytes[3] == 'F'.code.toByte()
 
-    fun read(context: Context, bytes: ByteArray, password: String): PdfTextResult {
+    /**
+     * [cancelled] is polled between pages, so a statement the user closed or re-opened stops being read
+     * (PDFBox cannot be interrupted mid-page), and reading gives up after [MAX_READ_MS].
+     */
+    fun read(
+        context: Context,
+        bytes: ByteArray,
+        password: String,
+        cancelled: () -> Boolean = { false },
+        nowMs: () -> Long = System::currentTimeMillis,
+    ): PdfTextResult {
         PDFBoxResourceLoader.init(context.applicationContext)
-        // Large files spill into the app's private cache rather than filling memory.
-        val scratch = File(context.cacheDir, "pdf").apply { mkdirs() }
+        // Large files spill into the app's private cache rather than filling memory. Every read has a folder
+        // of its own, so a read that is being abandoned cannot delete the files of the one that replaced it.
+        val scratch = File(File(context.cacheDir, "pdf").apply { mkdirs() }, java.util.UUID.randomUUID().toString())
+            .apply { mkdirs() }
+        val deadline = nowMs() + MAX_READ_MS
         return try {
             val memory = MemoryUsageSetting.setupMixed(MAIN_MEMORY_BYTES).setTempDir(scratch)
             PDDocument.load(bytes, password, null, null, memory).use { document ->
                 if (document.numberOfPages > MAX_PAGES) {
                     return PdfTextResult.Failed(PdfTextResult.Reason.TOO_LONG)
                 }
-                val text = PDFTextStripper().apply { sortByPosition = true }.getText(document)
+                val stripper = PDFTextStripper().apply { sortByPosition = true }
+                val builder = StringBuilder()
+                for (page in 1..document.numberOfPages) {
+                    if (cancelled() || nowMs() > deadline) return PdfTextResult.Failed(PdfTextResult.Reason.TOO_LONG)
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    builder.append(stripper.getText(document))
+                }
+                val text = builder.toString()
                 if (text.count { it.isLetterOrDigit() } < 40) {
                     PdfTextResult.Failed(PdfTextResult.Reason.NO_TEXT)
                 } else {
@@ -51,7 +73,7 @@ object PdfText {
         } catch (_: OutOfMemoryError) {
             PdfTextResult.Failed(PdfTextResult.Reason.TOO_LONG)
         } finally {
-            scratch.listFiles()?.forEach { it.delete() }
+            scratch.deleteRecursively()
         }
     }
 }

@@ -128,12 +128,14 @@ fun StatementImportScreen(vm: LedgerViewModel) {
     val transactions by vm.allTransactions.collectAsState()
     var pickedAccount by remember(parsed) { mutableStateOf<String?>(null) }
     val account = accounts.firstOrNull { it.id == pickedAccount }
-    val duplicates = remember(parsed, pickedAccount, transactions) {
-        pickedAccount?.let { StatementDuplicates.find(parsed.rows, transactions, it) }.orEmpty()
+    var flipped by remember(parsed) { mutableStateOf(setOf<Int>()) }
+    // Judged on the direction as shown, so flipping a row refreshes the "already recorded" hint.
+    val duplicates = remember(parsed, pickedAccount, transactions, flipped) {
+        val shown = parsed.rows.mapIndexed { i, row -> if (i in flipped) row.copy(amountMinor = -row.amountMinor) else row }
+        pickedAccount?.let { StatementDuplicates.find(shown, transactions, it) }.orEmpty()
     }
     // The user's own ticks win over the suggestion that duplicates start unticked.
     var ticks by remember(parsed, pickedAccount) { mutableStateOf(mapOf<Int, Boolean>()) }
-    var flipped by remember(parsed) { mutableStateOf(setOf<Int>()) }
     var balanceMode by remember(parsed) { mutableStateOf(StatementBalance.KEEP) }
     fun ticked(index: Int) = ticks[index] ?: (index !in duplicates)
     val chosen = parsed.rows.indices.filter { ticked(it) }

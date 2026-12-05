@@ -58,7 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val MIN_PASSWORD = 6
+private const val MIN_PASSWORD = 8
 
 @Composable
 fun BackupScreen(vm: LedgerViewModel, onBack: () -> Unit) {
@@ -67,15 +67,27 @@ fun BackupScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     var askConsent by rememberSaveable { mutableStateOf(false) }
     var editPassword by rememberSaveable { mutableStateOf(false) }
     var confirmOff by rememberSaveable { mutableStateOf(false) }
-    // Only held while the folder chooser is open.
+    // Only held while the folder chooser is open. The password itself cannot be saved with the screen's
+    // state, but the fact that one was wanted is, so a phone that closed this app while the chooser was
+    // open can notice the password is gone instead of quietly starting readable backups.
     var chosenPassword by remember { mutableStateOf("") }
+    var wantsPassword by rememberSaveable { mutableStateOf(false) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) vm.chooseBackupFolder(uri, chosenPassword)
+        val password = chosenPassword.ifEmpty { if (wantsPassword) vault.autoBackupPassphrase else "" }
+        if (uri != null) {
+            if (wantsPassword && password.isEmpty()) {
+                vm.showMessage(tr("The password was lost while you were choosing the folder. Choose the folder again and re-enter it."))
+            } else {
+                vm.chooseBackupFolder(uri, password)
+            }
+        }
         chosenPassword = ""
+        wantsPassword = false
     }
 
     fun openChooser(password: String) {
         chosenPassword = password
+        wantsPassword = password.isNotEmpty()
         runCatching { pickFolder.launch(null) }
             .onFailure { vm.showMessage(tr("This phone has no folder chooser")) }
     }
@@ -178,7 +190,7 @@ fun BackupScreen(vm: LedgerViewModel, onBack: () -> Unit) {
             Text(tr("Good to know"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SlateInk)
             Spacer(Modifier.height(4.dp))
             Text(
-                tr("The folder keeps the latest copy, the one before it and one for each of the last 4 weeks."),
+                tr("The folder keeps the latest copy, an earlier copy that is at least an hour older (so one more edit cannot replace it at once), and the first copy made in each of the last 4 weeks. Your app lock and PIN are not part of a backup."),
                 fontSize = 13.sp,
                 color = MutedSlate,
             )
