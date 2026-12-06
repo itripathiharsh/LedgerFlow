@@ -26,3 +26,6 @@ releases/dist/
 
 # Kotlin compiler session logs
 .kotlin/
+
+# The website serves the signed APK itself, so this one copy is tracked.
+!docs/download/PennyMere.apk

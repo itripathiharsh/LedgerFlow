@@ -151,7 +151,7 @@
 
   /* ---------- Card tilt with a spotlight, and magnetic buttons ---------- */
   if (fine) {
-    $$('.card, .qr').forEach(function (c) {
+    $('.card, .install').forEach(function (c) {
       c.addEventListener('pointermove', function (e) {
         var r = c.getBoundingClientRect();
         var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -270,15 +270,4 @@
   }
   requestAnimationFrame(frame);
 
-  /* ---------- Keep download links on the newest release ---------- */
-  fetch('https://raw.githubusercontent.com/itripathiharsh/LedgerFlow/main/update-manifest.json', { cache: 'no-store' })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (m) {
-      if (!m || !m.apkUrl || !/^https:\/\/github\.com\//.test(m.apkUrl)) return;
-      $$('[data-download]').forEach(function (a) { a.href = m.apkUrl; });
-      if (m.versionName && m.apkSizeBytes) {
-        $$('[data-meta]').forEach(function (s) { s.textContent = 'v' + m.versionName + ' · ' + (m.apkSizeBytes / 1e6).toFixed(1) + ' MB'; });
-      }
-    })
-    .catch(function () {});
 })();

@@ -406,11 +406,12 @@ details p { padding: 0 0 20px; color: var(--ink-2); font-size: 15px; }
 .final-copy > img { border-radius: 20px; margin-bottom: 24px; box-shadow: var(--shadow-lg); animation: float 5s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-12px) rotate(4deg); } }
 .final-copy > p { color: var(--ink-2); margin: 16px 0 28px; font-size: 17px; }
-.qr { position: relative; margin: 0; background: rgba(255,255,255,.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid #fff; border-radius: 24px; padding: 20px; text-align: center; box-shadow: var(--shadow); overflow: hidden; transform: perspective(800px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .5s var(--ease), opacity .8s var(--ease) !important; }
-.qr img { width: 160px; height: 160px; }
-.qr::after { content: ""; position: absolute; left: 20px; right: 20px; top: 20px; height: 3px; border-radius: 3px; background: var(--mint); box-shadow: 0 0 12px var(--mint); animation: scan 2.6s ease-in-out infinite; }
-@keyframes scan { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(157px); } }
-.qr figcaption { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.install { position: relative; list-style: none; counter-reset: st; margin: 0; padding: 22px 24px; display: grid; align-content: start; gap: 14px; flex: 0 1 360px; width: 100%; max-width: 360px; text-align: left; background: rgba(255,255,255,.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid #fff; border-radius: 24px; box-shadow: var(--shadow); transform: perspective(800px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .5s var(--ease), opacity .8s var(--ease) !important; }
+.install li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; font-size: 14.5px; color: var(--ink-2); }
+.install li::before { content: counter(st); width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; color: #fff; background: linear-gradient(160deg, var(--mint), var(--teal)); }
+.install.is-in li::before { animation: hop .7s var(--spring) both; }
+.install.is-in li:nth-child(2)::before { animation-delay: .15s; } .install.is-in li:nth-child(3)::before { animation-delay: .3s; }
+.install b { color: var(--ink); }
 
 /* Footer */
 .foot { padding: 34px 0 44px; border-top: 1px solid var(--line); background: #EAF5F2; }
