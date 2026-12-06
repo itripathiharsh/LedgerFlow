@@ -12,4 +12,5 @@
     android:updatePeriodMillis="1800000"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="hide_from_picker" />

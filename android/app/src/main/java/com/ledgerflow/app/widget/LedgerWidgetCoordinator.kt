@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.ledgerflow.app.MainActivity
@@ -457,7 +458,8 @@ object LedgerWidgetCoordinator {
     }
 
     /**
-     * Widget 1 — Finance Widget (4x2 - 4x3)
+     * The main PennyMere widget. One widget, four shapes, chosen by the size the user gives it:
+     * a slim quick-add bar, a balance card with quick add, the same with today and the month, and a roomy card.
      */
     fun buildCompactRemoteViews(
         context: Context,
@@ -466,6 +468,9 @@ object LedgerWidgetCoordinator {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_compact_action_bar)
         val tokens = paletteTokens(snapshot.themeStyle)
+        val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130) ?: 130
+        val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260) ?: 260
+        val layout = CompactWidgetShape.of(widthDp, heightDp)
 
         views.setInt(R.id.widget_root, "setBackgroundResource", tokens.backgroundRes)
         views.setTextColor(R.id.widget_brand_label, tokens.accentColor)
@@ -473,49 +478,46 @@ object LedgerWidgetCoordinator {
         views.setContentDescription(R.id.widget_lock_icon, tr("Balances hidden"))
         views.setInt(R.id.widget_lock_icon, "setColorFilter", tokens.mutedColor)
 
+        views.setViewVisibility(R.id.widget_header_container, if (layout.showHeader) View.VISIBLE else View.GONE)
         views.setInt(R.id.widget_currency_pill, "setBackgroundResource", tokens.chipRes)
         views.setTextColor(R.id.widget_currency_pill, tokens.secondaryLabelColor)
         views.setTextViewText(R.id.widget_currency_pill, snapshot.baseCurrency)
+        views.setViewVisibility(R.id.widget_currency_pill, if (layout.showCurrency) View.VISIBLE else View.GONE)
 
-        if (snapshot.pendingReviewCount > 0 && !snapshot.isMasked) {
+        if (snapshot.pendingReviewCount > 0 && !snapshot.isMasked && layout.showCurrency) {
             views.setViewVisibility(R.id.widget_pending_pill, View.VISIBLE)
             views.setInt(R.id.widget_pending_pill, "setBackgroundResource", tokens.chipRes)
-            views.setTextViewText(R.id.widget_pending_pill, tr("%s PENDING", snapshot.pendingReviewCount))
+            views.setTextViewText(R.id.widget_pending_pill, tr("%s to review", snapshot.pendingReviewCount))
         } else {
             views.setViewVisibility(R.id.widget_pending_pill, View.GONE)
         }
 
-        views.setInt(R.id.widget_spend_well, "setBackgroundResource", tokens.wellRes)
+        views.setViewVisibility(R.id.widget_metrics_row, if (layout.showBalance) View.VISIBLE else View.GONE)
+        views.setTextColor(R.id.widget_liquid_balance_label, tokens.mutedColor)
+        views.setTextViewText(R.id.widget_liquid_balance_label, tr("Balance"))
+        views.setTextColor(R.id.widget_liquid_balance_value, tokens.primaryInkColor)
+        views.setTextViewText(R.id.widget_liquid_balance_value, snapshot.liquidBalanceDisplay)
+        views.setTextViewTextSize(R.id.widget_liquid_balance_value, TypedValue.COMPLEX_UNIT_SP, com.ledgerflow.app.ui.textSizeOf(layout.balanceSp))
+
+        views.setViewVisibility(R.id.widget_stats_row, if (layout.showStats) View.VISIBLE else View.GONE)
         views.setTextColor(R.id.widget_today_spend_label, tokens.mutedColor)
-        views.setTextViewText(R.id.widget_today_spend_label, tr("TODAY'S SPEND"))
+        views.setTextViewText(R.id.widget_today_spend_label, tr("Today"))
         views.setTextColor(R.id.widget_today_spend_value, tokens.primaryInkColor)
         views.setTextViewText(R.id.widget_today_spend_value, snapshot.todaySpendDisplay)
+        views.setTextColor(R.id.widget_month_label, tokens.mutedColor)
+        views.setTextViewText(R.id.widget_month_label, tr("Spent this month"))
+        views.setTextViewText(R.id.widget_monthly_outflow, snapshot.monthlyOutflowDisplay)
+        views.setViewVisibility(R.id.widget_income_col, if (layout.showIncome) View.VISIBLE else View.GONE)
+        views.setTextColor(R.id.widget_income_label, tokens.mutedColor)
+        views.setTextViewText(R.id.widget_income_label, tr("Income"))
+        views.setTextViewText(R.id.widget_monthly_inflow, snapshot.monthlyInflowDisplay)
 
-        views.setInt(R.id.widget_balance_well, "setBackgroundResource", tokens.wellRes)
-        views.setTextColor(R.id.widget_liquid_balance_label, tokens.mutedColor)
-        views.setTextViewText(R.id.widget_liquid_balance_label, tr("LIQUID BALANCE"))
-        views.setTextColor(R.id.widget_liquid_balance_value, tokens.accentColor)
-        views.setTextViewText(R.id.widget_liquid_balance_value, snapshot.liquidBalanceDisplay)
-
-        val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) ?: 120
-        val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260) ?: 260
-
-        if (minHeightDp >= 180) {
-            views.setViewVisibility(R.id.widget_monthly_strip, View.VISIBLE)
-            views.setInt(R.id.widget_monthly_strip, "setBackgroundResource", tokens.wellRes)
-            views.setTextColor(R.id.widget_monthly_label, tokens.mutedColor)
-            views.setTextViewText(R.id.widget_monthly_label, tr("THIS MONTH FLOW"))
-            views.setTextViewText(R.id.widget_monthly_inflow, snapshot.monthlyInflowDisplay)
-            views.setTextViewText(R.id.widget_monthly_outflow, snapshot.monthlyOutflowDisplay)
-        } else {
-            views.setViewVisibility(R.id.widget_monthly_strip, View.GONE)
-        }
-
-        views.setTextViewText(R.id.btn_add_expense, if (minWidthDp in 1..215) tr("+ Exp") else tr("+ Expense"))
+        views.setTextViewText(R.id.btn_add_expense, if (layout.shortLabel) tr("+ Exp") else tr("+ Expense"))
         views.setContentDescription(R.id.btn_voice_list, tr("Voice Expense"))
         views.setContentDescription(R.id.btn_add_income, tr("Add Income"))
         views.setContentDescription(R.id.btn_smart_paste, tr("Smart Paste"))
-        views.setViewVisibility(R.id.btn_smart_paste, if (minWidthDp in 1..225) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.btn_add_income, if (layout.showIncomeButton) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.btn_smart_paste, if (layout.showPasteButton) View.VISIBLE else View.GONE)
 
         views.setInt(R.id.btn_voice_list, "setBackgroundResource", tokens.circleBtnRes)
         views.setInt(R.id.btn_smart_paste, "setBackgroundResource", tokens.circleBtnRes)
@@ -532,7 +534,6 @@ object LedgerWidgetCoordinator {
         )
         views.setOnClickPendingIntent(R.id.widget_header_container, openAppPi)
         views.setOnClickPendingIntent(R.id.widget_metrics_row, openAppPi)
-        views.setOnClickPendingIntent(R.id.widget_monthly_strip, openAppPi)
 
         val addExpensePi = PendingIntent.getActivity(
             context,
@@ -954,7 +955,7 @@ object LedgerWidgetCoordinator {
 
     private fun paletteTokens(style: WidgetThemeStyle): WidgetPaletteTokens = when (style) {
         WidgetThemeStyle.FLOW_DARK -> WidgetPaletteTokens(
-            backgroundRes = R.drawable.widget_bg_flow_dark,
+            backgroundRes = R.drawable.widget_bg_brand,
             wellRes = R.drawable.widget_well_flow_dark,
             circleBtnRes = R.drawable.widget_circle_btn_flow_dark,
             chipRes = R.drawable.widget_chip_flow_dark,

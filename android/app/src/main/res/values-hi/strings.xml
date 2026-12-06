@@ -3,8 +3,8 @@
     <string name="app_name" translatable="false">PennyMere</string>
     <string name="pay_track_service_label">PennyMere पे और ट्रैक</string>
     <!-- Widget picker texts follow the phone's language; everything the widgets draw follows the app's language (tr()). -->
-    <string name="widget_compact_name">PennyMere वित्त</string>
-    <string name="widget_compact_description">आज का खर्च, उपलब्ध बैलेंस, और एक टैप में खर्च, आवाज़, स्मार्ट पेस्ट और आय की कार्रवाइयाँ।</string>
+    <string name="widget_compact_name">PennyMere</string>
+    <string name="widget_compact_description">आपका बैलेंस, आज और इस महीने का खर्च, और एक टैप में खर्च, आवाज़, आय और स्मार्ट पेस्ट। इसे पतली बार से पूरे कार्ड तक बड़ा-छोटा करें।</string>
     <string name="widget_shopping_name">PennyMere खरीदारी सूची</string>
     <string name="widget_shopping_description">प्रगति, अनुमानित कुल, सूची बदलने और जल्दी सामान जोड़ने वाली इंटरैक्टिव खरीदारी सूची।</string>
     <string name="widget_mini_finance_name">PennyMere छोटा टाइल</string>

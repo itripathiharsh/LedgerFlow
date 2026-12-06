@@ -3,14 +3,14 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_flow_dark"
+    android:background="@drawable/widget_bg_brand"
     android:orientation="vertical"
-    android:paddingLeft="14dp"
+    android:paddingLeft="16dp"
     android:paddingTop="12dp"
-    android:paddingRight="14dp"
+    android:paddingRight="16dp"
     android:paddingBottom="12dp">
 
-    <!-- Top Header Bar -->
+    <!-- Brand row -->
     <LinearLayout
         android:id="@+id/widget_header_container"
         android:layout_width="match_parent"
@@ -18,13 +18,15 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_brand_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_emerald"
-            android:text="" />
+        <ImageView
+            android:id="@+id/widget_logo"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="-4dp"
+            android:layout_marginEnd="2dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_launcher_fg" />
 
         <TextView
             android:id="@+id/widget_brand_label"
@@ -33,11 +35,10 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:includeFontPadding="false"
-            android:letterSpacing="0.09"
             android:maxLines="1"
-            android:text="LEDGERFLOW"
-            android:textColor="#10B981"
-            android:textSize="10sp"
+            android:text="@string/app_name"
+            android:textColor="#34D399"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <ImageView
@@ -56,11 +57,11 @@
             android:layout_marginEnd="6dp"
             android:background="@drawable/widget_chip_flow_dark"
             android:includeFontPadding="false"
-            android:paddingLeft="7dp"
-            android:paddingTop="2dp"
-            android:paddingRight="7dp"
-            android:paddingBottom="2dp"
-            android:text="0 PENDING"
+            android:paddingLeft="8dp"
+            android:paddingTop="3dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="3dp"
+            android:text="0 to review"
             android:textColor="#FBBF24"
             android:textSize="10sp"
             android:textStyle="bold"
@@ -82,165 +83,155 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- ALIBI-inspired Recessed Dual Metric Wells -->
+    <!-- The one number that matters, then three small figures -->
     <LinearLayout
         android:id="@+id/widget_metrics_row"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:id="@+id/widget_spend_well"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_well_flow_dark"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingLeft="11dp"
-            android:paddingTop="8dp"
-            android:paddingRight="11dp"
-            android:paddingBottom="8dp">
-
-            <TextView
-                android:id="@+id/widget_today_spend_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.06"
-                android:maxLines="1"
-                android:text="TODAY'S SPEND"
-                android:textColor="#7DA894"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_today_spend_value"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="—"
-                android:textColor="#EBF6F0"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_balance_well"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/widget_well_flow_dark"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingLeft="11dp"
-            android:paddingTop="8dp"
-            android:paddingRight="11dp"
-            android:paddingBottom="8dp">
-
-            <TextView
-                android:id="@+id/widget_liquid_balance_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.06"
-                android:maxLines="1"
-                android:text="LIQUID BALANCE"
-                android:textColor="#7DA894"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_liquid_balance_value"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="—"
-                android:textColor="#10B981"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Adaptive Monthly Summary Strip (shown when resized vertically to 4x3) -->
-    <LinearLayout
-        android:id="@+id/widget_monthly_strip"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/widget_well_flow_dark"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingLeft="11dp"
-        android:paddingTop="7dp"
-        android:paddingRight="11dp"
-        android:paddingBottom="7dp"
-        android:visibility="gone">
+        android:orientation="vertical">
 
         <TextView
-            android:id="@+id/widget_monthly_label"
-            android:layout_width="0dp"
+            android:id="@+id/widget_liquid_balance_label"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="THIS MONTH FLOW"
+            android:text="Balance"
             android:textColor="#7DA894"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
 
         <TextView
-            android:id="@+id/widget_monthly_inflow"
-            android:layout_width="wrap_content"
+            android:id="@+id/widget_liquid_balance_value"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
             android:fontFeatureSettings="tnum"
             android:includeFontPadding="false"
+            android:maxLines="1"
             android:text="—"
-            android:textColor="#10B981"
-            android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:textSize="30sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/widget_monthly_outflow"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/widget_stats_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:text="—"
-            android:textColor="#FB7185"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_today_spend_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Today"
+                    android:textColor="#7DA894"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/widget_today_spend_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="—"
+                    android:textColor="#EBF6F0"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_month_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="This month"
+                    android:textColor="#7DA894"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/widget_monthly_outflow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="—"
+                    android:textColor="#FB7185"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_income_col"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_income_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Income"
+                    android:textColor="#7DA894"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/widget_monthly_inflow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="—"
+                    android:textColor="#34D399"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Quick Action Row -->
+    <!-- Actions -->
     <LinearLayout
         android:id="@+id/widget_actions_row"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="42dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/btn_add_expense"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="42dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_emerald"
             android:clickable="true"
@@ -251,14 +242,14 @@
             android:paddingLeft="12dp"
             android:paddingRight="12dp"
             android:text="+ Expense"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
+            android:textColor="#04251F"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <FrameLayout
             android:id="@+id/btn_voice_list"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/widget_circle_btn_flow_dark"
             android:clickable="true"
@@ -267,8 +258,8 @@
 
             <ImageView
                 android:id="@+id/icon_voice_list"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_mic" />
@@ -276,8 +267,8 @@
 
         <FrameLayout
             android:id="@+id/btn_add_income"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/widget_circle_btn_flow_dark"
             android:clickable="true"
@@ -286,8 +277,8 @@
 
             <ImageView
                 android:id="@+id/icon_add_income"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_income" />
@@ -295,8 +286,8 @@
 
         <FrameLayout
             android:id="@+id/btn_smart_paste"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/widget_circle_btn_flow_dark"
             android:clickable="true"
@@ -305,8 +296,8 @@
 
             <ImageView
                 android:id="@+id/icon_smart_paste"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_widget_paste" />

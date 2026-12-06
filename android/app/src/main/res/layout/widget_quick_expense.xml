@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
             android:letterSpacing="0.08"
-            android:text="LEDGERFLOW"
+            android:text="@string/app_name"
             android:textColor="#10B981"
             android:textSize="10sp"
             android:textStyle="bold" />
