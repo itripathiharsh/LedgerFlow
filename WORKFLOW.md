@@ -21,7 +21,7 @@ apps read the manifest, so it must go live only after the APK can be downloaded.
    differs from the signing key. It writes the signed APK and `update-manifest.json` to `releases/dist/vX.Y.Z/` and
    updates `update-manifest.json` and the README download table in the working tree. It never rewrites tracked files on
    the `release` branch (it refuses to). Commit those two files on `develop`.
-3. Create the GitHub Release `vX.Y.Z` and attach `LedgerFlow-vX.Y.Z.apk` and `update-manifest.json`. This is the primary
+3. Create the GitHub Release `vX.Y.Z` and attach `PennyMere-vX.Y.Z.apk` and `update-manifest.json`. This is the primary
    feed (`releases/latest/download/update-manifest.json`).
 4. Only now update the fallback feed on `main`: put the same `update-manifest.json` on the `main` branch, commit and push
    (`git checkout main`, copy the file, commit, push, `git checkout develop`). Until this is done, apps that cannot reach

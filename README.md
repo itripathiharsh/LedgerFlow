@@ -1,109 +1,103 @@
-# PennyMere
+<p align="center">
+  <img src="docs/assets/logo.png" width="112" height="112" alt="PennyMere logo">
+</p>
 
-Offline-first personal finance, expense tracking, budgeting, multi-account ledger, and investment analytics Android app with optional Supabase cloud sync, a lightweight Node.js/TypeScript companion backend, and verified in-app APK self-updates.
+<h1 align="center">PennyMere</h1>
+
+<p align="center">
+  <b>Know where every rupee goes, before it's gone.</b><br>
+  A free money tracker for Android that catches your UPI payments, warns you before bills, and works offline.
+</p>
+
+<p align="center">
+  <a href="https://pennymere.pages.dev"><b>Website</b></a> ·
+  <a href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk"><b>Download the APK</b></a> ·
+  <a href="#help-and-feedback"><b>Help &amp; feedback</b></a>
+</p>
+
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/github/v/release/itripathiharsh/LedgerFlow?label=version&color=02595A">
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-10B981">
+  <img alt="Price: free" src="https://img.shields.io/badge/price-free-10B981">
+  <img alt="Works offline" src="https://img.shields.io/badge/works-offline-02595A">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/home.jpg" width="200" alt="Home screen with net worth and payments to review">
+  <img src="docs/assets/screens/forecast.jpg" width="200" alt="Forecast of where the month is heading">
+  <img src="docs/assets/screens/spending.jpg" width="200" alt="Spending by category">
+  <img src="docs/assets/screens/split.jpg" width="200" alt="Splitting a bill with friends">
+</p>
+<p align="center"><sub>Screens show sample data.</sub></p>
 
 ---
 
-## Download Android App (APK)
+## Why PennyMere
 
-Install the latest signed release directly on Android (`minSdk 26` / Android 8.0+):
+Most money apps want your bank login or your SMS. PennyMere needs neither. It keeps your money on your phone, notices the payments you make, and asks you once before saving them.
 
-- **Direct APK Download (`v2.2.0`)**: [**Download `LedgerFlow-v2.2.0.apk`**](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk)
-- **All Releases**: [github.com/itripathiharsh/LedgerFlow/releases/latest](https://github.com/itripathiharsh/LedgerFlow/releases/latest)
-- **Auto-Update Manifest**: [`update-manifest.json`](https://github.com/itripathiharsh/LedgerFlow/releases/latest/download/update-manifest.json)
+- **Catches your payments.** Pay with any UPI app and PennyMere picks it up from the payment alert, suggests a category, and waits for one tap to confirm.
+- **Warns you before it's too late.** Card bills, EMIs, premiums, subscriptions and SIPs, with reminders before they're due.
+- **Shows where your month is heading.** A forecast of your balance after the bills, so you know early if it's going to be tight.
+- **Finds repeating charges.** Subscriptions and SIPs are spotted for you, with an offer to remind you before the next one.
+- **Splits bills.** Split with friends, then pay or ask for money through your UPI app or a QR code.
+- **Shopping lists with voice.** Say "2 kg atta and a bread" and it's on the list. Turn the list into an expense when you're done.
+- **Budgets and challenges.** Set limits per category and take on spending challenges.
+- **Widgets.** Check your balance and add an expense from the home screen.
+- **English and Hindi.** Reminders can speak Hinglish, Hindi or English, with a sense of humour or plain.
 
-| Artifact | Value |
+## Private by design
+
+- **No bank login.** PennyMere never asks for bank passwords or connects to your bank.
+- **No SMS access.** Payment detection reads payment alerts on the phone only, and only if you turn it on.
+- **Works offline.** Everything works without internet. It's only used for currency rates, update checks and optional cloud sync.
+- **Your backups, your folder.** Automatic copies go to a folder you pick, with an optional password.
+- **App lock.** Fingerprint or PIN, and one tap to hide amounts when someone's looking.
+
+## Download
+
+PennyMere is free, with no account to create. It needs Android 8.0 or newer.
+
+**[Download PennyMere v2.2.0](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk)** (`v2.2.0`), also on the [website](https://pennymere.pages.dev).
+
+1. Open the link on your Android phone and download the APK.
+2. Allow installing apps from your browser when Android asks.
+3. Open PennyMere. New versions arrive inside the app: you'll be asked before anything installs.
+
+Already using LedgerFlow? PennyMere is the same app with a new name. Update from inside the app and everything stays as it was.
+
+<details>
+<summary>Release details and checksum</summary>
+
+| | |
 | --- | --- |
-| Application ID | `com.ledgerflow.app` |
 | Version | `2.2.0` (`versionCode: 23`) |
-| Distribution Flavor | `direct` (zero SMS/CallLog/Storage permissions; opt-in on-device Notification Access + Share-to-Track, Smart Paste & Voice Shopping List) |
-| Min / Target SDK | `26` / `36` |
 | APK File Size | `7,347,006` bytes (~`7.01 MiB`) |
 | APK SHA-256 | `f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76` |
-| Signing Cert SHA-256 (`v2` + `v3` RSA-2048) | `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0` |
+| Signing certificate SHA-256 | `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0` |
+| App ID | `com.ledgerflow.app` |
 
-### Verifying & Installing the APK
-1. Download [`LedgerFlow-v2.2.0.apk`](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk) on your Android device (future updates are delivered and installed automatically in-app).
-2. When prompted, allow installing unknown apps for your browser or file manager.
-3. Optional checksum check before install:
-   ```bash
-   sha256sum LedgerFlow-v2.2.0.apk
-   # Expected: f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76
-   ```
-
----
-
-## Key Architecture & Features
-
-- **Offline-First Core (`android/`)**: Local-first Room SQLite ledger (`v10`) with search across any part of a word, WorkManager background sync & update checks, and Material 3 Compose UI starting cleanly at zero balance.
-- **Accounts**: cash, debit card, credit card, loan, checking, savings, overdraft, investment and insurance. Each can use its own currency, and any account can be left out of statistics and analytics with one tick.
-- **Spending priority**: each expense category can be marked **Must**, **Need** or **Want** (subcategories follow their parent); Analytics shows the mix.
-- **Structured Shopping Lists & Expense Conversion**: Supports structured items (`Item Name`, numeric `Quantity` + grouped `Unit` selector across Weight/Volume/Count/Packaging/Length/Other + custom units, and standalone `Estimated Price`), live completion totals, full CRUD, and list-preserving duplicate-safe **Convert Basket to Expense**.
-- **Hierarchical Multi-Level Categories**: Unlimited-depth recursive Expense & Income trees, clean `New Category` / `Edit Category` forms with cycle & sibling-duplicate validation, deletion safeguard sheets (move children or delete subtree while reassigning or preserving historical references), and a unified `HierarchicalCategoryPickerSheet` integrated across transactions, budgets, auto-rules, shopping conversions, analytics drill-down, and widget quick-entry overlays.
-- **4 Native Android Home Screen Widgets (`4×2`, `4×3`, `2×2`, `4×1`)**: Finance (`4×2`), Interactive Shopping List (`4×3` with per-widget list switcher, progress bar, and direct item checkboxes), Compact Balance Tile (`2×2`), and Quick Expense Capsule (`4×1`), synced live with Room, Flow Dark / Premium Black / Light themes, and lock-screen privacy redaction.
-- **Privacy-First Payment Detection & Pending Review**: Opt-in local `NotificationListenerService` for supported apps (Google Pay India, PhonePe, Paytm, BHIM, Google Wallet, major banks) plus **Share-to-Track** (`ACTION_SEND`) and **Smart Paste** fallbacks. Detected payments save strictly as `PENDING_REVIEW`; a category may be suggested from past choices but nothing is filed until the user confirms, handle duplicate/updated/failed notifications and `Unassigned Account` states atomically, and keep raw notification metadata strictly on-device.
-- **Reminders and notifications** (off until the user turns them on): an **Important dates** screen for card dues, EMIs, premiums, tax and renewal dates alongside scheduled bills, debts and goals; budget alerts at 80% and over; weekly summary; five voices (Hinglish, English and Hindi with humour, or plain), at most three a day, with quiet hours.
-- **Category suggestions**: learned on the phone from the user's own confirmed records (`CategorySuggester`), with one-tap confirm from the notification or Home.
-- **Forecast stories**: `ForecastEngine` projects cash after card dues for 90 days from schedules, monthly patterns and everyday spending; shown as stories on Home, shareable with amounts hidden.
-- **Split a bill and UPI**: own share recorded as spending, friends' shares as money lent; pay or request through any UPI app, with a QR code. Nothing is recorded as paid until the user says it went through.
-- **Bank statement PDF import**: read on the phone (`pdfbox-android`), password-protected files supported, checked against the running balance, duplicates unticked.
-- **Automatic backup**: optional copy in a folder the user picks, updated after changes, with an earlier copy, four weekly copies and an optional password (PBKDF2 + AES-256-GCM).
-- **Hindi**: English text is looked up in `assets/i18n/hi.tsv`; a unit test fails when new screen text has no Hindi.
-- **Security & Encrypted Storage**: AES-256-GCM `VaultStore` (`VaultSecurity.kt`), live ECB FX caching (`api.frankfurter.dev`), strict release AdMob gating (`OnlineAdBanner.kt`), and zero embedded backend service-role secrets.
-- **Cloud Sync & Database (`supabase/`)**: Optional two-way Supabase sync of the core ledger tables (pull before push, newest edit wins, balances derived from transactions). Debts, savings goals, shopping lists and important dates stay on the device; the money movements they create (a repayment, a goal contribution) are ordinary records that do sync, so a second phone shows them as plain income or expenses with no debt or goal behind them. Row-Level Security policies are included.
-- **Verified In-App Auto-Updater**: Checks on launch, and refreshes its saved copy of the manifest every 12h in the background via WorkManager (`UpdateCheckWorker.kt`; the prompt itself appears when the app is opened, and only in the direct build), modal dialog (**Update Now** / **Later** in `UpdateDialog.kt`), SHA-256 + signing certificate pinning verification (`AppUpdateManager.kt`, `AppUpdatePolicy.kt`), and `PackageInstaller` session restart flow (`UpdateInstallReceivers.kt`).
-- **Companion Backend (`backend/`, `render.yaml`)**: Optional Node.js + TypeScript Express API (`/health`, `/v1/fx/rates`, `/v1/enrich`, `/v1/import/csv`, and env-configured `/v1/app/update`).
-
----
-
-## Repository Structure
-
-```text
-PennyMere/
-├── android/                  # Kotlin + Jetpack Compose Android client (Room, WorkManager, Supabase sync, Auto-Updater)
-├── backend/                  # Express + TypeScript companion API for Render free tier
-├── docs/                     # Landing page (static, no build step); see docs/README.md
-├── supabase/
-│   └── migrations/           # PostgreSQL schema & RLS policy migrations
-├── render.yaml               # Render blueprint configuration for backend deployment
-├── context.md                # Technical architecture, audit log, and release notes
-└── buisness.md               # Product and monetization decisions
-```
-
----
-
-## Local Development Setup
-
-### 1. Android App (`android/`)
-Configure optional overrides in `android/local.properties` (ignored by Git) or via environment variables:
-
-```properties
-SUPABASE_URL=https://rzlenoldloktswymuooz.supabase.co
-SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
-UPDATE_MANIFEST_URL=https://github.com/itripathiharsh/LedgerFlow/releases/latest/download/update-manifest.json
-EXPECTED_SIGNING_CERT_SHA256=40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0
-ADMOB_APP_ID=<your-admob-app-id>
-ADMOB_BANNER_UNIT_ID=<your-admob-banner-unit-id>
-```
-
-Run tests and builds from `android/`:
+Every in-app update is checked against this signing certificate and the file's SHA-256 before it installs. To check a download yourself:
 
 ```bash
-./gradlew testDirectDebugUnitTest lintDirectDebug compilePlayStoreDebugKotlin
-./gradlew assembleDirectDebug
-./gradlew assembleDirectRelease
+sha256sum PennyMere-v2.2.0.apk
+# Expected: f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76
 ```
 
-### 2. Backend Service (`backend/`)
-Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and customize values:
+All versions: [Releases](https://github.com/itripathiharsh/LedgerFlow/releases).
 
-```bash
-cd backend
-npm install
-npm run build
-npm test
-npm start
-```
+</details>
 
-### 3. Supabase Schema (`supabase/`)
-Apply the files in [`supabase/migrations/`](supabase/migrations/) to your Supabase project in numeric order before enabling cloud sync. `0001` and `0002` are the minimum. Apply `0010_sync_detail_columns.sql` and then `0011_sync_versioning.sql` for reliable multi-device sync: `0010` carries credit limits, exact account types, the category tree and spending purpose; `0011` adds the server change cursor, rejects older edits, and carries balances' derivation data, the statistics exclusion and spending priority. Debts, savings goals and shopping lists are not synced yet; if you create their tables (`0005`), keep the Row-Level Security it and `0009` enable.
+## Help and feedback
+
+Found a bug, have an idea, or a question? Email **[harsh.tripathi.cs@gmail.com](mailto:harsh.tripathi.cs@gmail.com)**.
+
+In the app, open **Settings → Help & feedback**. It starts the email for you with your app version and phone model filled in, so the problem is easier to fix.
+
+## For developers
+
+How the app, backend and sync are built, and how to run them locally: [DEVELOPMENT.md](DEVELOPMENT.md). How releases are made: [WORKFLOW.md](WORKFLOW.md).
+
+---
+
+<p align="center"><sub>© 2026 PennyMere</sub></p>

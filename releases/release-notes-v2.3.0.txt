@@ -1,0 +1,9 @@
+LedgerFlow is now PennyMere, with a new name and icon. Your records, settings and backups stay exactly as they were.
+A new Home you can arrange yourself: pick the charts and cards you want, swipe through your accounts, and drag to reorder them.
+Pending review: payments the app detects, and entries you type, wait in one place for a quick tap to confirm, edit or reject.
+Repeating charges like subscriptions and SIPs are found for you, with an offer to remind you before the next one.
+Spending challenges, and an Overview tab in Analytics with a pie chart you can tap.
+Unlock with your fingerprint.
+One resizable home-screen widget replaces the old tile and quick bar, and the shopping list widget has a fresh look.
+Help & feedback in Settings: report a bug, suggest a feature or ask a question by email.
+Many fixes across accounts, budgets, debts, imports, backups, reminders and sync, so totals, transfers and percentages always add up.

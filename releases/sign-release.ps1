@@ -8,7 +8,7 @@
   itself, so the password is never stored in this script or the repository.
 
   Output goes to releases\dist\v<version>\ (ignored by git):
-    LedgerFlow-v<version>.apk   the signed APK to attach to the GitHub Release
+    PennyMere-v<version>.apk    the signed APK to attach to the GitHub Release
     update-manifest.json        attach to the same Release, and copy to the repository root for the `main` feed
     README-details.txt          the figures the README download table needs
 
@@ -95,10 +95,10 @@ $notes = @([System.IO.File]::ReadAllLines($notesFile, $utf8) | Where-Object { $_
 
 $distDir = Join-Path $PSScriptRoot "dist\v$versionName"
 $null = New-Item -ItemType Directory -Force $distDir
-$apkName = "LedgerFlow-v$versionName.apk"
+$apkName = "PennyMere-v$versionName.apk"
 $signed = Join-Path $distDir $apkName
 if (Test-Path $signed) { throw "$signed already exists. Move or delete it before signing again." }
-$aligned = Join-Path $distDir "LedgerFlow-v$versionName-aligned.tmp.apk"
+$aligned = Join-Path $distDir "PennyMere-v$versionName-aligned.tmp.apk"
 
 try {
     & $zipalign -f -P 16 4 $unsigned $aligned
@@ -163,7 +163,7 @@ if ($ApplyToWorkingTree) {
     $readme = [System.IO.File]::ReadAllText($readmePath, $utf8)
     # Every rule must match, or the README would silently keep describing the old release.
     $rules = @(
-        @('LedgerFlow-v\d+\.\d+\.\d+\.apk', $apkName),
+        @('(LedgerFlow|PennyMere)-v\d+\.\d+\.\d+\.apk', $apkName),
         @('releases/download/v\d+\.\d+\.\d+/', "releases/download/v$versionName/"),
         @('\(`v\d+\.\d+\.\d+`\)', "(``v$versionName``)"),
         @('(\| Version \| )`[^`]+` \(`versionCode: \d+`\)', "`${1}``$versionName`` (``versionCode: $versionCode``)"),
