@@ -1,6 +1,13 @@
 package com.ledgerflow.app.ui.screens
 
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.MailOutline
+import com.ledgerflow.app.support.SUPPORT_EMAIL
+import com.ledgerflow.app.support.SupportTopic
+import com.ledgerflow.app.support.supportMailIntent
+import com.ledgerflow.app.support.supportMailUri
 import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.i18n.I18n
 import com.ledgerflow.app.ui.components.ConfirmItsYouDialog
@@ -549,6 +556,48 @@ fun SettingsScreen(
                         zeroKeptAccountBalances = false
                         showClearDataSheet = true
                     },
+                )
+            }
+        }
+
+        item {
+            val writeToUs: (SupportTopic) -> Unit = { topic ->
+                val uri = supportMailUri(
+                    topic = topic,
+                    versionName = vm.installedVersionName(),
+                    versionCode = vm.installedVersionCode(),
+                    androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                    device = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+                    bodyIntro = when (topic) {
+                        SupportTopic.BUG -> tr("What happened, and what did you expect?")
+                        SupportTopic.FEATURE -> tr("What would you like PennyMere to do?")
+                        SupportTopic.QUESTION -> tr("Your question:")
+                    },
+                )
+                context.open(supportMailIntent(uri)) {
+                    vm.showMessage(tr("No email app found. Write to %s", SUPPORT_EMAIL))
+                }
+            }
+            SettingsGroup(tr("Help & feedback")) {
+                ActionRow(
+                    icon = Icons.Outlined.BugReport,
+                    title = tr("Report a bug"),
+                    subtitle = tr("Something broke or looks wrong"),
+                    onClick = { writeToUs(SupportTopic.BUG) },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.Lightbulb,
+                    title = tr("Suggest a feature"),
+                    subtitle = tr("Tell us what would help you"),
+                    onClick = { writeToUs(SupportTopic.FEATURE) },
+                )
+                RowDivider()
+                ActionRow(
+                    icon = Icons.Outlined.MailOutline,
+                    title = tr("Ask a question"),
+                    subtitle = SUPPORT_EMAIL,
+                    onClick = { writeToUs(SupportTopic.QUESTION) },
                 )
             }
         }

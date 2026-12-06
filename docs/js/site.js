@@ -35,7 +35,17 @@
 
   /* ---------- Stagger index for groups ---------- */
   function stagger(sel) { $$(sel).forEach(function (el, i) { el.style.setProperty('--k', i); }); }
-  stagger('.bento > .card'); stagger('.priv-grid > .priv'); stagger('.faq-list > details');
+  stagger('.bento > .card'); stagger('.priv-grid > .priv'); stagger('.faq-list > details'); stagger('.contact-grid > .contact-card');
+
+  // Copy the support address, for people without a mail app set up.
+  $$('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var text = b.getAttribute('data-copy');
+      var done = function () { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1800); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+      else { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove(); }
+    });
+  });
   $$('.vs ul').forEach(function (ul) { $$('li', ul).forEach(function (li, i) { li.style.setProperty('--k', i); }); });
   $$('.checks').forEach(function (ul) { $$('li', ul).forEach(function (li, i) { li.style.setProperty('--k', i); }); });
   $$('.mock').forEach(function (m) { Array.prototype.slice.call(m.children).forEach(function (c, i) { c.style.setProperty('--k', i); }); });
