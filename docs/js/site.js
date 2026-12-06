@@ -151,7 +151,7 @@
 
   /* ---------- Card tilt with a spotlight, and magnetic buttons ---------- */
   if (fine) {
-    $('.card, .install').forEach(function (c) {
+    $$('.card, .install').forEach(function (c) {
       c.addEventListener('pointermove', function (e) {
         var r = c.getBoundingClientRect();
         var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -171,23 +171,20 @@
     });
   }
 
-  /* ---------- Shopping list: ticks itself off, voice text types in ---------- */
-  var shopRows = $$('.sh-row');
-  var typed = $('[data-type]');
-  if (shopRows.length) {
-    var tick = 0;
+  /* ---------- Voice card: listens, types what was said, adds the item, repeats ---------- */
+  var voice = $('.st-voice');
+  if (voice) {
+    var said = $('[data-type]', voice);
+    var full = said.getAttribute('data-type');
+    var n = -12;
     setInterval(function () {
-      tick++;
-      var last = shopRows[shopRows.length - 1];
-      last.classList.toggle('done', tick % 2 === 1);
-    }, 2400);
-  }
-  if (typed) {
-    var full = typed.getAttribute('data-type'), n = 0;
-    setInterval(function () {
-      n = n > full.length + 12 ? 0 : n + 1;
-      typed.textContent = '"' + full.slice(0, Math.min(n, full.length)) + (n >= full.length ? '"' : '');
-    }, 90);
+      if (!voice.closest('.card').classList.contains('is-in')) return;
+      n++;
+      if (n === 0) voice.classList.add('listening');
+      if (n >= 0 && n <= full.length) said.textContent = '"' + full.slice(0, n) + (n === full.length ? '"' : '');
+      if (n === full.length + 4) { voice.classList.remove('listening'); voice.classList.add('added'); }
+      if (n === full.length + 40) { voice.classList.remove('added'); said.textContent = ''; n = -12; }
+    }, 85);
   }
 
   /* ---------- Main loop: everything scroll- or time-driven ---------- */

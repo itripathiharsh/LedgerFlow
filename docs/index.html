@@ -12,7 +12,7 @@
 <meta property="og:image" content="assets/logo.png">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/site.css?v=6">
 <script>document.documentElement.className = 'js';</script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PennyMere","operatingSystem":"Android 8.0+","applicationCategory":"FinanceApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"description":"Free offline money tracker for Android with payment detection, forecasts, bill split and UPI requests."}
@@ -92,84 +92,162 @@
 <!-- Features bento -->
 <section class="features" id="features">
   <div class="wrap">
-    <p class="tag reveal">Features <span aria-hidden="true">⚡</span></p>
-    <h2 class="reveal">Everything you need to<br><em>stay ahead of your money</em></h2>
+    <div class="feat-head">
+      <div>
+        <p class="tag reveal">Features <span aria-hidden="true">⚡</span></p>
+        <h2 class="reveal">Everything you need to<br><em>stay ahead of your money</em></h2>
+      </div>
+      <p class="feat-side reveal">Eight things PennyMere does for you every day, quietly, on your phone. Hover a card to play with it.</p>
+    </div>
 
     <div class="bento">
-      <article class="card card-wide reveal">
-        <div class="mock mock-review" aria-hidden="true">
-          <div class="mr-head"><b>2 payments to review</b><span>Review all</span></div>
-          <div class="mr-row"><i class="dot amber"></i><div><b>Kirana store</b><small>UPI app · Salary Account</small></div><span class="neg">-₹486</span></div>
-          <div class="mr-sug">Confirm: Groceries</div>
-          <div class="mr-row"><i class="dot amber"></i><div><b>Dosa corner</b><small>UPI app · Salary Account</small></div><span class="neg">-₹180</span></div>
-          <div class="mr-sug">Confirm: Dining &amp; Coffee</div>
+      <!-- A: payment detection -->
+      <article class="card fa reveal">
+        <div class="fstage st-detect" aria-hidden="true">
+          <div class="mini">
+            <div class="mini-bar"><span>9:41</span><i></i></div>
+            <div class="notif"><span class="app">₹</span><div><b>UPI app</b><small>Paid ₹486 to Kirana store</small></div><time>now</time></div>
+            <div class="pend">
+              <div class="pend-top"><i class="dot amber"></i><b>Kirana store</b><span class="neg">-₹486</span></div>
+              <small>Pending review · Salary Account</small>
+              <p class="pick">Pick a category</p>
+              <div class="chips"><span class="chip chip-on">Groceries</span><span class="chip">Dining</span><span class="chip">Shopping</span></div>
+            </div>
+            <i class="tap"></i>
+            <div class="saved"><i>✓</i> Saved to Groceries</div>
+          </div>
         </div>
-        <h3>Payments that log themselves</h3>
-        <p>Turn on payment detection and alerts from UPI and bank apps become entries waiting for you. PennyMere guesses the category from your own past choices. Nothing is saved until you tap confirm.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
+          <h3>Payments that log themselves</h3>
+          <p>Pay by UPI and the alert becomes an entry waiting for you, with a category guessed from your own choices. Nothing is saved until you tap.</p>
+        </div>
       </article>
 
-      <article class="card reveal">
-        <span class="badge" aria-hidden="true">🔮</span>
-        <div class="mock mock-spark" aria-hidden="true">
-          <svg viewBox="0 0 200 60"><path d="M0 40 L30 42 L55 44 L70 45 L80 12 L95 18 L130 22 L170 26 L200 28" /><circle cx="200" cy="28" r="3.5"/></svg>
+      <!-- B: forecast -->
+      <article class="card fb reveal">
+        <div class="fstage st-fore" aria-hidden="true">
+          <div class="fore-num"><small>Expected at month end</small><b data-count="192295" data-prefix="₹">₹1,92,295</b><span>after card dues</span></div>
+          <svg class="fore-chart" viewBox="0 0 400 150" preserveAspectRatio="none">
+            <defs><linearGradient id="foreFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10B981" stop-opacity=".35"/><stop offset="1" stop-color="#10B981" stop-opacity="0"/></linearGradient></defs>
+            <path class="area" d="M0 96 C40 100 80 104 118 108 L134 34 C170 40 210 48 250 56 C300 64 350 70 400 74 L400 150 L0 150Z"/>
+            <path class="line" pathLength="100" d="M0 96 C40 100 80 104 118 108 L134 34 C170 40 210 48 250 56 C300 64 350 70 400 74"/>
+            <line class="today" x1="40" y1="0" x2="40" y2="150"/>
+            <circle class="runner" r="5"><animateMotion dur="6s" repeatCount="indefinite" path="M0 96 C40 100 80 104 118 108 L134 34 C170 40 210 48 250 56 C300 64 350 70 400 74"/></circle>
+          </svg>
+          <div class="fore-tags"><span class="t1">Today</span><span class="t2">Salary day</span><span class="t3">31 Dec</span></div>
+          <div class="fore-pills"><span>Spend less <b>+₹4,770</b></span><span>Spend more <b class="neg">-₹2,385</b></span></div>
         </div>
-        <h3>Your month, forecast</h3>
-        <p>See money in hand on the last day of the month, after card dues, from your schedules and habits.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span>
+          <h3>Your month, forecast</h3>
+          <p>See money in hand on the last day of the month, after card dues, worked out from your bills, salary and habits.</p>
+        </div>
       </article>
 
-      <article class="card reveal">
-        <span class="badge" aria-hidden="true">🔁</span>
-        <div class="mock mock-list" aria-hidden="true">
-          <div><b>Netflix</b><span>₹649 / mo</span></div>
-          <div><b>Gym</b><span>₹1,200 / mo</span></div>
-          <div><b>Mutual fund SIP</b><span>₹5,000 / mo</span></div>
+      <!-- C: repeat charges -->
+      <article class="card fc reveal">
+        <div class="fstage st-rep" aria-hidden="true">
+          <div class="rep"><i style="--c:#E50914">N</i><div><b>Netflix</b><small>₹649 · monthly</small></div><span>3 days</span><em style="--p:88%"></em></div>
+          <div class="rep"><i style="--c:#3B82F6">G</i><div><b>Gym</b><small>₹1,200 · monthly</small></div><span>9 days</span><em style="--p:60%"></em></div>
+          <div class="rep"><i style="--c:#02595A">S</i><div><b>SIP</b><small>₹5,000 · monthly</small></div><span>14 days</span><em style="--p:42%"></em></div>
+          <div class="remind">⏰ Remind me before it</div>
         </div>
-        <h3>Repeat charges spotted</h3>
-        <p>Subscriptions and SIPs are found from your history, with a one-tap reminder before the next one.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></span>
+          <h3>Repeat charges spotted</h3>
+          <p>Subscriptions and SIPs found from your history, with a reminder before the next one.</p>
+        </div>
       </article>
 
-      <article class="card reveal">
-        <span class="badge" aria-hidden="true">🤝</span>
-        <div class="mock mock-split" aria-hidden="true">
-          <div class="ms-total">Team lunch · ₹1,640</div>
-          <div class="ms-people"><i>A</i><i>R</i><i>K</i><i>P</i><span>₹410 each</span></div>
+      <!-- D: weekly cap -->
+      <article class="card fd reveal">
+        <div class="fstage st-cap" aria-hidden="true">
+          <div class="ring">
+            <svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="50"/><circle class="ring-fg" cx="60" cy="60" r="50" pathLength="100"/></svg>
+            <div><b data-count="2140" data-prefix="₹">₹2,140</b><small>of ₹3,000</small></div>
+          </div>
+          <div class="week">
+            <span class="on">M</span><span>T</span><span class="on">W</span><span>T</span><span class="on">F</span><span class="on">S</span><span class="on">S</span>
+          </div>
         </div>
-        <h3>Split a bill, ask by UPI</h3>
-        <p>Your share counts as spending. What friends owe becomes a UPI request or QR they can scan.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
+          <h3>Small challenges</h3>
+          <p>A weekly cap and no-spend streaks, worked out from your records.</p>
+        </div>
       </article>
 
-      <article class="card reveal">
-        <span class="badge" aria-hidden="true">🎯</span>
-        <div class="mock mock-cap" aria-hidden="true">
-          <div class="cap-top"><b>Weekly cap</b><span><span data-count="2140" data-prefix="₹">₹2,140</span> of ₹3,000</span></div>
-          <div class="meter"><i style="--w:71%"></i></div>
-          <div class="cap-streak"><span class="flame">🔥</span> 3 no-spend days in a row</div>
+      <!-- E: widget -->
+      <article class="card fe card-dark reveal">
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span>
+          <h3>One widget, any size</h3>
+          <p>Add an expense, speak one, or paste a bank SMS from your home screen. Stretch it from a slim bar to a full card. Amounts hide on the lock screen.</p>
         </div>
-        <h3>Small challenges</h3>
-        <p>Set a weekly cap and chase no-spend streaks. Worked out from your records, nothing extra to fill in.</p>
+        <div class="fstage st-widget" aria-hidden="true">
+          <div class="mock-widget">
+            <div class="w-top"><img src="assets/logo.png" alt=""><b>PennyMere</b><span>INR</span></div>
+            <small>Balance</small>
+            <strong class="bal"><span class="b1">₹2,04,210</span><span class="b2">₹2,04,030</span></strong>
+            <div class="w-row"><span class="w-btn">+ Expense</span><i>🎙️</i><i>↙</i><i>📋</i></div>
+            <div class="w-toast">Dosa corner · -₹180 added</div>
+          </div>
+        </div>
       </article>
 
-      <article class="card card-wide card-dark reveal">
-        <div class="mock mock-widget" aria-hidden="true">
-          <div class="w-top"><img src="assets/logo.png" alt=""><b>PennyMere</b><span>INR</span></div>
-          <small>Balance</small>
-          <strong data-count="204210" data-prefix="₹">₹2,04,210</strong>
-          <div class="w-row"><span class="w-btn">+ Expense</span><i>🎙️</i><i>↙</i><i>📋</i></div>
+      <!-- F: voice shopping -->
+      <article class="card ff reveal">
+        <div class="fstage st-voice" aria-hidden="true">
+          <div class="mic"><i></i><i></i><span><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></span></div>
+          <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p class="said"><span data-type="add two packets of bread"></span><i class="caret"></i></p>
+          <div class="list">
+            <div class="sh-row done"><i>✓</i><b>Milk · 2 L</b><span>₹120</span></div>
+            <div class="sh-row"><i></i><b>Atta · 5 kg</b><span>₹290</span></div>
+            <div class="sh-row new"><i></i><b>Bread · 2 packets</b><span>₹90</span></div>
+          </div>
         </div>
-        <h3>One widget, any size</h3>
-        <p>Add an expense, speak one, or paste a bank SMS right from your home screen. Stretch it from a slim bar to a full card. Amounts hide on the lock screen.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></span>
+          <h3>Shopping lists, by voice</h3>
+          <p>Say what you need, tick it off in the shop, and turn the basket into one expense.</p>
+        </div>
       </article>
 
-      <article class="card reveal">
-        <span class="badge" aria-hidden="true">🛒</span>
-        <div class="mock mock-shop" aria-hidden="true">
-          <div class="sh-row done"><i>✓</i><b>Milk · 2 L</b><span>₹120</span></div>
-          <div class="sh-row done"><i>✓</i><b>Atta · 5 kg</b><span>₹290</span></div>
-          <div class="sh-row"><i></i><b>Tomatoes · 1 kg</b><span>₹40</span></div>
-          <div class="sh-mic">🎙️ <span data-type="add two packets of bread">add two packets of bread</span><i class="caret"></i></div>
+      <!-- G: split -->
+      <article class="card fg reveal">
+        <div class="fstage st-split" aria-hidden="true">
+          <div class="bill"><small>Team lunch</small><b>₹1,640</b></div>
+          <div class="people">
+            <span><i style="--c:#02595A">A</i><em>₹410</em></span>
+            <span><i style="--c:#F59E0B">R</i><em>₹410</em></span>
+            <span><i style="--c:#3B82F6">K</i><em>₹410</em></span>
+            <span><i style="--c:#E5484D">P</i><em>₹410</em></span>
+          </div>
+          <div class="ask"><span class="qr-mini"></span>Ask Kabir for ₹410 by UPI</div>
         </div>
-        <h3>Shopping lists, by voice</h3>
-        <p>Say what you need, tick it off in the shop, and turn the basket into one expense.</p>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 9M22 21a7 7 0 0 0-4-6.3"/></svg></span>
+          <h3>Split a bill, ask by UPI</h3>
+          <p>Your share counts as spending. Friends get a UPI request or QR.</p>
+        </div>
+      </article>
+
+      <!-- H: languages -->
+      <article class="card fh reveal">
+        <div class="fstage st-lang" aria-hidden="true">
+          <div class="switch"><span>EN</span><span>हिं</span><i></i></div>
+          <div class="greet">
+            <p class="en"><b>Hi, Aarav</b><small>Net worth</small><strong>₹2,04,210</strong></p>
+            <p class="hi"><b>नमस्ते, Aarav</b><small>कुल संपत्ति</small><strong>₹2,04,210</strong></p>
+          </div>
+        </div>
+        <div class="fbody">
+          <span class="ficon"><svg viewBox="0 0 24 24"><path d="M4 5h8M8 3v2M5 9c1.5 3 4 5 7 6M11 5c-1 4-4 7-7 9M13 21l4-10 4 10M14.5 17h5"/></svg></span>
+          <h3>English and हिन्दी</h3>
+          <p>Switch the whole app in one tap. Reminders can be plain or fun.</p>
+        </div>
       </article>
     </div>
   </div>
@@ -404,6 +482,6 @@
   </div>
 </footer>
 
-<script src="js/site.js" defer></script>
+<script src="js/site.js?v=6" defer></script>
 </body>
 </html>
