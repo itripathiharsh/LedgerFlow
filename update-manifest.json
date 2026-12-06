@@ -1,22 +1,14 @@
 {
-  "versionCode": 24,
-  "versionName": "2.3.0",
+  "versionCode": 25,
+  "versionName": "2.4.0",
   "minSupportedVersionCode": 1,
-  "releasedAt": "2026-12-06T18:36:57+05:30",
-  "apkUrl": "https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk",
+  "releasedAt": "2026-12-06T20:34:13+05:30",
+  "apkUrl": "https://github.com/itripathiharsh/PennyMere/releases/download/v2.4.0/PennyMere-v2.4.0.apk",
   "apkSizeBytes": 7691518,
-  "sha256": "b19ab4a7359c90ed4170954f630a92d9c83679265a342552005a6b8a550564d0",
+  "sha256": "903212f18c2ece82b099d6d190db999f457f7082778cf2168fc32dbca73a8e1e",
   "signingCertSha256": "40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0",
   "releaseNotes": [
-    "LedgerFlow is now PennyMere, with a new name and icon. Your records, settings and backups stay exactly as they were.",
-    "A new Home you can arrange yourself: pick the charts and cards you want, swipe through your accounts, and drag to reorder them.",
-    "Pending review: payments the app detects, and entries you type, wait in one place for a quick tap to confirm, edit or reject.",
-    "Repeating charges like subscriptions and SIPs are found for you, with an offer to remind you before the next one.",
-    "Spending challenges, and an Overview tab in Analytics with a pie chart you can tap.",
-    "Unlock with your fingerprint.",
-    "One resizable home-screen widget replaces the old tile and quick bar, and the shopping list widget has a fresh look.",
-    "Help & feedback in Settings: report a bug, suggest a feature or ask a question by email.",
-    "Many fixes across accounts, budgets, debts, imports, backups, reminders and sync, so totals, transfers and percentages always add up."
+    "Settings > Privacy and security has a new switch, Share anonymous usage count. Once a day the app sends its version, language and Android version with a random id, so we know how many people use PennyMere. It never includes your name, email, money or records, and you can turn it off at any time."
   ],
   "mandatory": false
 }
