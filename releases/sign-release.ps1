@@ -126,7 +126,7 @@ if ($cert -ne $ExpectedCertSha256) {
 
 $sha = (Get-FileHash $signed -Algorithm SHA256).Hash.ToLowerInvariant()
 $size = (Get-Item $signed).Length
-$baseUrl = 'https://github.com/itripathiharsh/LedgerFlow/releases/download'
+$baseUrl = 'https://github.com/itripathiharsh/PennyMere/releases/download'
 
 $manifest = [ordered]@{
     versionCode             = $versionCode

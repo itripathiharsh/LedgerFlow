@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://pennymere.pages.dev"><b>Website</b></a> ·
-  <a href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk"><b>Download the APK</b></a> ·
+  <a href="https://github.com/itripathiharsh/PennyMere/releases/download/v2.3.0/PennyMere-v2.3.0.apk"><b>Download the APK</b></a> ·
   <a href="#help-and-feedback"><b>Help &amp; feedback</b></a>
 </p>
 
@@ -59,7 +59,7 @@ Most money apps want your bank login or your SMS. PennyMere needs neither. It ke
 
 PennyMere is free, with no account to create. It needs Android 8.0 or newer.
 
-**[Download PennyMere](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk)** (`v2.3.0`), also on the [website](https://pennymere.pages.dev).
+**[Download PennyMere](https://github.com/itripathiharsh/PennyMere/releases/download/v2.3.0/PennyMere-v2.3.0.apk)** (`v2.3.0`), also on the [website](https://pennymere.pages.dev).
 
 1. Open the link on your Android phone and download the APK.
 2. Allow installing apps from your browser when Android asks.
@@ -85,7 +85,7 @@ sha256sum PennyMere-v2.3.0.apk
 # Expected: b19ab4a7359c90ed4170954f630a92d9c83679265a342552005a6b8a550564d0
 ```
 
-All versions: [Releases](https://github.com/itripathiharsh/LedgerFlow/releases).
+All versions: [Releases](https://github.com/itripathiharsh/PennyMere/releases).
 
 </details>
 
