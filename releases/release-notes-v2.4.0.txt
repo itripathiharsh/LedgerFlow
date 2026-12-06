@@ -1,0 +1,1 @@
+Settings > Privacy and security has a new switch, Share anonymous usage count. Once a day the app sends its version, language and Android version with a random id, so we know how many people use PennyMere. It never includes your name, email, money or records, and you can turn it off at any time.
