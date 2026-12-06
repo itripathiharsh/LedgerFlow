@@ -645,7 +645,7 @@ object LedgerWidgetCoordinator {
         views.setContentDescription(R.id.shopping_list_switcher, tr("Switch list"))
 
         if (!snapshot.hasActiveList) {
-            views.setTextViewText(R.id.shopping_list_title, tr("SHOPPING LISTS"))
+            views.setTextViewText(R.id.shopping_list_title, tr("Shopping lists"))
             views.setTextViewText(R.id.shopping_empty_text, tr("Plan groceries or errands neatly"))
             views.setTextViewText(R.id.btn_create_shopping_list, tr("Create Shopping List"))
             views.setViewVisibility(R.id.shopping_switch_icon, View.GONE)
@@ -674,7 +674,7 @@ object LedgerWidgetCoordinator {
             return views
         }
 
-        views.setTextViewText(R.id.shopping_list_title, snapshot.activeListTitle.uppercase())
+        views.setTextViewText(R.id.shopping_list_title, snapshot.activeListTitle)
         views.setViewVisibility(
             R.id.shopping_switch_icon,
             if (snapshot.listCount > 1) View.VISIBLE else View.GONE,
@@ -979,9 +979,9 @@ object LedgerWidgetCoordinator {
     private fun paletteTokens(style: WidgetThemeStyle): WidgetPaletteTokens = when (style) {
         WidgetThemeStyle.FLOW_DARK -> WidgetPaletteTokens(
             backgroundRes = R.drawable.widget_bg_brand,
-            wellRes = R.drawable.widget_well_flow_dark,
+            wellRes = R.drawable.widget_well_brand,
             circleBtnRes = R.drawable.widget_circle_btn_flow_dark,
-            chipRes = R.drawable.widget_chip_flow_dark,
+            chipRes = R.drawable.widget_chip_brand,
             primaryInkColor = 0xFFEBF6F0.toInt(),
             secondaryLabelColor = 0xFFA7C4B5.toInt(),
             mutedColor = 0xFF7DA894.toInt(),
