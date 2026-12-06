@@ -143,6 +143,7 @@ import com.ledgerflow.app.ui.theme.resolveLedgerPalette
 import com.ledgerflow.app.update.AppUpdateManager
 import com.ledgerflow.app.update.UpdateEventBus
 import com.ledgerflow.app.update.UpdateInstallProgress
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -513,6 +514,8 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         UpdateEventBus.isForegroundActive = true
         com.ledgerflow.app.notify.AppUsage.markOpened(this)
+        // The anonymous daily count (Settings > Privacy and security); at most one small request a day.
+        lifecycleScope.launch { com.ledgerflow.app.usage.UsageCount.sendIfDue(applicationContext) }
         vm.onAppForegrounded()
     }
 

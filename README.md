@@ -50,7 +50,8 @@ Most money apps want your bank login or your SMS. PennyMere needs neither. It ke
 
 - **No bank login.** PennyMere never asks for bank passwords or connects to your bank.
 - **No SMS access.** Payment detection reads payment alerts on the phone only, and only if you turn it on.
-- **Works offline.** Everything works without internet. It's only used for currency rates, update checks and optional cloud sync.
+- **Works offline.** Everything works without internet. It's only used for currency rates, update checks, optional cloud sync and an anonymous daily usage count.
+- **Anonymous usage count.** Once a day the app sends its version, language and Android version with a random id, so we know how many people use it. Never your name, email, money or records. Turn it off in Settings → Privacy and security.
 - **Your backups, your folder.** Automatic copies go to a folder you pick, with an optional password.
 - **App lock.** Fingerprint or PIN, and one tap to hide amounts when someone's looking.
 

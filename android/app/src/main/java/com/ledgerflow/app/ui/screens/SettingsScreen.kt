@@ -2,6 +2,8 @@ package com.ledgerflow.app.ui.screens
 
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.BarChart
+import com.ledgerflow.app.usage.UsageCount
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MailOutline
 import com.ledgerflow.app.support.SUPPORT_EMAIL
@@ -461,6 +463,18 @@ fun SettingsScreen(
                     subtitle = tr("Show amounts on widgets while the phone is locked"),
                     checked = vault.showWidgetsOnLockScreen,
                     onCheckedChange = { vm.setShowWidgetsOnLockScreen(it) },
+                )
+                RowDivider()
+                var usageCountOn by remember { mutableStateOf(UsageCount.isEnabled(context)) }
+                SwitchRow(
+                    icon = Icons.Outlined.BarChart,
+                    title = tr("Share anonymous usage count"),
+                    subtitle = tr("Once a day: app version, language and Android version, with a random id. Never your money or records."),
+                    checked = usageCountOn,
+                    onCheckedChange = {
+                        UsageCount.setEnabled(context, it)
+                        usageCountOn = it
+                    },
                 )
                 if (AdMobGate.offersPrivacyChoices(context)) {
                     RowDivider()

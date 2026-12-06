@@ -78,3 +78,16 @@ npm start
 
 ### 3. Supabase Schema (`supabase/`)
 Apply the files in [`supabase/migrations/`](supabase/migrations/) to your Supabase project in numeric order before enabling cloud sync. `0001` and `0002` are the minimum. Apply `0010_sync_detail_columns.sql` and then `0011_sync_versioning.sql` for reliable multi-device sync: `0010` carries credit limits, exact account types, the category tree and spending purpose; `0011` adds the server change cursor, rejects older edits, and carries balances' derivation data, the statistics exclusion and spending priority. Debts, savings goals and shopping lists are not synced yet; if you create their tables (`0005`), keep the Row-Level Security it and `0009` enable.
+
+### 4. Anonymous usage count
+`usage/UsageCount.kt` sends at most one row a day, when the app is opened, through `record_app_open()` from
+[`0013_anonymous_usage_count.sql`](supabase/migrations/0013_anonymous_usage_count.sql): a random install id, version,
+app language and Android SDK. It is on by default, can be switched off in Settings > Privacy and security (which forgets
+the id), and the Dev build never sends it. The table cannot be read with the public key. To see the numbers, run this in
+the Supabase SQL editor:
+
+```sql
+select * from app_usage_summary;                                  -- installs ever, active today / 7 days / 30 days
+select version_name, count(distinct install_id) from app_opens
+  where day > current_date - 30 group by 1 order by 2 desc;       -- versions in use
+```
