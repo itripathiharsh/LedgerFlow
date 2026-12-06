@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -206,6 +207,27 @@ object LedgerWidgetCoordinator {
                 }
             }
             scheduleDayChangeRefresh(appContext)
+        }
+    }
+
+    /**
+     * The compact tile and the quick-expense bar were folded into the main widget, which resizes into both.
+     * When nobody has placed them they are switched off so the widget picker lists fewer, simpler choices;
+     * where one is already on a home screen it is left alone and keeps working.
+     */
+    fun retireUnusedLegacyWidgets(context: Context) {
+        runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            val packages = context.packageManager
+            for (provider in listOf(CompactFinanceWidgetProvider::class.java, QuickExpenseWidgetProvider::class.java)) {
+                val component = ComponentName(context, provider)
+                if (manager.getAppWidgetIds(component).isNotEmpty()) continue
+                packages.setComponentEnabledSetting(
+                    component,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
         }
     }
 
@@ -493,6 +515,7 @@ object LedgerWidgetCoordinator {
         }
 
         views.setViewVisibility(R.id.widget_metrics_row, if (layout.showBalance) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_liquid_balance_label, if (layout.showBalanceLabel) View.VISIBLE else View.GONE)
         views.setTextColor(R.id.widget_liquid_balance_label, tokens.mutedColor)
         views.setTextViewText(R.id.widget_liquid_balance_label, tr("Balance"))
         views.setTextColor(R.id.widget_liquid_balance_value, tokens.primaryInkColor)

@@ -74,6 +74,7 @@ class LedgerFlowApplication : Application(), Configuration.Provider {
             syncRepository.restoreCachedFxRates()
             val autoPay = database.runDueAutoPay()
             if (autoPay.posted > 0 || autoPay.switchedOffTitles.isNotEmpty()) SyncWorker.enqueueWhenOnline(this@LedgerFlowApplication)
+            LedgerWidgetCoordinator.retireUnusedLegacyWidgets(this@LedgerFlowApplication)
             LedgerWidgetCoordinator.refreshAllWidgetsNow(this@LedgerFlowApplication)
             // Watching starts after start-up tidying, so opening the app alone does not ask for a copy.
             BackupWorker.watch(this@LedgerFlowApplication, database, vaultStore)

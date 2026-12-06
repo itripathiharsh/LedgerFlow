@@ -18,7 +18,7 @@ class CompactWidgetShapeTest {
 
     @Test
     fun aSquareTileShowsTheBalanceAndTrimsButtons() {
-        val tile = CompactWidgetShape.of(widthDp = 160, heightDp = 150)
+        val tile = CompactWidgetShape.of(widthDp = 160, heightDp = 200)
         assertTrue(tile.showBalance)
         assertTrue(tile.showStats)
         assertFalse(tile.showPasteButton)
@@ -28,8 +28,17 @@ class CompactWidgetShapeTest {
 
     @Test
     fun aWideCardShowsEverything() {
-        val card = CompactWidgetShape.of(widthDp = 320, heightDp = 200)
+        val card = CompactWidgetShape.of(widthDp = 320, heightDp = 240)
         assertTrue(card.showHeader && card.showBalance && card.showStats && card.showIncome)
         assertEquals(36, card.balanceSp)
+    }
+
+    @Test
+    fun aTwoRowWidgetKeepsOnlyWhatFits() {
+        val twoRows = CompactWidgetShape.of(widthDp = 300, heightDp = 120)
+        assertTrue(twoRows.showBalance)
+        assertFalse(twoRows.showStats)
+        assertFalse(twoRows.showBalanceLabel)
+        assertFalse(twoRows.showHeader)
     }
 }
