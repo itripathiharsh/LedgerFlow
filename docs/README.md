@@ -20,4 +20,4 @@ When releasing a new app version the download buttons and size update from
 `update-manifest.json` on `main`. The built-in values in `index.html` are the fallback, and
 `assets/qr-download.svg` points to the latest release page, so it stays valid.
 
-Motion is skipped when the visitor asks for reduced motion.
+Motion runs for everyone, including when the system asks for reduced motion (Windows "Animation effects" off). The phones are built in CSS 3D by `js/site.js`: layered metal edges, glass, buttons and a back with the camera and logo.

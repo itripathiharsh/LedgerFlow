@@ -23,7 +23,7 @@
 
 <header class="nav" id="nav">
   <a class="brand" href="#top" aria-label="PennyMere, back to top">
-    <img src="assets/logo.png" width="34" height="34" alt="">
+    <img src="assets/logo.png" width="46" height="46" alt="">
     <span>Penny<b>Mere</b></span>
   </a>
   <nav class="nav-pill" aria-label="Sections">
@@ -57,6 +57,7 @@
   </div>
 
   <div class="stage" id="stage">
+    <i class="halo" aria-hidden="true"></i>
     <div class="phone phone-hero" id="heroPhone">
       <div class="phone-screen"><img src="assets/screens/home.jpg" width="900" height="2000" alt="PennyMere home screen: net worth, payments waiting for review and upcoming bills"></div>
     </div>
@@ -140,9 +141,9 @@
       <article class="card reveal">
         <span class="badge" aria-hidden="true">🎯</span>
         <div class="mock mock-cap" aria-hidden="true">
-          <div class="cap-top"><b>Weekly cap</b><span>₹2,140 of ₹3,000</span></div>
+          <div class="cap-top"><b>Weekly cap</b><span><span data-count="2140" data-prefix="₹">₹2,140</span> of ₹3,000</span></div>
           <div class="meter"><i style="--w:71%"></i></div>
-          <div class="cap-streak">🔥 3 no-spend days in a row</div>
+          <div class="cap-streak"><span class="flame">🔥</span> 3 no-spend days in a row</div>
         </div>
         <h3>Small challenges</h3>
         <p>Set a weekly cap and chase no-spend streaks. Worked out from your records, nothing extra to fill in.</p>
@@ -152,7 +153,7 @@
         <div class="mock mock-widget" aria-hidden="true">
           <div class="w-top"><img src="assets/logo.png" alt=""><b>PennyMere</b><span>INR</span></div>
           <small>Balance</small>
-          <strong>₹2,04,210</strong>
+          <strong data-count="204210" data-prefix="₹">₹2,04,210</strong>
           <div class="w-row"><span class="w-btn">+ Expense</span><i>🎙️</i><i>↙</i><i>📋</i></div>
         </div>
         <h3>One widget, any size</h3>
@@ -165,7 +166,7 @@
           <div class="sh-row done"><i>✓</i><b>Milk · 2 L</b><span>₹120</span></div>
           <div class="sh-row done"><i>✓</i><b>Atta · 5 kg</b><span>₹290</span></div>
           <div class="sh-row"><i></i><b>Tomatoes · 1 kg</b><span>₹40</span></div>
-          <div class="sh-mic">🎙️ "add two packets of bread"</div>
+          <div class="sh-mic">🎙️ <span data-type="add two packets of bread">add two packets of bread</span><i class="caret"></i></div>
         </div>
         <h3>Shopping lists, by voice</h3>
         <p>Say what you need, tick it off in the shop, and turn the basket into one expense.</p>
@@ -278,8 +279,8 @@
   <div class="wrap ins-grid">
     <div class="ins-mock reveal" aria-hidden="true">
       <div class="ins-tiles">
-        <div class="tile"><span class="t-ico">🔥</span><small>No-spend streak</small><b>3 days</b><div class="meter"><i style="--w:45%"></i></div></div>
-        <div class="tile"><span class="t-ico">📈</span><small>Saved this month</small><b>27%</b><div class="meter"><i style="--w:27%"></i></div></div>
+        <div class="tile"><span class="t-ico">🔥</span><small>No-spend streak</small><b><span data-count="3">3</span> days</b><div class="meter"><i style="--w:45%"></i></div></div>
+        <div class="tile"><span class="t-ico">📈</span><small>Saved this month</small><b><span data-count="27">27</span>%</b><div class="meter"><i style="--w:27%"></i></div></div>
       </div>
       <div class="bars-card">
         <div class="bars-head"><b>Spent this week</b><span>Under cap</span></div>
@@ -329,7 +330,7 @@
     <div class="price-card reveal">
       <div class="price-left">
         <span class="plan">Free</span>
-        <p class="amount">₹0<small>/ forever</small></p>
+        <p class="amount"><span class="coin">₹</span>0<small>/ forever</small></p>
         <p>Every feature on this page. Updates install from inside the app.</p>
         <a class="btn btn-primary" data-download href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk">Download APK <small data-meta>v2.2.0 · 7.3 MB</small></a>
         <small class="fine">Android 8.0 or newer.</small>
@@ -392,7 +393,7 @@
 
 <footer class="foot">
   <div class="wrap foot-inner">
-    <a class="brand" href="#top"><img src="assets/logo.png" width="28" height="28" alt=""><span>Penny<b>Mere</b></span></a>
+    <a class="brand" href="#top"><img src="assets/logo.png" width="40" height="40" alt=""><span>Penny<b>Mere</b></span></a>
     <nav aria-label="Footer">
       <a href="#features">Features</a>
       <a href="#privacy">Privacy</a>
