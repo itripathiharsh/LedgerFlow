@@ -79,7 +79,7 @@ fun rememberDataImportPicker(
                     if (!genericOk) {
                         val detail = lastError?.let { " (${it.javaClass.simpleName})" }.orEmpty()
                         onLaunchFailed(
-                            tr("No file picker app could be opened%s. Share/send the file to LedgerFlow or use Smart Paste.", detail)
+                            tr("No file picker app could be opened%s. Share/send the file to PennyMere or use Smart Paste.", detail)
                         )
                     }
                 }

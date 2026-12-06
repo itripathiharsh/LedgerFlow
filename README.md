@@ -1,4 +1,4 @@
-# LedgerFlow
+# PennyMere
 
 Offline-first personal finance, expense tracking, budgeting, multi-account ledger, and investment analytics Android app with optional Supabase cloud sync, a lightweight Node.js/TypeScript companion backend, and verified in-app APK self-updates.
 
@@ -59,7 +59,7 @@ Install the latest signed release directly on Android (`minSdk 26` / Android 8.0
 ## Repository Structure
 
 ```text
-LedgerFlow/
+PennyMere/
 ├── android/                  # Kotlin + Jetpack Compose Android client (Room, WorkManager, Supabase sync, Auto-Updater)
 ├── backend/                  # Express + TypeScript companion API for Render free tier
 ├── docs/                     # Landing page (static, no build step); see docs/README.md

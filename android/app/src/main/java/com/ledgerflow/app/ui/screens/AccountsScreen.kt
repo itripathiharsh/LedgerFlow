@@ -1163,7 +1163,7 @@ fun AccountsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = tr("Paste a payment SMS or notification alert (or use Android Share → LedgerFlow directly from any app)."),
+                        text = tr("Paste a payment SMS or notification alert (or use Android Share → PennyMere directly from any app)."),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )
@@ -1205,7 +1205,7 @@ fun AccountsScreen(
                         }
                     )
                 }.onFailure {
-                    vm.showMessage(tr("Open Android Settings > Notification Access > LedgerFlow"))
+                    vm.showMessage(tr("Open Android Settings > Notification Access > PennyMere"))
                 }
             },
         )

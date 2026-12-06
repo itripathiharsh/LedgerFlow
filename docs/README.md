@@ -1,4 +1,4 @@
-# LedgerFlow landing page
+# PennyMere landing page
 
 Static page: no build step and no libraries. Serve this folder from any static host.
 

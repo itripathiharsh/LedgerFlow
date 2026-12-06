@@ -15,7 +15,7 @@ data class WidgetFinancialMetrics(
 )
 
 /**
- * Pure domain calculations for LedgerFlow home screen widgets and quick overlays.
+ * Pure domain calculations for PennyMere home screen widgets and quick overlays.
  * Reuses [AccountTypeCatalog] and [FxConverter] so numbers always agree with Analytics & Accounts.
  */
 object WidgetMetricsCalculator {

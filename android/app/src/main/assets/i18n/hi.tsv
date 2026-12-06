@@ -31,7 +31,7 @@ Replace your data with this backup?	आपका डेटा इस बैक�
 %s\n\nEverything on this device is replaced by the backup, and synced data follows. A copy of what you have now is saved first; you can share it from Settings.	%s\n\nइस फ़ोन का सारा डेटा बैकअप से बदल जाएगा, और सिंक किया डेटा भी। पहले मौजूदा डेटा की एक कॉपी सहेजी जाएगी; उसे सेटिंग्स से साझा कर सकते हैं।
 Back up and restore	बैकअप लेकर वापस लाएँ
 Unable to launch system APK installer	सिस्टम APK इंस्टॉलर नहीं खुल सका
-Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > LedgerFlow > Install unknown apps, then tap Retry.	Android की 'अनजान ऐप इंस्टॉल करें' सेटिंग अपने-आप नहीं खुली%s। Settings > Apps > LedgerFlow > Install unknown apps खोलें, फिर 'दोबारा कोशिश' दबाएँ।
+Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > PennyMere > Install unknown apps, then tap Retry.	Android की 'अनजान ऐप इंस्टॉल करें' सेटिंग अपने-आप नहीं खुली%s। Settings > Apps > PennyMere > Install unknown apps खोलें, फिर 'दोबारा कोशिश' दबाएँ।
 Personal Profile	निजी प्रोफ़ाइल
 Home	होम
 Records	रिकॉर्ड
@@ -51,7 +51,7 @@ Add	जोड़ें
 New reminder	नया रिमाइंडर
 Add Transaction	लेन-देन जोड़ें
 Smart Paste Payment Alert	भुगतान संदेश पेस्ट करें
-Paste an SMS or notification alert (or use Android Share → LedgerFlow directly).	SMS या नोटिफ़िकेशन अलर्ट पेस्ट करें (या सीधे Android Share → LedgerFlow इस्तेमाल करें)।
+Paste an SMS or notification alert (or use Android Share → PennyMere directly).	SMS या नोटिफ़िकेशन अलर्ट पेस्ट करें (या सीधे Android Share → PennyMere इस्तेमाल करें)।
 Payment SMS or alert	भुगतान का SMS या अलर्ट
 Paste text containing amount & merchant	रकम और दुकान वाला टेक्स्ट पेस्ट करें
 Extract & Save	निकालें और सहेजें
@@ -64,10 +64,10 @@ Saved to your records	आपके रिकॉर्ड में सहेज�
 Sponsored	प्रायोजित
 Unassigned Account	खाता तय नहीं
 %s (removed)	%s (हटाया गया)
-Unlock LedgerFlow	LedgerFlow खोलें
+Unlock PennyMere	PennyMere खोलें
 Confirm it's you to see your money	अपने पैसे देखने के लिए पुष्टि करें कि आप ही हैं
 Set up a screen lock or fingerprint in Android settings to use this.	इसके लिए Android सेटिंग्स में स्क्रीन लॉक या फ़िंगरप्रिंट सेट करें।
-LedgerFlow is locked	LedgerFlow लॉक है
+PennyMere is locked	PennyMere लॉक है
 Enter your PIN, or use your fingerprint or screen lock	अपना PIN डालें, या फ़िंगरप्रिंट/स्क्रीन लॉक इस्तेमाल करें
 Use screen lock	स्क्रीन लॉक इस्तेमाल करें
 Incorrect PIN. %s tries left before a delay.	गलत PIN। रुकावट से पहले %s कोशिशें बाकी।
@@ -75,7 +75,7 @@ Too many wrong PINs. Try again in %s seconds.	बहुत बार गलत P
 Unlock	खोलें
 Forgot PIN?	PIN भूल गए?
 Erase this app's data?	इस ऐप का डेटा मिटाएँ?
-A forgotten PIN cannot be recovered. Erasing removes everything LedgerFlow stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not.	भूला हुआ PIN वापस नहीं मिल सकता। मिटाने पर इस फ़ोन से LedgerFlow का सारा डेटा हट जाएगा और ऐप बंद होगा। क्लाउड में सिंक डेटा दोबारा साइन इन करने पर लौटेगा; उधार, लक्ष्य और खरीदारी सूची नहीं।
+A forgotten PIN cannot be recovered. Erasing removes everything PennyMere stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not.	भूला हुआ PIN वापस नहीं मिल सकता। मिटाने पर इस फ़ोन से PennyMere का सारा डेटा हट जाएगा और ऐप बंद होगा। क्लाउड में सिंक डेटा दोबारा साइन इन करने पर लौटेगा; उधार, लक्ष्य और खरीदारी सूची नहीं।
 Erase everything	सब मिटाएँ
 New Category	नई कैटेगरी
 Edit Category	कैटेगरी बदलें
@@ -171,9 +171,9 @@ Date & time	तारीख और समय
 Change date	तारीख बदलें
 Change time	समय बदलें
 Select a PDF statement, CSV, TSV or backup file	PDF स्टेटमेंट, CSV, TSV या बैकअप फ़ाइल चुनें
-No file picker app could be opened%s. Share/send the file to LedgerFlow or use Smart Paste.	फ़ाइल चुनने वाला ऐप नहीं खुला%s। फ़ाइल को LedgerFlow पर शेयर करें या स्मार्ट पेस्ट इस्तेमाल करें।
+No file picker app could be opened%s. Share/send the file to PennyMere or use Smart Paste.	फ़ाइल चुनने वाला ऐप नहीं खुला%s। फ़ाइल को PennyMere पर शेयर करें या स्मार्ट पेस्ट इस्तेमाल करें।
 Privacy-First Payment Detection	निजता के साथ भुगतान पहचान
-If you enable Notification Access in Android Settings, LedgerFlow checks notifications locally ONLY from supported payment & banking apps:	अगर आप Android सेटिंग्स में नोटिफ़िकेशन एक्सेस चालू करते हैं, तो LedgerFlow सिर्फ़ समर्थित भुगतान और बैंक ऐप के नोटिफ़िकेशन इसी फ़ोन पर पढ़ता है:
+If you enable Notification Access in Android Settings, PennyMere checks notifications locally ONLY from supported payment & banking apps:	अगर आप Android सेटिंग्स में नोटिफ़िकेशन एक्सेस चालू करते हैं, तो PennyMere सिर्फ़ समर्थित भुगतान और बैंक ऐप के नोटिफ़िकेशन इसी फ़ोन पर पढ़ता है:
 Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it.	बाकी ऐप (मैसेज, चैट, ईमेल, सोशल) तुरंत अनदेखे होते हैं। नोटिफ़िकेशन का टेक्स्ट इसी फ़ोन पर रहता है, कहीं अपलोड नहीं होता। पिछली पसंद से कैटेगरी सुझाई जा सकती है; आपकी पुष्टि के बिना कुछ दर्ज नहीं होता।
 Share-to-Track and Smart Paste continue working even if Notification Access stays off.	नोटिफ़िकेशन एक्सेस बंद रहने पर भी 'शेयर करके दर्ज करें' और स्मार्ट पेस्ट चलते हैं।
 Open Android Settings	Android सेटिंग्स खोलें
@@ -230,7 +230,7 @@ Installed: v%s (%s)	इंस्टॉल है: v%s (%s)
 Verified HTTPS download + SHA-256 & APK signing key check before install.	इंस्टॉल से पहले सुरक्षित डाउनलोड, SHA-256 और APK हस्ताक्षर की जाँच।
 WHAT'S NEW	नया क्या है
 Checking install permission...	इंस्टॉल अनुमति जाँच रहे हैं...
-Grant 'Install unknown apps' permission in Android Settings to install verified LedgerFlow updates.	LedgerFlow के जाँचे हुए अपडेट इंस्टॉल करने के लिए Android सेटिंग्स में 'अनजान ऐप इंस्टॉल करें' की अनुमति दें।
+Grant 'Install unknown apps' permission in Android Settings to install verified PennyMere updates.	PennyMere के जाँचे हुए अपडेट इंस्टॉल करने के लिए Android सेटिंग्स में 'अनजान ऐप इंस्टॉल करें' की अनुमति दें।
 Open Settings	सेटिंग्स खोलें
 Downloading APK... %s / %s MB	APK डाउनलोड हो रहा है... %s / %s MB
 Downloading APK... %s MB	APK डाउनलोड हो रहा है... %s MB
@@ -243,7 +243,7 @@ Updating...	अपडेट हो रहा है...
 Awaiting OS...	सिस्टम का इंतज़ार...
 Retry	दोबारा कोशिश
 Update Now	अभी अपडेट करें
-Repayment from LedgerFlow	LedgerFlow से वापसी भुगतान
+Repayment from PennyMere	PennyMere से वापसी भुगतान
 Did the payment go through?	क्या भुगतान हो गया?
 Check your payment app. Only then record %s to %s.	अपना पेमेंट ऐप जाँचें। तभी %2$s को %1$s दर्ज करें।
 Yes, record it	हाँ, दर्ज करें
@@ -261,7 +261,7 @@ Your UPI ID	आपकी UPI ID
 UPI payment QR code	UPI भुगतान QR कोड
 Let them scan this, or share it.	उन्हें स्कैन करने दें, या शेयर करें।
 Enter your UPI ID to make the QR code.	QR कोड बनाने के लिए अपनी UPI ID डालें।
-Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with LedgerFlow.	नमस्ते %1$s, हमारे बँटवारे के %2$s बाकी हैं 🙂 UPI ID: %3$s — या QR स्कैन करें। LedgerFlow से भेजा।
+Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with PennyMere.	नमस्ते %1$s, हमारे बँटवारे के %2$s बाकी हैं 🙂 UPI ID: %3$s — या QR स्कैन करें। PennyMere से भेजा।
 Ask to pay	भुगतान माँगें
 No completed payment was found in that text	उस टेक्स्ट में पूरा हुआ भुगतान नहीं मिला
 Money in	पैसे आए
@@ -275,11 +275,11 @@ Give the reminder a name and a date	रिमाइंडर का नाम �
 Marked done	पूरा हुआ
 Done. Next one: %s	हो गया। अगली तारीख: %s
 Reminder deleted	रिमाइंडर हटाया गया
-Android is blocking notifications for LedgerFlow	Android ने LedgerFlow के नोटिफ़िकेशन रोक रखे हैं
+Android is blocking notifications for PennyMere	Android ने PennyMere के नोटिफ़िकेशन रोक रखे हैं
 Saved under %s	%s में सहेजा
 Open this record to review it	इस रिकॉर्ड को खोलकर जाँचें
 Confirmed %d of %d	%2$d में से %1$d पक्के हुए
-Updated to LedgerFlow v%s	LedgerFlow v%s पर अपडेट हुआ
+Updated to PennyMere v%s	PennyMere v%s पर अपडेट हुआ
 Default currency set to %s	मुख्य मुद्रा %s रखी गई
 Name cannot be empty	नाम खाली नहीं हो सकता
 Profile updated	प्रोफ़ाइल अपडेट हुई
@@ -399,7 +399,7 @@ Imported %d entries. Check their categories in Records.	%d प्रविष्
 Nothing was imported	कुछ आयात नहीं हुआ
 Import failed: %s	आयात विफल: %s
 That file could not be read	वह फ़ाइल पढ़ी नहीं जा सकी
-That file is not a LedgerFlow backup	वह LedgerFlow बैकअप फ़ाइल नहीं है
+That file is not a PennyMere backup	वह PennyMere बैकअप फ़ाइल नहीं है
 Unsupported file	असमर्थित फ़ाइल
 Unable to open selected file.	चुनी फ़ाइल नहीं खुल सकी।
 Unable to read selected file (%s)	चुनी फ़ाइल पढ़ी नहीं जा सकी (%s)
@@ -428,7 +428,7 @@ Biometric & PIN lock enabled	बायोमेट्रिक और PIN लॉ
 App Lock disabled	ऐप लॉक बंद
 Offline — will check automatically when online	ऑफ़लाइन — इंटरनेट मिलते ही जाँच होगी
 You are on the latest version (v%s)	आप सबसे नए संस्करण पर हैं (v%s)
-Enable 'Install unknown apps' for LedgerFlow in Android Settings, then tap Retry.	Android सेटिंग्स में LedgerFlow के लिए 'अनजान ऐप इंस्टॉल करें' चालू करें, फिर 'दोबारा कोशिश' दबाएँ।
+Enable 'Install unknown apps' for PennyMere in Android Settings, then tap Retry.	Android सेटिंग्स में PennyMere के लिए 'अनजान ऐप इंस्टॉल करें' चालू करें, फिर 'दोबारा कोशिश' दबाएँ।
 Label (optional)	नाम (वैकल्पिक)
 Cash Wallet	नकद बटुआ
 Cash amount	नकद रकम
@@ -526,9 +526,9 @@ Credit Limit • %s	क्रेडिट सीमा • %s
 Enter the card's total credit limit in %s (or leave blank to clear).	कार्ड की कुल क्रेडिट सीमा %s में डालें (हटाने के लिए खाली छोड़ें)।
 Credit Limit (%s)	क्रेडिट सीमा (%s)
 Save Limit	सीमा सहेजें
-Paste a payment SMS or notification alert (or use Android Share → LedgerFlow directly from any app).	भुगतान SMS या अलर्ट पेस्ट करें (या किसी भी ऐप से सीधे Android Share → LedgerFlow)।
+Paste a payment SMS or notification alert (or use Android Share → PennyMere directly from any app).	भुगतान SMS या अलर्ट पेस्ट करें (या किसी भी ऐप से सीधे Android Share → PennyMere)।
 Payment notification or SMS	भुगतान नोटिफ़िकेशन या SMS
-Open Android Settings > Notification Access > LedgerFlow	Android Settings > Notification Access > LedgerFlow खोलें
+Open Android Settings > Notification Access > PennyMere	Android Settings > Notification Access > PennyMere खोलें
 Merchant / Payee	दुकान / पाने वाला
 Merchant or payee name	दुकान या पाने वाले का नाम
 No accounts available — add an account in the Hub tab.	कोई खाता नहीं — पहले खाता जोड़ें।
@@ -654,7 +654,7 @@ This phone has no folder chooser	इस फ़ोन में फ़ोल्�
 Automatic backup	अपने-आप बैकअप
 Back	वापस
 Keep a copy that updates itself	ऐसी कॉपी जो खुद अपडेट होती रहे
-Choose a folder on this phone. LedgerFlow saves your data there and updates it after every change, so you can bring it back after reinstalling.	फ़ोन में एक फ़ोल्डर चुनें। LedgerFlow वहाँ आपका डेटा सहेजेगा और हर बदलाव के बाद अपडेट करेगा, ताकि दोबारा इंस्टॉल करने पर वापस ला सकें।
+Choose a folder on this phone. PennyMere saves your data there and updates it after every change, so you can bring it back after reinstalling.	फ़ोन में एक फ़ोल्डर चुनें। PennyMere वहाँ आपका डेटा सहेजेगा और हर बदलाव के बाद अपडेट करेगा, ताकि दोबारा इंस्टॉल करने पर वापस ला सकें।
 Set up backup	बैकअप सेट करें
 Backup is on	बैकअप चालू है
 Backup is not working	बैकअप काम नहीं कर रहा
@@ -1000,7 +1000,7 @@ After three quiet days	तीन शांत दिनों के बाद
 Timing	समय
 Quiet hours	शांत घंटे
 Send a test notification	टेस्ट नोटिफ़िकेशन भेजें
-Welcome to LedgerFlow	LedgerFlow में आपका स्वागत है
+Welcome to PennyMere	PennyMere में आपका स्वागत है
 Set up your profile and choose your currency	प्रोफ़ाइल बनाएँ और मुद्रा चुनें
 YOUR PROFILE	आपकी प्रोफ़ाइल
 Full Name	पूरा नाम
@@ -1016,7 +1016,7 @@ Totals, budgets and reports are shown in this currency. Each account can use its
 Everything works offline. Your records stay on this phone unless you sign in to cloud sync.	सब कुछ ऑफ़लाइन चलता है। क्लाउड में साइन इन न करें तो रिकॉर्ड इसी फ़ोन पर रहते हैं।
 Continue with %s	%s के साथ आगे बढ़ें
 Choose Currency to Continue	आगे बढ़ने के लिए मुद्रा चुनें
-Used LedgerFlow before? Restore a backup file	पहले LedgerFlow इस्तेमाल किया है? बैकअप फ़ाइल से वापस लाएँ
+Used PennyMere before? Restore a backup file	पहले PennyMere इस्तेमाल किया है? बैकअप फ़ाइल से वापस लाएँ
 Auto-category rules	ऑटो-कैटेगरी नियम
 Search merchants, notes, labels	दुकान, नोट, लेबल खोजें
 Pending (%s)	बाकी (%s)
@@ -1041,7 +1041,7 @@ Select target category	कैटेगरी चुनें
 Save Rule	नियम सहेजें
 Rule Target Category	नियम की कैटेगरी
 Personal profile	निजी प्रोफ़ाइल
-Open Android Settings > Notification access > LedgerFlow	Android Settings > Notification access > LedgerFlow खोलें
+Open Android Settings > Notification access > PennyMere	Android Settings > Notification access > PennyMere खोलें
 No app found to share the file	फ़ाइल शेयर करने के लिए कोई ऐप नहीं
 Profile and sync	प्रोफ़ाइल और सिंक
 Edit your name	नाम बदलें
@@ -1081,7 +1081,7 @@ Share last automatic backup	आख़िरी स्वचालित बै�
 Saved before a restore or an account switch	वापस लाने या खाता बदलने से पहले सहेजा
 Delete data	डेटा मिटाएँ
 Choose what to remove	क्या हटाना है चुनें
-LedgerFlow %s (%s)	LedgerFlow %s (%s)
+PennyMere %s (%s)	PennyMere %s (%s)
 About	ऐप के बारे में
 Checking…	जाँच रहे हैं…
 Check for updates	अपडेट जाँचें
@@ -1394,7 +1394,7 @@ Confirm your current PIN or screen lock first	पहले अपना मौ�
 Confirm it's you	पुष्टि करें कि यह आप हैं
 Enter your current PIN, or use your screen lock, to change App Lock.	ऐप लॉक बदलने के लिए अपना मौजूदा PIN डालें, या अपने स्क्रीन लॉक का उपयोग करें।
 Current PIN	मौजूदा PIN
-LedgerFlow can't read its saved settings	LedgerFlow अपनी सहेजी हुई सेटिंग्स नहीं पढ़ पा रहा
+PennyMere can't read its saved settings	PennyMere अपनी सहेजी हुई सेटिंग्स नहीं पढ़ पा रहा
 Your records are untouched. The app lock, currency and sign-in details are kept in a file that could not be opened. Try again first; if it keeps failing, you can start with fresh settings.	आपके रिकॉर्ड सुरक्षित हैं। ऐप लॉक, मुद्रा और साइन-इन की जानकारी एक ऐसी फ़ाइल में रखी जाती है जो खुल नहीं सकी। पहले दोबारा कोशिश करें; अगर फिर भी न खुले, तो आप नई सेटिंग्स से शुरू कर सकते हैं।
 Try again	फिर कोशिश करें
 Start with fresh settings	नई सेटिंग्स से शुरू करें
@@ -1402,11 +1402,11 @@ Start with fresh settings?	नई सेटिंग्स से शुरू �
 The app lock, PIN, currency choice and cloud sign-in are reset and you will go through setup again. Your records stay on this phone.	ऐप लॉक, PIN, मुद्रा का चुनाव और क्लाउड साइन-इन रीसेट हो जाएँगे और आपको सेटअप फिर से करना होगा। आपके रिकॉर्ड इसी फ़ोन में रहेंगे।
 Reset settings	सेटिंग्स रीसेट करें
 App updates	ऐप अपडेट
-Tells you when a LedgerFlow update is ready or has finished installing	बताता है कि LedgerFlow का अपडेट तैयार है या इंस्टॉल हो चुका है
-LedgerFlow update ready	LedgerFlow अपडेट तैयार है
+Tells you when a PennyMere update is ready or has finished installing	बताता है कि PennyMere का अपडेट तैयार है या इंस्टॉल हो चुका है
+PennyMere update ready	PennyMere अपडेट तैयार है
 Tap to continue installing the update	अपडेट इंस्टॉल करना जारी रखने के लिए टैप करें
-LedgerFlow updated to v%s	LedgerFlow v%s पर अपडेट हो गया
-Tap to reopen LedgerFlow	LedgerFlow फिर से खोलने के लिए टैप करें
+PennyMere updated to v%s	PennyMere v%s पर अपडेट हो गया
+Tap to reopen PennyMere	PennyMere फिर से खोलने के लिए टैप करें
 Non-payment apps (messages, chat, email, social) are ignored immediately. Notification text stays on this phone and is never uploaded. A category may be suggested from your past choices; nothing is filed until you confirm it, and the Confirm buttons on a notification or on Home confirm it under that suggestion with no spending purpose.	बाकी ऐप (मैसेज, चैट, ईमेल, सोशल) तुरंत अनदेखे होते हैं। नोटिफ़िकेशन का टेक्स्ट इसी फ़ोन पर रहता है, कहीं अपलोड नहीं होता। पिछली पसंद से कैटेगरी सुझाई जा सकती है; आपकी पुष्टि के बिना कुछ दर्ज नहीं होता, और नोटिफ़िकेशन या होम के कन्फ़र्म बटन उसे इसी सुझाव के साथ, बिना खर्च के कारण के, पक्का कर देते हैं।
 Notification Access is on, but nothing is read until you review the privacy notice and turn on detection here.	नोटिफ़िकेशन एक्सेस चालू है, लेकिन जब तक आप प्राइवेसी सूचना देखकर यहाँ पहचान चालू नहीं करते, कुछ पढ़ा नहीं जाएगा।
 Detects supported payment & bank notifications on this phone into Pending Review. Nothing is filed until you confirm it; the one-tap Confirm buttons use the suggested category and leave the spending purpose empty.	समर्थित भुगतान और बैंक नोटिफ़िकेशन इसी फ़ोन पर पहचानकर 'जाँच बाकी' में रखता है। आपकी पुष्टि के बिना कुछ दर्ज नहीं होता; एक-टैप कन्फ़र्म बटन सुझाई गई कैटेगरी इस्तेमाल करते हैं और खर्च का कारण खाली छोड़ते हैं।
@@ -1440,7 +1440,7 @@ Converted from %s	%s से बदला गया
 Couldn't read the clipboard. Tap Smart Paste again.	क्लिपबोर्ड नहीं पढ़ सका। स्मार्ट पेस्ट फिर दबाएँ।
 Couldn't save. Please try again.	सहेज नहीं सका। कृपया फिर कोशिश करें।
 Create Shopping List	खरीदारी सूची बनाएँ
-Create an account in LedgerFlow first	पहले LedgerFlow में एक खाता बनाएँ
+Create an account in PennyMere first	पहले PennyMere में एक खाता बनाएँ
 Creates list: %s	सूची बनेगी: %s
 Didn't catch that — tap Mic to retry	सुन नहीं पाया — दोबारा माइक दबाएँ
 Didn't catch that. Tap Mic to retry or type below.	सुन नहीं पाया। माइक फिर दबाएँ या नीचे लिखें।
@@ -1708,7 +1708,7 @@ Missing release version name	रिलीज़ के संस्करण क
 Update download URL must use HTTPS	अपडेट डाउनलोड URL HTTPS होना चाहिए
 Release manifest missing valid SHA-256 checksum	रिलीज़ जानकारी में मान्य SHA-256 चेकसम नहीं है
 Manifest signing certificate digest is malformed	जानकारी के हस्ताक्षर प्रमाणपत्र का डाइजेस्ट गलत है
-This update was not signed with LedgerFlow's official release key, so it was not used.	यह अपडेट LedgerFlow की आधिकारिक रिलीज़ कुंजी से हस्ताक्षरित नहीं था, इसलिए इस्तेमाल नहीं हुआ।
+This update was not signed with PennyMere's official release key, so it was not used.	यह अपडेट PennyMere की आधिकारिक रिलीज़ कुंजी से हस्ताक्षरित नहीं था, इसलिए इस्तेमाल नहीं हुआ।
 Downloaded APK carries no readable signing certificate	डाउनलोड किए APK में पढ़ने लायक हस्ताक्षर प्रमाणपत्र नहीं है
 APK signature does not match installed app signing key	APK का हस्ताक्षर इंस्टॉल किए ऐप की कुंजी से मेल नहीं खाता
 APK signature does not match manifest certificate digest	APK का हस्ताक्षर जानकारी के प्रमाणपत्र डाइजेस्ट से मेल नहीं खाता

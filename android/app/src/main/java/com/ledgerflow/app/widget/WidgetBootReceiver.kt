@@ -10,7 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Ensures all pinned LedgerFlow widgets re-bind after device reboot or APK upgrade.
+ * Ensures all pinned PennyMere widgets re-bind after device reboot or APK upgrade.
  */
 class WidgetBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {

@@ -566,7 +566,7 @@ class MainActivity : FragmentActivity() {
         } else {
             val detail = lastError?.let { " (${it.javaClass.simpleName})" }.orEmpty()
             vm.onInstallPermissionLaunchFailed(
-                tr("Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > LedgerFlow > Install unknown apps, then tap Retry.", detail)
+                tr("Could not open Android 'Install unknown apps' Settings automatically%s. Open Settings > Apps > PennyMere > Install unknown apps, then tap Retry.", detail)
             )
         }
     }
@@ -1055,7 +1055,7 @@ private fun LedgerFlowMainShell(
                     Text(tr("Smart Paste Payment Alert"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = tr("Paste an SMS or notification alert (or use Android Share → LedgerFlow directly)."),
+                        text = tr("Paste an SMS or notification alert (or use Android Share → PennyMere directly)."),
                         fontSize = 12.sp,
                         color = MutedSlate,
                     )

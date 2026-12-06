@@ -15,7 +15,7 @@ data/sync/LedgerSyncRepository.kt|Nothing imported: the file names ${unknownName
 data/sync/LedgerSyncRepository.kt|Selected file is empty.
 data/sync/LedgerSyncRepository.kt|This backup has ${backup.transactions.size} transactions acr
 data/sync/LedgerSyncRepository.kt|here, such as \"${unknownNames.first()}\". Add those account
-notify/Notifier.kt|LedgerFlow
+notify/Notifier.kt|PennyMere
 ui/components/Charts.kt|${inspected.label}: ${countOf(inspected.txCount, 
 ui/screens/analytics/CashFlowSection.kt|, abs(deltaPct))}%
 ui/screens/analytics/CashFlowSection.kt|} ${String.format(Locale.US, 

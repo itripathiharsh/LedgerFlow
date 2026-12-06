@@ -92,7 +92,7 @@ private data class ShoppingSection(
 )
 
 /**
- * Central asynchronous coordinator keeping all 4 LedgerFlow Home Screen Widgets
+ * Central asynchronous coordinator keeping all 4 PennyMere Home Screen Widgets
  * synchronized with Room state, active theme, Mask Balances privacy, and lock-screen rules.
  */
 object LedgerWidgetCoordinator {

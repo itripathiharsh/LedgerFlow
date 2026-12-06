@@ -74,7 +74,7 @@ object Notifier {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(UPDATES_CHANNEL_ID, tr("App updates"), NotificationManager.IMPORTANCE_HIGH).apply {
-                description = tr("Tells you when a LedgerFlow update is ready or has finished installing")
+                description = tr("Tells you when a PennyMere update is ready or has finished installing")
             },
         )
     }
@@ -113,7 +113,7 @@ object Notifier {
         // A locked screen shows only that there is something to see.
         val hidden = NotificationCompat.Builder(context, channelId(channel))
             .setSmallIcon(R.drawable.ic_stat_ledger)
-            .setContentTitle("LedgerFlow")
+            .setContentTitle("PennyMere")
             .setContentText(tr("You have a money reminder"))
             .build()
         return NotificationCompat.Builder(context, channelId(channel))

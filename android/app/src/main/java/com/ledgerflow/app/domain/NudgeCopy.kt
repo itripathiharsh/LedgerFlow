@@ -131,7 +131,7 @@ object NudgeCopy {
         ),
         Moment.COMEBACK to listOf(
             t("Paisa kahan gaya? 🔍", "{days} din se app nahi khola. Do minute mein hisaab sorted."),
-            t("LedgerFlow ko yaad kiya? 💚", "{days} din ho gaye. Aaj ka kharcha likh lo, bas ek minute."),
+            t("PennyMere ko yaad kiya? 💚", "{days} din ho gaye. Aaj ka kharcha likh lo, bas ek minute."),
         ),
         Moment.BACKUP_FAILED to listOf(
             t("Backup atak gaya 🧯", "Folder tak pahunch nahi paaye. Settings mein ek nazar maar lo."),
@@ -217,7 +217,7 @@ object NudgeCopy {
         ),
         Moment.COMEBACK to listOf(
             t("Your money misses you 💚", "It has been {days} days. Two minutes to catch up on spending."),
-            t("Quick check-in? 👋", "You have not opened LedgerFlow in {days} days. Anything to log?"),
+            t("Quick check-in? 👋", "You have not opened PennyMere in {days} days. Anything to log?"),
         ),
         Moment.BACKUP_FAILED to listOf(
             t("Backup got stuck 🧯", "The folder could not be reached. Have a look in Settings."),
@@ -283,12 +283,12 @@ object NudgeCopy {
         Moment.BUDGET_OVER to t("{category} budget exceeded", "Over by {amount}"),
         Moment.CAPTURED to t("Payment of {amount}", "{name}. Suggested: {category}"),
         Moment.CAPTURED_ASK to t("Payment of {amount}", "{name}. Choose a category"),
-        Moment.PENDING_PILE to t("{count} payments to review", "Open LedgerFlow to confirm them"),
+        Moment.PENDING_PILE to t("{count} payments to review", "Open PennyMere to confirm them"),
         Moment.WEEK_LESS to t("Weekly summary", "Spent {amount}, {percent}% less than last week"),
         Moment.WEEK_MORE to t("Weekly summary", "Spent {amount}, {percent}% more. Top: {category}"),
         Moment.WEEK_SAME to t("Weekly summary", "Spent {amount}. Top: {category}"),
         Moment.IDLE to t("No entries for {days} days", "Record recent spending"),
-        Moment.COMEBACK to t("Time to check in", "You have not opened LedgerFlow for {days} days"),
+        Moment.COMEBACK to t("Time to check in", "You have not opened PennyMere for {days} days"),
         Moment.BACKUP_FAILED to t("Automatic backup failed", "Check the backup folder in Settings"),
         Moment.TEST to t("Test notification", "Notifications are working"),
     )
@@ -316,7 +316,7 @@ object NudgeCopy {
         Moment.WEEK_MORE to t("साप्ताहिक सारांश", "{amount} ख़र्च, {percent}% ज़्यादा। शीर्ष: {category}"),
         Moment.WEEK_SAME to t("साप्ताहिक सारांश", "{amount} ख़र्च। शीर्ष: {category}"),
         Moment.IDLE to t("{days} दिन से कोई एंट्री नहीं", "हाल का ख़र्च दर्ज करें"),
-        Moment.COMEBACK to t("एक नज़र डाल लीजिए", "{days} दिन से LedgerFlow नहीं खोला"),
+        Moment.COMEBACK to t("एक नज़र डाल लीजिए", "{days} दिन से PennyMere नहीं खोला"),
         Moment.BACKUP_FAILED to t("स्वचालित बैकअप विफल", "सेटिंग्स में बैकअप फ़ोल्डर जाँचें"),
         Moment.TEST to t("परीक्षण सूचना", "सूचनाएँ चालू हैं"),
     )

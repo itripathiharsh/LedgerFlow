@@ -103,7 +103,7 @@ fun NotificationAccessPrivacyDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = tr("If you enable Notification Access in Android Settings, LedgerFlow checks notifications locally ONLY from supported payment & banking apps:"),
+                    text = tr("If you enable Notification Access in Android Settings, PennyMere checks notifications locally ONLY from supported payment & banking apps:"),
                     fontSize = 13.sp,
                     color = SlateInk,
                 )

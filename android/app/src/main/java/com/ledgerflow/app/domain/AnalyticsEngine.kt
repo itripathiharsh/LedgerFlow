@@ -1570,7 +1570,7 @@ object ReportExporter {
 
     fun buildCashFlowReportCsv(bundle: AnalyticsBundle, currency: String): String {
         val sb = StringBuilder()
-        sb.append("Report,LedgerFlow Cash Flow Statement\n")
+        sb.append("Report,PennyMere Cash Flow Statement\n")
         sb.append("Period,${csvCell(bundle.range.label)}\n")
         sb.append("Currency,$currency\n")
         sb.append("Total Inflow,${fmtDecimal(bundle.periodInflowMinor, currency)}\n")
@@ -1599,7 +1599,7 @@ object ReportExporter {
         val accMap = accounts.associateBy { it.id }
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val sb = StringBuilder()
-        sb.append("Report,LedgerFlow Income & Expense Statement\n")
+        sb.append("Report,PennyMere Income & Expense Statement\n")
         sb.append("Period,${csvCell(bundle.range.label)}\n")
         sb.append("Currency,$currency\n")
         sb.append("Income Total,${fmtDecimal(bundle.periodInflowMinor, currency)}\n")
@@ -1635,7 +1635,7 @@ object ReportExporter {
         asOfEpochMs: Long = System.currentTimeMillis(),
     ): String {
         val sb = StringBuilder()
-        sb.append("Report,LedgerFlow Financial Assets & Net Worth Statement\n")
+        sb.append("Report,PennyMere Financial Assets & Net Worth Statement\n")
         sb.append("As of,").append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(asOfEpochMs))).append('\n')
         sb.append("Period,").append(csvCell(bundle.range.label)).append('\n')
         sb.append("Currency,$currency\n")

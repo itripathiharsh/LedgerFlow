@@ -114,7 +114,7 @@ fun BackupScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 Text(tr("Keep a copy that updates itself"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SlateInk)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    tr("Choose a folder on this phone. LedgerFlow saves your data there and updates it after every change, so you can bring it back after reinstalling."),
+                    tr("Choose a folder on this phone. PennyMere saves your data there and updates it after every change, so you can bring it back after reinstalling."),
                     fontSize = 13.sp,
                     color = MutedSlate,
                 )

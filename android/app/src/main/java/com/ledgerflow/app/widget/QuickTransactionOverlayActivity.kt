@@ -107,7 +107,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Floating transparent overlay activity launched from LedgerFlow widgets for
+ * Floating transparent overlay activity launched from PennyMere widgets for
  * instant Expense/Income logging, optional Voice Expense parsing, and full hierarchical category selection.
  */
 class QuickTransactionOverlayActivity : FragmentActivity() {
@@ -493,7 +493,7 @@ private fun QuickTransactionOverlayCard(
                 }
             }
         } else if (!isLoadingData && selectedAccount == null) {
-            errorMsg = tr("Create an account in LedgerFlow first")
+            errorMsg = tr("Create an account in PennyMere first")
         }
     }
 

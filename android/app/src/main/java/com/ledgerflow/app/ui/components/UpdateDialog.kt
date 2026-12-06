@@ -205,7 +205,7 @@ fun AppUpdateDialog(
                                 border = BorderStroke(1.dp, BorderSubtle),
                             ) {
                                 Text(
-                                    text = tr("Grant 'Install unknown apps' permission in Android Settings to install verified LedgerFlow updates."),
+                                    text = tr("Grant 'Install unknown apps' permission in Android Settings to install verified PennyMere updates."),
                                     fontSize = 12.sp,
                                     color = SlateInk,
                                     modifier = Modifier.padding(10.dp),

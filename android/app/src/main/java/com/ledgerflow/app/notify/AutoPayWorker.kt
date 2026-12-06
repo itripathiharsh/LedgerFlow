@@ -11,7 +11,7 @@ import com.ledgerflow.app.work.SyncWorker
 import java.util.concurrent.TimeUnit
 
 /**
- * Records auto-pay bills that have come due even when LedgerFlow stays closed (audit P2). It does not
+ * Records auto-pay bills that have come due even when PennyMere stays closed (audit P2). It does not
  * depend on reminders or notification permission. Posting is idempotent per occurrence, so it may overlap
  * the start-up and resume passes safely.
  */

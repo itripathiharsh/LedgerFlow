@@ -79,7 +79,7 @@ object StoryImage {
             top += it.layout.height + it.gap
         }
         val footer = listOf(
-            block("LedgerFlow", 56f, bold = true, gap = 12f, maxLines = 1),
+            block("PennyMere", 56f, bold = true, gap = 12f, maxLines = 1),
             block(tr("What will your money do next?"), 40f, alpha = 200, maxLines = 2),
         )
         top = FOOTER_TOP

@@ -375,7 +375,7 @@
     note.dataset.moment = moment;
     rotation[moment] = rotation[moment] === undefined ? 0 : rotation[moment] + 1;
     note.dataset.variant = rotation[moment];
-    note.innerHTML = '<header><i>L</i>LedgerFlow<time>now</time></header><b></b><p></p>';
+    note.innerHTML = '<header><i>L</i>PennyMere<time>now</time></header><b></b><p></p>';
     if (moment === 'caught') {
       var actions = document.createElement('div');
       actions.className = 'actions';
@@ -594,7 +594,7 @@
     pie.innerHTML = body;
     if (spin) { pie.classList.remove('spin'); void pie.getBoundingClientRect(); pie.classList.add('spin'); }
     var owes = shares[people.indexOf(asked)];
-    shareText.textContent = 'Hi ' + asked + ', ' + rupees(owes / 100, true) + ' is pending from our split 🙂 UPI ID: yourname@bank — or scan the QR. Sent with LedgerFlow.';
+    shareText.textContent = 'Hi ' + asked + ', ' + rupees(owes / 100, true) + ' is pending from our split 🙂 UPI ID: yourname@bank — or scan the QR. Sent with PennyMere.';
   }
   bill.addEventListener('input', function () { split(false); });
   me.addEventListener('change', function () { split(true); });

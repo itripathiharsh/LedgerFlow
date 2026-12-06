@@ -1,4 +1,4 @@
-# LedgerFlow engineering guide: the guards
+# PennyMere engineering guide: the guards
 
 The 2026-12 audit found 351 problems. Most came from a few repeating patterns (see `audit/AUDIT.md`, "Cross-cutting
 themes"). Fixing them once is not enough, so each pattern now has an automated guard that fails the build when someone

@@ -154,7 +154,7 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 ActionRow(
                     icon = Icons.Outlined.NotificationsActive,
                     title = tr("Allow in Android settings"),
-                    subtitle = tr("Android is blocking notifications for LedgerFlow"),
+                    subtitle = tr("Android is blocking notifications for PennyMere"),
                     onClick = {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

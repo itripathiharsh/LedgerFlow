@@ -79,7 +79,7 @@ fun PayWithUpiDialog(
     }
     var returned by rememberSaveable(debt.id) { mutableStateOf(false) }
     val minor = MoneyFormatter.parseDecimalToMinor(amount, "INR") ?: 0L
-    val note = tr("Repayment from LedgerFlow")
+    val note = tr("Repayment from PennyMere")
     val link = UpiLink.build(upiId, debt.personName, minor, note)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         returned = true
@@ -245,7 +245,7 @@ fun AskToPayDialog(
                 onClick = {
                     onSaveMyUpiId(upiId)
                     val message = tr(
-                        "Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with LedgerFlow.",
+                        "Hi %s, %s is pending from our split 🙂 UPI ID: %s — or scan the QR. Sent with PennyMere.",
                         debt.personName, amount, upiId,
                     )
                     if (!shareRequest(context, message, code!!)) {

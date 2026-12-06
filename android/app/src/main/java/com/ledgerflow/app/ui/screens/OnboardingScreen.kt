@@ -138,7 +138,7 @@ fun OnboardingScreen(
             }
             Column {
                 Text(
-                    text = tr("Welcome to LedgerFlow"),
+                    text = tr("Welcome to PennyMere"),
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = SlateInk,
@@ -305,7 +305,7 @@ fun OnboardingScreen(
             onClick = { runCatching { pickBackup.launch(arrayOf("*/*")) } },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(tr("Used LedgerFlow before? Restore a backup file"), fontSize = 13.sp, color = EmeraldDark)
+            Text(tr("Used PennyMere before? Restore a backup file"), fontSize = 13.sp, color = EmeraldDark)
         }
     }
 }

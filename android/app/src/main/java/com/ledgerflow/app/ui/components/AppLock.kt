@@ -77,7 +77,7 @@ fun promptDeviceUnlock(activity: FragmentActivity, onUnlocked: () -> Unit): Bool
     )
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle(tr("Unlock LedgerFlow"))
+            .setTitle(tr("Unlock PennyMere"))
             .setSubtitle(tr("Confirm it's you to see your money"))
             .setAllowedAuthenticators(AUTHENTICATORS)
             .build()
@@ -115,7 +115,7 @@ fun promptFingerprint(activity: FragmentActivity, onUnlocked: () -> Unit, onProb
     )
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle(tr("Unlock LedgerFlow"))
+            .setTitle(tr("Unlock PennyMere"))
             .setSubtitle(tr("Touch the fingerprint sensor, or use your PIN"))
             .setNegativeButtonText(tr("Use PIN"))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
@@ -188,7 +188,7 @@ fun AppLockScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(44.dp))
-            Text(tr("LedgerFlow is locked"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
+            Text(tr("PennyMere is locked"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SlateInk)
             Text(
                 tr("Enter your PIN, or use your fingerprint or screen lock"),
                 fontSize = 13.sp,
@@ -252,7 +252,7 @@ fun AppLockScreen(
             title = { Text(tr("Erase this app's data?"), color = SlateInk) },
             text = {
                 Text(
-                    tr("A forgotten PIN cannot be recovered. Erasing removes everything LedgerFlow stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not."),
+                    tr("A forgotten PIN cannot be recovered. Erasing removes everything PennyMere stores on this phone and closes the app. Anything synced to your cloud account returns when you sign in again; debts, goals and shopping lists do not."),
                     color = MutedSlate,
                     fontSize = 13.sp,
                 )
@@ -363,7 +363,7 @@ fun VaultRecoveryScreen(onRetry: () -> Unit, onReset: () -> Unit) {
         ) {
             Icon(Icons.Outlined.Lock, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(44.dp))
             Text(
-                tr("LedgerFlow can't read its saved settings"),
+                tr("PennyMere can't read its saved settings"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = SlateInk,

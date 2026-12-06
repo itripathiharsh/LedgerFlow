@@ -518,7 +518,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendTestNotification() {
         if (!Notifier.test(app, _vaultState.value)) {
-            _statusMessage.value = tr("Android is blocking notifications for LedgerFlow")
+            _statusMessage.value = tr("Android is blocking notifications for PennyMere")
         }
     }
 
@@ -569,7 +569,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         val currentVault = _vaultState.value
         currentVault.justUpdatedVersionName?.let { newVersion ->
-            _statusMessage.value = tr("Updated to LedgerFlow v%s", newVersion)
+            _statusMessage.value = tr("Updated to PennyMere v%s", newVersion)
             _vaultState.value = vault.update { it.copy(justUpdatedVersionName = null) }
         }
 
@@ -2767,7 +2767,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             openBackup(bytes, emptyList()) { plain ->
                 val backup = repo.readBackup(plain)
                 if (backup == null) {
-                    _statusMessage.value = tr("That file is not a LedgerFlow backup")
+                    _statusMessage.value = tr("That file is not a PennyMere backup")
                     return@openBackup
                 }
                 val currency = backup.baseCurrency.ifBlank { "INR" }
@@ -3537,7 +3537,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             _vaultState.value = vault.update { it.copy(pendingInstallResumeVersionCode = 0L) }
             _updateInstallState.value = UpdateInstallProgress.Failed(
-                tr("Enable 'Install unknown apps' for LedgerFlow in Android Settings, then tap Retry.")
+                tr("Enable 'Install unknown apps' for PennyMere in Android Settings, then tap Retry.")
             )
         }
     }

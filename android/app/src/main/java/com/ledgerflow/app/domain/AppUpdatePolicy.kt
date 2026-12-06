@@ -111,7 +111,7 @@ object AppUpdatePolicy {
         // say so now, rather than after the whole APK has been downloaded.
         if (trusted.isEmpty() && isValidSha256Hex(normalizeHex(pinnedExpectedCertHex))) {
             return EligibilityResult.Rejected(
-                "This copy of LedgerFlow is not signed with the official release key, so it cannot update itself."
+                "This copy of PennyMere is not signed with the official release key, so it cannot update itself."
             )
         }
         val normalizedManifestCert = normalizeHex(manifest.signingCertSha256)
@@ -120,7 +120,7 @@ object AppUpdatePolicy {
                 return EligibilityResult.Rejected(tr("Manifest signing certificate digest is malformed"))
             }
             if (trusted.isNotEmpty() && normalizedManifestCert !in trusted) {
-                return EligibilityResult.Rejected(tr("This update was not signed with LedgerFlow's official release key, so it was not used."))
+                return EligibilityResult.Rejected(tr("This update was not signed with PennyMere's official release key, so it was not used."))
             }
         }
         if (!ignoreDismissed && !isRequired(manifest, installedVersionCode) && manifest.versionCode <= dismissedVersionCode) {
@@ -186,7 +186,7 @@ object AppUpdatePolicy {
         if (trustedInstalled.isEmpty()) {
             return ArchiveTrustResult.Rejected(
                 if (isValidSha256Hex(normalizeHex(pinnedExpectedCertHex))) {
-                    "This copy of LedgerFlow is not signed with the official release key, so it cannot update itself."
+                    "This copy of PennyMere is not signed with the official release key, so it cannot update itself."
                 } else {
                     "Unable to read installed app signing certificate"
                 }

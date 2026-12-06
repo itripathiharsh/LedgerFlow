@@ -255,7 +255,7 @@ fun SettingsScreen(
 
     fun openNotificationSettings() {
         context.open(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
-            vm.showMessage(tr("Open Android Settings > Notification access > LedgerFlow"))
+            vm.showMessage(tr("Open Android Settings > Notification access > PennyMere"))
         }
     }
 
@@ -554,7 +554,7 @@ fun SettingsScreen(
         }
 
         item {
-            val version = tr("LedgerFlow %s (%s)", vm.installedVersionName(), vm.installedVersionCode())
+            val version = tr("PennyMere %s (%s)", vm.installedVersionName(), vm.installedVersionCode())
             if (AppUpdateManager.selfUpdateAllowed) {
                 SettingsGroup(tr("About")) {
                     ActionRow(
@@ -1236,7 +1236,7 @@ fun SettingsScreen(
                         }
                     )
                 }.onFailure {
-                    vm.showMessage(tr("Open Android Settings > Notification Access > LedgerFlow"))
+                    vm.showMessage(tr("Open Android Settings > Notification Access > PennyMere"))
                 }
             },
         )
