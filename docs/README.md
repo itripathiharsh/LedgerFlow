@@ -18,7 +18,7 @@ python -m http.server 5178 --directory docs
 
 Downloads never leave the site: every button points to `download/PennyMere.apk`, the signed APK
 served from this folder. When releasing a new app version, copy the signed APK over that file
-and update the version and size text (`v2.3.0 · 7.7 MB`) in `index.html`.
+and update the version and size text (`v2.4.0 · 7.7 MB`) in `index.html`.
 `assets/qr-download.svg` is no longer used (it opened GitHub) and can be deleted.
 
 Motion runs for everyone, including when the system asks for reduced motion (Windows "Animation effects" off). The phones are built in CSS 3D by `js/site.js`: layered metal edges, glass, buttons and a back with the camera and logo.
