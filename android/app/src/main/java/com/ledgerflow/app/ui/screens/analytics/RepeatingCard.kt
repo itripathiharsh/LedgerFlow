@@ -23,7 +23,7 @@ import java.util.Date
 
 /** Charges that come back on their own, with what they cost each month and when the next one is due. */
 @Composable
-fun RepeatingCard(repeats: List<RepeatingCharge>, money: Money) {
+fun RepeatingCard(repeats: List<RepeatingCharge>, money: Money, onRemind: (RepeatingCharge) -> Unit) {
     val monthly = repeats.sumOf { FxConverter.convertMinor(it.monthlyMinor, it.currency, money.currency) }
     ChartCard(
         title = tr("Repeating charges"),
@@ -45,6 +45,10 @@ fun RepeatingCard(repeats: List<RepeatingCharge>, money: Money) {
                     )
                 }
                 Text(money.of(FxConverter.convertMinor(charge.amountMinor, charge.currency, money.currency)), fontSize = 14.sp, color = SlateInk)
+            }
+            // Reminders only come weekly, monthly or yearly, so a 3-monthly charge is not offered one.
+            if (!charge.scheduled && charge.cadence != RepeatCadence.QUARTERLY) {
+                androidx.compose.material3.TextButton(onClick = { onRemind(charge) }) { Text(tr("Remind me before it"), fontSize = 12.sp) }
             }
         }
     }

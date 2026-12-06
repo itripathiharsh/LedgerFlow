@@ -228,7 +228,13 @@ fun AnalyticsScreen(
                 AnalyticsTab.CASH_FLOW -> cashFlowSection(bundle, money)
                 AnalyticsTab.SPENDING -> spendingSection(
                     bundle,
-                    SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances, view.repeats),
+                    SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances, view.repeats) { charge ->
+                        vm.addPlannedPayment(
+                            title = charge.payee.replaceFirstChar { it.uppercase() }, amountMinor = charge.amountMinor,
+                            currency = charge.currency, accountId = null, categoryId = null, cadence = charge.cadence.name,
+                            nextDueAtEpochMs = charge.nextAtEpochMs,
+                        )
+                    },
                     money,
                 )
                 AnalyticsTab.DEBT -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })

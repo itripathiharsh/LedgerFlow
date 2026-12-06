@@ -55,6 +55,7 @@ class SpendingData(
     val rolling: AnalyticsCalculator.RollingHeatmapData,
     val masked: Boolean,
     val repeats: List<com.ledgerflow.app.domain.RepeatingCharge> = emptyList(),
+    val onRemind: (com.ledgerflow.app.domain.RepeatingCharge) -> Unit = {},
 )
 
 /** What the money was spent on, when, and with whom. */
@@ -131,7 +132,7 @@ fun LazyListScope.spendingSection(bundle: AnalyticsBundle, data: SpendingData, m
     }
 
     if (data.repeats.isNotEmpty()) {
-        item(key = "spend_repeats") { RepeatingCard(data.repeats, money) }
+        item(key = "spend_repeats") { RepeatingCard(data.repeats, money, data.onRemind) }
     }
 
     val merchants = bundle.spendingNature.topMerchants
