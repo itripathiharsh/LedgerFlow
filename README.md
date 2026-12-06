@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://pennymere.pages.dev"><b>Website</b></a> ·
-  <a href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk"><b>Download the APK</b></a> ·
+  <a href="https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk"><b>Download the APK</b></a> ·
   <a href="#help-and-feedback"><b>Help &amp; feedback</b></a>
 </p>
 
@@ -58,7 +58,7 @@ Most money apps want your bank login or your SMS. PennyMere needs neither. It ke
 
 PennyMere is free, with no account to create. It needs Android 8.0 or newer.
 
-**[Download PennyMere v2.2.0](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk)** (`v2.2.0`), also on the [website](https://pennymere.pages.dev).
+**[Download PennyMere](https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk)** (`v2.3.0`), also on the [website](https://pennymere.pages.dev).
 
 1. Open the link on your Android phone and download the APK.
 2. Allow installing apps from your browser when Android asks.
@@ -71,17 +71,17 @@ Already using LedgerFlow? PennyMere is the same app with a new name. Update from
 
 | | |
 | --- | --- |
-| Version | `2.2.0` (`versionCode: 23`) |
-| APK File Size | `7,347,006` bytes (~`7.01 MiB`) |
-| APK SHA-256 | `f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76` |
+| Version | `2.3.0` (`versionCode: 24`) |
+| APK File Size | `7,691,518` bytes (~`7.34 MiB`) |
+| APK SHA-256 | `b19ab4a7359c90ed4170954f630a92d9c83679265a342552005a6b8a550564d0` |
 | Signing certificate SHA-256 | `40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0` |
 | App ID | `com.ledgerflow.app` |
 
 Every in-app update is checked against this signing certificate and the file's SHA-256 before it installs. To check a download yourself:
 
 ```bash
-sha256sum PennyMere-v2.2.0.apk
-# Expected: f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76
+sha256sum PennyMere-v2.3.0.apk
+# Expected: b19ab4a7359c90ed4170954f630a92d9c83679265a342552005a6b8a550564d0
 ```
 
 All versions: [Releases](https://github.com/itripathiharsh/LedgerFlow/releases).

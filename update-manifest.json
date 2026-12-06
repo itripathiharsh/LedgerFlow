@@ -1,22 +1,22 @@
 {
-  "versionCode": 23,
-  "versionName": "2.2.0",
+  "versionCode": 24,
+  "versionName": "2.3.0",
   "minSupportedVersionCode": 1,
-  "releasedAt": "2026-11-29T08:20:12+05:30",
-  "apkUrl": "https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.2.0/LedgerFlow-v2.2.0.apk",
-  "apkSizeBytes": 7347006,
-  "sha256": "f474c6301e2f9451162802f1140ef8b08254061891e34b68a40d3640eaf13d76",
+  "releasedAt": "2026-12-06T18:36:57+05:30",
+  "apkUrl": "https://github.com/itripathiharsh/LedgerFlow/releases/download/v2.3.0/PennyMere-v2.3.0.apk",
+  "apkSizeBytes": 7691518,
+  "sha256": "b19ab4a7359c90ed4170954f630a92d9c83679265a342552005a6b8a550564d0",
   "signingCertSha256": "40413065bb787030d0bdc97f3afda5c9e3017b2adb5ec07fc502e376defb02a0",
   "releaseNotes": [
-    "Reminders with a sense of humour: save last dates for card bills, EMIs, premiums and tax, and get budget and weekly alerts in Hinglish, Hindi or English, or plain. Turn them on in Settings.",
-    "Category suggestions learned from your own records, with one tap to confirm a payment.",
-    "Forecast stories on Home show where your money is heading, and can be shared with amounts hidden.",
-    "Split a bill with friends, and pay or ask for money through your UPI app or a QR code.",
-    "Import bank statement PDFs, including password-protected ones. Check the preview before saving.",
-    "Automatic backup to a folder you choose, with older copies and an optional password.",
-    "Hindi is now available in Settings. Widgets and some messages are still in English.",
-    "Money fixes: debt and goal totals follow their records, amounts typed with a comma are read correctly, and auto-pay asks before recording several missed months.",
-    "Backup, import and chart fixes: removed accounts are kept in backups, imports add the accounts they name, and monthly figures use whole months."
+    "LedgerFlow is now PennyMere, with a new name and icon. Your records, settings and backups stay exactly as they were.",
+    "A new Home you can arrange yourself: pick the charts and cards you want, swipe through your accounts, and drag to reorder them.",
+    "Pending review: payments the app detects, and entries you type, wait in one place for a quick tap to confirm, edit or reject.",
+    "Repeating charges like subscriptions and SIPs are found for you, with an offer to remind you before the next one.",
+    "Spending challenges, and an Overview tab in Analytics with a pie chart you can tap.",
+    "Unlock with your fingerprint.",
+    "One resizable home-screen widget replaces the old tile and quick bar, and the shopping list widget has a fresh look.",
+    "Help & feedback in Settings: report a bug, suggest a feature or ask a question by email.",
+    "Many fixes across accounts, budgets, debts, imports, backups, reminders and sync, so totals, transfers and percentages always add up."
   ],
   "mandatory": false
 }
