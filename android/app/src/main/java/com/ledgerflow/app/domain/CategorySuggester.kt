@@ -123,7 +123,15 @@ class CategorySuggester(
 
         /** Payees whose purpose is plain from the name, used only until the user's own history speaks. */
         private val knownNames: List<Pair<String, List<String>>> by lazy {
-            names("swiggy", "zomato", "eatsure", ids = listOf(SeedData.SUB_FOOD_DELIVERY, SeedData.CAT_DINING)) +
+            names("chai", "chaay", "nashta", "samosa", "maggi", "thali", "biryani", "lassi", "juice", "tiffin", "lunch", "dinner",
+                ids = listOf(SeedData.SUB_RESTAURANTS, SeedData.CAT_DINING)) +
+                names("sabzi", "sabji", "doodh", "milk", "fruits", "atta", "dal", "ration", "anaj", "vegetables",
+                    ids = listOf(SeedData.CAT_GROCERIES)) +
+                names("auto", "rickshaw", "taxi", "cab", "bus", "local", "ticket", ids = listOf(SeedData.SUB_CAB_AUTO, SeedData.CAT_TRANSPORT)) +
+                names("bijli", "light bill", "wifi", "recharge", "gas", ids = listOf(SeedData.CAT_BILLS)) +
+                names("dawai", "dawa", "davai", "medicine", "tablet", ids = listOf(SeedData.SUB_PHARMACY, SeedData.CAT_HEALTH)) +
+                names("kapde", "kapda", "shoes", "jutte", ids = listOf(SeedData.SUB_CLOTHING, SeedData.CAT_SHOPPING)) +
+                names("swiggy", "zomato", "eatsure", ids = listOf(SeedData.SUB_FOOD_DELIVERY, SeedData.CAT_DINING)) +
                 names("starbucks", "chaayos", "cafe", "coffee", ids = listOf(SeedData.SUB_COFFEE, SeedData.CAT_DINING)) +
                 names("restaurant", "dhaba", "pizza", "burger", "kitchen", ids = listOf(SeedData.CAT_DINING)) +
                 names("bigbasket", "blinkit", "zepto", "instamart", "dmart", "grocery", "kirana", "supermarket",

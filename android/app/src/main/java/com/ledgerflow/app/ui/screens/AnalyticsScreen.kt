@@ -223,12 +223,12 @@ fun AnalyticsScreen(
                 }
             }
             when (section) {
-                AnalyticsTab.OVERVIEW -> overviewSection(bundle, money, onOpen = { section = it })
+                AnalyticsTab.OVERVIEW -> overviewSection(bundle, money, transactions, nowMs, onOpen = { section = it })
                 AnalyticsTab.BALANCE -> balanceSection(bundle, money)
                 AnalyticsTab.CASH_FLOW -> cashFlowSection(bundle, money)
                 AnalyticsTab.SPENDING -> spendingSection(
                     bundle,
-                    SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances),
+                    SpendingData(transactions, allCategories, view.monthlyHeatmap, view.rollingHeatmap, vault.hideBalances, view.repeats),
                     money,
                 )
                 AnalyticsTab.DEBT -> debtSection(bundle, money, onEditLimit = { editingLimitCard = it })
@@ -441,6 +441,7 @@ private class AnalyticsView(
     val recordCount: Int,
     val monthlyHeatmap: AnalyticsCalculator.MonthlyHeatmapData,
     val rollingHeatmap: AnalyticsCalculator.RollingHeatmapData,
+    val repeats: List<com.ledgerflow.app.domain.RepeatingCharge>,
 ) {
     companion object {
         fun build(
@@ -482,6 +483,7 @@ private class AnalyticsView(
                 recordCount = ReportExporter.statementRows(transactions, range, nowMs).size,
                 monthlyHeatmap = AnalyticsCalculator.computeMonthlySpendHeatmap(transactions, currency),
                 rollingHeatmap = AnalyticsCalculator.computeRollingSpendHeatmap(transactions, currency, weeks = 12),
+                repeats = com.ledgerflow.app.domain.RepeatingCharges.find(transactions, planned, nowMs),
             )
         }
     }

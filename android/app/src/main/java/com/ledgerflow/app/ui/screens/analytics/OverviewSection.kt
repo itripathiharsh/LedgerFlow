@@ -60,7 +60,13 @@ object AnalyticsTab {
 }
 
 /** The first thing seen: the period at a glance, what stands out, and a way into each detail tab. */
-fun LazyListScope.overviewSection(bundle: AnalyticsBundle, money: Money, onOpen: (Int) -> Unit) {
+fun LazyListScope.overviewSection(
+    bundle: AnalyticsBundle,
+    money: Money,
+    transactions: List<com.ledgerflow.app.data.local.TransactionEntity>,
+    nowMs: Long,
+    onOpen: (Int) -> Unit,
+) {
     item(key = "overview_hero") { HeroCard(bundle, money) }
 
     val highlights = AnalyticsHighlights.from(bundle)
@@ -74,6 +80,8 @@ fun LazyListScope.overviewSection(bundle: AnalyticsBundle, money: Money, onOpen:
             }
         }
     }
+
+    item(key = "overview_challenges") { ChallengeCard(transactions, money, nowMs) }
 
     item(key = "overview_tiles") {
         val health = bundle.financialHealth
